@@ -69,7 +69,7 @@ export const Home = () => {
       <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20 lg:px-8">
           <div className="lg:col-span-6">
-            <h1 className="font-display text-4xl font-bold tracking-[-0.025em] text-white sm:text-5xl lg:leading-[1.12]">
+            <h1 className="font-display text-4xl font-bold tracking-[-0.025em] text-white sm:text-5xl ltr:lg:leading-[1.12] rtl:leading-[1.38]">
               {t('home.heroTitle')}
             </h1>
             <p className="mt-5 max-w-[54ch] text-base leading-relaxed text-[#CCFBF1]/90 sm:text-lg">
