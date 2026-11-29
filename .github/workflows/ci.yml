@@ -22,11 +22,19 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - name: Install backend dependencies
         run: npm ci
-      - name: Run Jest test suite
+      - name: Run Jest test suite with coverage
         env:
           JWT_SECRET: ci-test-jwt-secret
           NODE_ENV: test
-        run: npm test
+        run: npm run test:coverage
+      - name: Upload backend coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./backend/coverage/lcov.info
+          flags: backend
+          name: backend-coverage
+          fail_ci_if_error: false
 
   frontend-checks:
     name: Frontend Lint, Build & i18n Parity

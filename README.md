@@ -1,5 +1,7 @@
 # LMS Full-Stack Platform
 
+[![codecov](https://codecov.io/gh/HazemO7/LMS-Project-Full-Stack/graph/badge.svg)](https://codecov.io/gh/HazemO7/LMS-Project-Full-Stack)
+
 A modern, full-stack Learning Management System (LMS) built with a Node.js/Express/MongoDB backend API and a React + Vite frontend client for managing courses, modules, lessons, enrollments, and student progress.
 
 ---
