@@ -5,6 +5,7 @@ import { coursesAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { HeroWorkspacePreview } from '../components/HeroWorkspacePreview';
+import heroStudioImg from '../assets/hero-studio.jpg';
 
 const CARD_ACCENTS = [
   { topBar: 'bg-[#0D9488]', pill: 'bg-[#CCFBF1] text-[#0F766E]' },
@@ -66,8 +67,20 @@ export const Home = () => {
   return (
     <div>
       {/* Hero */}
-      <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20 lg:px-8">
+      <section className="relative overflow-hidden border-b border-[#1E6466] bg-[#0B3B3C] text-white">
+        <img
+          src={heroStudioImg}
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          decoding="async"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-50"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#071E1F]/78 via-[#0B3B3C]/68 to-[#071E1F]/88"
+        />
+        <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20 lg:px-8">
           <div className="lg:col-span-6">
             <h1 className="font-display text-4xl font-bold tracking-[-0.025em] text-white sm:text-5xl ltr:lg:leading-[1.12] rtl:leading-[1.38]">
               {t('home.heroTitle')}
