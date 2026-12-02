@@ -8,12 +8,12 @@ A modern, full-stack Learning Management System (LMS) built with a Node.js/Expre
 
 ## Features
 
-- **User Authentication & Security**: JWT-based registration, login, logout, password change, and forgot/reset password flow using `bcrypt` hashing, `helmet`, CORS, and `express-rate-limit` account lockout/rate limiting.
-- **Role-Based Access Control**: Differentiated permissions for `student`, `instructor`, and `admin` roles.
-- **Curriculum Management**: Full CRUD management for Courses, Modules, and Lessons (including embedded YouTube lesson videos).
+- **User Authentication & Security**: JWT-based registration, login, logout, password change, forced password rotation (`mustChangePassword`), and forgot/reset password flow using `bcrypt` hashing, `helmet`, CORS, and `express-rate-limit` account lockout/rate limiting.
+- **4-Tier Role-Based Access Control & Governance**: Differentiated permissions for `super_admin`, `admin`, `instructor`, and `student` roles, plus the `/admin` Governance Console, platform settings, course ownership transfer, and immutable `AuditLog` tracking.
+- **Curriculum Management**: Full CRUD management for Courses, Modules, and Lessons (including embedded YouTube lesson videos) protected by `courseOwnershipGuard` and `curriculumReadGuard`.
 - **Enrollment & Progress Tracking**: Students can browse/search courses, enroll, mark lessons as complete, and track course completion progress.
-- **Validation & Logging**: Client-side forms via React Hook Form, server-side schema validation via Joi, and structured request/error logging via Morgan + Winston.
-- **Automated Database Seeding**: Automatically creates a default admin account and seeds demo courses with modules and lessons on initial startup.
+- **Bilingual UI, Dark Study Mode & Notifications**: English (LTR) and Arabic (RTL) localization (`i18n`), light/dark study theme (`ThemeProvider`), accessible toast notifications (`ToastProvider`), client-side validation via React Hook Form, server-side Joi validation, and Morgan + Winston logging.
+- **Automated Database Seeding**: Automatically creates or promotes a default `super_admin` account and seeds demo courses with modules and lessons on initial startup.
 
 ---
 
@@ -39,34 +39,37 @@ A modern, full-stack Learning Management System (LMS) built with a Node.js/Expre
 
 ```text
 LMS-Project-Full-Stack/
+├── codecov.yml              # Codecov thresholds, flags, and ignore patterns
 ├── docker-compose.yml       # Orchestrates MongoDB, backend, and frontend containers
 ├── README.md
 ├── backend/                 # Express REST API
 │   ├── app.js               # Server entry point
 │   ├── Dockerfile
 │   ├── .env.example         # Backend environment template
-│   ├── package.json         # Scripts: start, dev
+│   ├── package.json         # Scripts: start, dev, test, test:coverage
 │   ├── scripts/
-│   │   └── createAdmin.js   # Manual admin creation script
+│   │   └── createAdmin.js   # Manual super_admin creation/promotion script
 │   └── src/
-│       ├── controllers/     # Route handlers
-│       ├── middleware/      # Auth, enrollment guard, rate limiters, error & request logging
-│       ├── models/          # Mongoose schemas (User, Course, Module, Lesson, Enrollment, Progress)
+│       ├── controllers/     # Route handlers (plus controllers/validation/)
+│       ├── middleware/      # Auth, ownership/enrollment guards, rate limiters, error & request logging
+│       ├── models/          # Mongoose schemas (AuditLog, Course, Enrollment, GovernanceLock, Lesson, Module, PlatformSettings, Progress, User)
 │       ├── routes/          # API route definitions
-│       ├── seed/            # Idempotent admin & demo course seeders
-│       ├── services/        # Auth token & email services
+│       ├── seed/            # Idempotent super_admin & demo course seeders
+│       ├── services/        # Admin governance, audit, auth token, curriculum, email, and governance lock services
 │       ├── utils/           # Logger, AppError, catchAsync, password policy
 │       └── validators/      # Joi validation schemas
 └── frontend/                # React + Vite client application
     ├── Dockerfile
+    ├── eslint.config.js     # ESLint flat config
     ├── nginx.conf
     ├── vite.config.js
     └── src/
-        ├── components/
-        ├── context/
-        ├── pages/
+        ├── components/      # Shared UI + admin/, course/, profile/, ui/ subpackages
+        ├── context/         # Auth, Language, Theme, and Toast context providers
+        ├── i18n/            # Bilingual EN/AR translations, pluralization, server error mapping
+        ├── pages/           # Route-level page components
         ├── services/        # API client (defaults to http://localhost:8000/api)
-        └── utils/
+        └── utils/           # Password rules, role helpers, YouTube URL parser
 ```
 
 ---
@@ -234,7 +237,7 @@ Available frontend scripts:
 | `PORT` | No (Recommended) | `8000` (code fallback `3000`) | Port the Express API listens on. Keep `8000` so the frontend connects properly. |
 | `DB_URL` | Yes | `mongodb://localhost:27017/lms` | MongoDB connection string (`MONGO_URI` is also accepted as an alias). `docker-compose.yml` automatically sets `mongodb://database:27017/lms` inside Docker. |
 | `JWT_SECRET` | Yes | *(generate a strong random string)* | Secret key used to sign and verify JWT tokens. |
-| `CLIENT_URL` | Recommended | `http://localhost:5173` (local) / `http://localhost` (Docker) | Allowed CORS origin and base URL used for password-reset links (falls back to `http://localhost:3000` if unset). |
+| `CLIENT_URL` | Recommended | `http://localhost:5173` (local) / `http://localhost` (Docker) | Allowed CORS origin and base URL for email links (`authController.js` falls back to `http://localhost:3000` for password-reset links; `adminGovernanceHelper.js` falls back to `http://localhost:5173` for staff onboarding emails). |
 | `NODE_ENV` | Recommended | `development` | Set to `development` for verbose logs/stack traces, or `production` for info-level logs and sanitized errors. |
 | `ADMIN_NAME` | For auto-seed | `Admin` | Display name for the seeded admin account. |
 | `ADMIN_EMAIL` | For auto-seed | `admin@lms.com` | Email for the seeded admin account. |
@@ -285,22 +288,39 @@ Base URL: `http://localhost:8000/api`
 - `PUT /change-password` — Change password for the authenticated user
 
 ### Users (`/api/users`)
-- `GET /me` — Get current authenticated user profile
-- `PATCH /me` — Update current user profile
-- `PATCH /:id/role` — Update a user's role (`admin` only)
+- `GET /me` — Get current authenticated user profile (`protect`)
+- `PATCH /me` — Update current user profile (`protect`)
+- `PATCH /:id/role` — Update a user's role (`protect`, `authorize("super_admin", "admin")`, `validateRequest(updateUserRoleSchema)`)
+
+### Admin Governance (`/api/admin`)
+All endpoints require `protect` and `authorize("super_admin", "admin")` at router level (`backend/src/routes/adminRoutes.js`):
+- `GET /stats` — Platform user, course, enrollment, and lesson counts
+- `GET /users` — Paginated/cursor-filtered user directory
+- `POST /users` — Onboard staff user (`validateRequest(createStaffUserSchema)`; only `super_admin` may create `admin` / `super_admin`)
+- `PATCH /users/:id/role` — Update user role (`validateRequest(updateUserRoleSchema)`)
+- `PATCH /users/:id/status` — Activate/suspend or unlock user (`validateRequest(updateUserStatusSchema)`)
+- `GET /courses` — Paginated/searchable admin course list with enrollment counts
+- `GET /courses/:id/enrollments` — List enrollments for a course
+- `POST /courses/:id/enrollments` — Manually enroll a user (`validateRequest(manualEnrollSchema)`)
+- `DELETE /courses/:id/enrollments/:userId` — Manually unenroll a user
+- `DELETE /users/:id` — Permanently delete user (`authorize("super_admin")`)
+- `PATCH /courses/:id/transfer` — Transfer course ownership (`authorize("super_admin")`, `validateRequest(transferCourseSchema)`)
+- `GET /settings` & `PUT /settings` — Read/update `PlatformSettings` (`authorize("super_admin")`, `validateRequest(updatePlatformSettingsSchema)`)
+- `GET /audit-logs` — Paginated audit log viewer (`authorize("super_admin")`)
 
 ### Courses (`/api/courses`)
 - `GET /` — List courses (supports `page`, `limit`, `search`)
-- `POST /` — Create a course (`admin` / `instructor`)
-- `GET /:id` — Get course summary (authenticated)
-- `GET /:id/full` — Get course with modules and lessons (enrolled student, course instructor, or `admin`)
-- `PUT /:id` — Update a course (course instructor or `admin`)
-- `DELETE /:id` — Delete a course (course instructor or `admin`)
-- `POST /:id/enroll` — Enroll the authenticated student in a course
+- `POST /` — Create a course (`protect`, `authorize("super_admin", "admin", "instructor")`)
+- `GET /:id` — Get course summary (`protect`)
+- `GET /:id/full` — Get course with modules and lessons (`protect`, `enrollmentGuard`)
+- `PUT /:id` — Update a course (`protect`, `authorize("super_admin", "admin", "instructor")`, `courseOwnershipGuard("course")`)
+- `DELETE /:id` — Delete a course (`protect`, `authorize("super_admin", "admin", "instructor")`, `courseOwnershipGuard("course")`)
+- `POST /:id/enroll` — Enroll the authenticated student in a course (`protect`, `authorize("student")`)
 
 ### Modules (`/api/modules`) & Lessons (`/api/lessons`)
-- `GET /`, `GET /:id` — Retrieve modules or lessons
-- `POST /`, `PUT /:id`, `DELETE /:id` — Manage modules or lessons (`admin` / `instructor`)
+- `GET /` — List all modules or lessons (`protect`, `authorize("super_admin", "admin")`)
+- `GET /:id` — Retrieve a module or lesson (`protect`, `curriculumReadGuard`)
+- `POST /`, `PUT /:id`, `DELETE /:id` — Manage modules or lessons (`protect`, `authorize("super_admin", "admin", "instructor")`, `courseOwnershipGuard`)
 
 ### Progress & Enrollments
 - `GET /api/my-courses` — List courses the authenticated student is enrolled in
@@ -321,6 +341,39 @@ Base URL: `http://localhost:8000/api`
   Set `CLIENT_URL=http://localhost:5173` (for Vite local dev) or `CLIENT_URL=http://localhost` (for Docker) in `backend/.env`.
 - **Frontend cannot reach the backend API**
   Verify `PORT=8000` in `backend/.env` and that `http://localhost:8000/api/courses` responds. If your backend runs on a different URL/port, set `VITE_API_URL` in `frontend/.env.local`.
+
+---
+
+## System Overview
+
+**LMS-Project-Full-Stack** is organized as a two-package full-stack architecture:
+- A Node.js + Express 5 + Mongoose 9 REST API (`backend/`) implementing 4-tier RBAC (`super_admin`, `admin`, `instructor`, `student`), governance locking (`GovernanceLock`), audit trails (`AuditLog`), singleton platform settings (`PlatformSettings`), curriculum CRUD, enrollment/ownership guards, and idempotent seeding.
+- A React 19 + Vite 8 + Tailwind CSS single-page application (`frontend/`) implementing bilingual English (LTR) and Arabic (RTL) localization, Dark Study Mode (`ThemeProvider`), toast notifications (`ToastProvider`), JWT session management with forced password rotation, course catalog/player workflows, and the `/admin` governance console.
+
+## Subdirectories & System Boundaries
+
+- [backend](./backend/README.md) - Express 5 REST API entry point (`app.js`), CLI administration (`./backend/scripts/README.md`), and backend source subsystems (`./backend/src/README.md` covering `controllers`, `middleware`, `models`, `routes`, `seed`, `services`, `utils`, and `validators`).
+- [frontend](./frontend/README.md) - React 19 + Vite 8 SPA configuration (`eslint.config.js`, `vite.config.js`) and client source subsystems (`./frontend/src/README.md` covering `components` [with `admin`, `course`, `profile`, `ui`], `context`, `i18n`, `pages`, `services`, and `utils`).
+
+## Global Invariants
+
+- **4-Tier RBAC & Ownership Boundaries**: User roles are restricted to `['super_admin', 'admin', 'instructor', 'student']` (`[User.js:role]`). Admin endpoints require `protect` and `authorize('super_admin', 'admin')`, with `super_admin`-only gates on platform settings, audit logs, course ownership transfer, privileged role edits, and user deletion (`[adminRoutes.js:router.use]`, `[adminGovernanceHelper.js:executeUserRoleUpdate]`, `[adminGovernanceHelper.js:executeUserDeletion]`). Course/module/lesson mutations enforce `courseOwnershipGuard` and student reads/progress enforce `Enrollment` (`[courseOwnershipGuard.js:courseOwnershipGuard]`, `[enrollmentGuard.js:enrollmentGuard]`).
+- **Authentication, Lockout & Forced Password Rotation**: Login enforces `MAX_LOGIN_ATTEMPTS` (5) and `LOCK_TIME` (300000ms) and issues 1-day JWTs carrying `tokenVersion` (`[authController.js:login]`). Backend `protect` rejects inactive accounts, stale `tokenVersion`/changed passwords, and users with `mustChangePassword` outside `PASSWORD_ROTATION_ALLOWLIST` (`[authmiddleware.js:validateAuthenticatedUser]`); frontend `AppShell` and `ProtectedRoute` mirror this by redirecting `mustChangePassword=true` users to `/profile` (`[App.jsx:AppShell]`, `[ProtectedRoute.jsx:getRedirectTarget]`). Passwords require >= 8 chars and upper/lower/digit/special character classes on both client and server (`[passwordRules.js:getPasswordRules]`, `[passwordUtils.js:validatePasswordPolicy]`), while the 72-byte UTF-8 bcrypt ceiling is enforced on the backend (`[passwordUtils.js:validatePasswordPolicy]`).
+- **Governance Concurrency & Transaction Policy**: Governance and curriculum mutations execute inside `withSuperAdminLock` / lease-fenced MongoDB transactions, prohibiting standalone fallback in `production` (`[governanceLockService.js:runFencedTransaction]`, `[governanceLockService.js:canUseStandaloneForTopology]`, `[adminController.js:runLockedGovernanceAction]`).
+- **CORS, Middleware Ordering & API Contract**: Express registers `assignId` and `requestLogger` before `helmet`, `cors` (restricted to non-falsy entries in `[CLIENT_URL, "http://localhost", "http://localhost:5173"]` with `credentials: true`), `express.json()`, routes, and trailing `globalErrorHandler` (`[app.js:assignId]`, `[app.js:cors]`, `[app.js:globalErrorHandler]`). Frontend `api.js` defaults `BASE_URL` to `'http://localhost:8000/api'` and attaches `Authorization: Bearer` tokens from `localStorage` (`[api.js:BASE_URL]`, `[api.js:getHeaders]`).
+- **Provider Composition, Localization, Theme & Toasts**: Frontend `App` composes providers in fixed order `ThemeProvider -> LanguageProvider -> ToastProvider -> AuthProvider -> Router -> AppShell` (`[App.jsx:App]`); defaults `lang` to `'ar'` unless `localStorage` `'foundry_lang'` is `'en'` (`[LanguageProvider.jsx:LanguageProvider]`, `[translations.js:COUNT_FORMS]`, `[translations.js:translateServerError]`), defaults `theme` to `'light'` unless `'foundry_theme'` is `'dark'` (`[ThemeProvider.jsx:ThemeProvider]`), and caps active toasts at 4 items (`[ToastProvider.jsx:ToastProvider]`).
+
+## Global Side Effects
+
+- **MongoDB Persistence**: Backend services, controllers, seeders, and `createAdmin.js` read and mutate the `User`, `Course`, `Module`, `Lesson`, `Enrollment`, `Progress`, `AuditLog`, `PlatformSettings`, and `GovernanceLock` collections (`[app.js:DBconnected]`, `[seed/index.js:seedAll]`).
+- **Email Dispatch & Logging**: `emailService` sends SMTP mail via `nodemailer` or logs mock dispatches when SMTP credentials are absent (`[emailService.js:*]`); `logger` writes structured logs to `backend/logs/error.log`, `backend/logs/combined.log`, and console transports (`[logger.js:logger]`).
+- **Browser State & DOM**: Frontend reads/writes `'token'`, `'foundry_lang'`, and `'foundry_theme'` in `localStorage` (and `'foundry_just_logged_out'` in `sessionStorage`), mutates `document.documentElement.lang`, `dir`, `classList` (`'dark'`), `document.title`, and `document.body.style.overflow` (in open modals), manages toast timers (`ToastProvider`), and issues `fetch()` requests to `BASE_URL` (`[AuthProvider.jsx:loginUser]`, `[LanguageProvider.jsx:useEffect]`, `[ThemeProvider.jsx:ThemeProvider]`, `[ToastProvider.jsx:ToastProvider]`, `[Modal.jsx:Modal]`, `[api.js:customFetch]`).
+
+## System Verification
+
+- Run: `npm test` (inside `backend/`, executes `jest --runInBand --forceExit`) or `npm run test:coverage` (executes `jest --runInBand --forceExit --coverage`)
+- Run: `npm run lint` (inside `frontend/`, executes `eslint .`)
+- Run: `npm run build` (inside `frontend/`, executes `vite build`)
 
 ---
 

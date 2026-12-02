@@ -1,0 +1,32 @@
+# Frontend Source (`src`)
+
+## Overview
+Application entry point, root React provider hierarchy, and client-side router shell (`frontend/src`) coordinating all UI components, context providers, localization dictionaries, pages, API services, and client utilities.
+
+## Interface
+- `[main.jsx:ReactDOM.createRoot]`: Entry module with no exports; imports `'./index.css'` and mounts `<React.StrictMode><App /></React.StrictMode>` into `document.getElementById('root')`.
+- `[App.jsx:App]`: Default-exported root React component wrapping `AppShell` in `ThemeProvider` -> `LanguageProvider` -> `ToastProvider` -> `AuthProvider` -> `BrowserRouter` (`Router`).
+- `[App.jsx:AppShell]`: Root layout and React Router `<Routes>` tree rendering skip link (`#main-content`), `<Navbar />`, `<main id="main-content" tabIndex={-1}>`, and `<Footer />`, mounting public routes (`/`, `/courses`, `/about`, `/contact`, `/login`, `/register`, `/forgot-password`, `/reset-password/:token`, `*`) and `ProtectedRoute`-guarded routes (`/course/new`, `/admin`, `/course/:id`, `/profile`).
+- Subdirectories:
+  - [components](./components/README.md) — Shared layout, navigation, route guard, workspace preview, curriculum modals, plus `./admin`, `./course`, `./profile`, and `./ui` subpackages.
+  - [context](./context/README.md) — `AuthContext`/`AuthProvider`, `LanguageContext`/`LanguageProvider`, `ThemeContext`/`ThemeProvider`, and `ToastContext`/`ToastProvider` state providers and hooks.
+  - [i18n](./i18n/README.md) — Bilingual (`en`/`ar`) `TRANSLATIONS`, `formatPluralCount`, and `translateServerError` helpers.
+  - [pages](./pages/README.md) — Route-level page components (`Home`, `About`, `Contact`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Courses`, `CourseDetails`, `CreateCourse`, `Profile`, `AdminDashboard`).
+  - [services](./services/README.md) — Centralized `fetch` HTTP client wrappers (`authAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `progressAPI`, `usersAPI`, `adminAPI`).
+  - [utils](./utils/README.md) — Pure helpers for password validation rules, role-based access predicates/badges, and YouTube URL parsing.
+
+## Invariants
+- `[App.jsx:App]`: Provider and router nesting order is fixed as `ThemeProvider` -> `LanguageProvider` -> `ToastProvider` -> `AuthProvider` -> `Router` (`BrowserRouter`) -> `AppShell`.
+- `[App.jsx:AppShell]` & `[App.jsx:isPasswordRotationExemptPath]`: When `Boolean(currentUser?.mustChangePassword)` is `true` and `location.pathname` is not `'/profile'`, `'/forgot-password'`, `'/reset-password'`, and does not start with `'/reset-password/'`, `<Routes>` is bypassed and `<Navigate to="/profile" replace state={{ forcedPasswordChange: true }} />` is rendered inside `<main>`.
+- `[App.jsx:AppShell]`: Restricts `/course/new` to `allowedRoles={['super_admin', 'admin', 'instructor']}` and `/admin` to `allowedRoles={['super_admin', 'admin']}`, while `/course/:id` and `/profile` require authentication via `ProtectedRoute` without `allowedRoles`.
+- `[App.jsx:AppShell]`: Always renders the skip-to-content link targeting `#main-content`, `<Navbar />`, `<main id="main-content" tabIndex={-1}>`, and `<Footer />`.
+- `[App.jsx:AppShell]` & `[App.jsx:RouteFallback]`: Eagerly imports `Home` and `Courses`, and wraps `About`, `Contact`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `CourseDetails`, `CreateCourse`, `Profile`, and `AdminDashboard` in `React.lazy` inside `<Suspense fallback={<RouteFallback />}>`.
+- `[main.jsx:ReactDOM.createRoot]`: Assumes a DOM element matching `document.getElementById('root')` exists at module evaluation time.
+
+## Side Effects
+- `[main.jsx:ReactDOM.createRoot]` & `[main.jsx:index.css]`: Queries `document.getElementById('root')`, imports `'./index.css'`, and mounts `<App />` into the DOM at module evaluation time.
+- `[App.jsx:lazy]`: Triggers on-demand dynamic ES module `import()` calls when lazy-loaded route components render.
+- `[App.jsx:AppShell]`: Performs history-replacing navigation (`<Navigate to="/profile" replace state={{ forcedPasswordChange: true }} />`) whenever `mustRotatePw` is true outside exempt paths.
+
+## Verification
+- Run: `npm run lint && npm run build` (from `frontend/`)

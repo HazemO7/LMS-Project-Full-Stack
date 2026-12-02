@@ -1,0 +1,34 @@
+# Context Providers
+
+## Overview
+React Context definitions, hooks, and providers under `frontend/src/context` managing JWT authentication state, bilingual (`ar`/`en`) localization state, light/dark theme state, and toast notification state.
+
+## Interface
+- `[AuthContext.js:AuthContext]`: Exported React context initialized with `createContext(null)`.
+- `[AuthContext.js:useAuth]`: Exported hook returning `AuthContext` value (`{ userToken, currentUser, userLoading, loginUser, logoutUser, refreshUser, setCurrentUser }`).
+- `[AuthProvider.jsx:AuthProvider]`: Exported provider component (`{ children }`) exposing `{ userToken, currentUser, userLoading, loginUser, logoutUser, refreshUser, setCurrentUser }`.
+- `[LanguageContext.js:LanguageContext]`: Exported React context initialized with `createContext(null)`.
+- `[LanguageContext.js:useLanguage]`: Exported hook returning `LanguageContext` value (`{ lang, setLang, toggleLanguage, isRtl, t, formatCount, tServer }`).
+- `[LanguageProvider.jsx:LanguageProvider]`: Exported provider component (`{ children }`) exposing `{ lang, setLang, toggleLanguage, isRtl, t, formatCount, tServer }`.
+- `[ThemeContext.js:ThemeContext]`: Exported React context initialized with `createContext(null)`.
+- `[ThemeContext.js:useTheme]`: Exported hook returning `ThemeContext` value (`{ theme, isDark, toggleTheme }`).
+- `[ThemeProvider.jsx:ThemeProvider]`: Exported provider component (`{ children }`) exposing `{ theme, isDark, toggleTheme }`.
+- `[ToastContext.js:ToastContext]`: Exported React context initialized with `createContext(null)`.
+- `[ToastContext.js:useToast]`: Exported hook returning `ToastContext` value (`{ addToast, dismissToast }`).
+- `[ToastProvider.jsx:ToastProvider]`: Exported provider component (`{ children }`) exposing `{ addToast, dismissToast }` and rendering the toast notification container.
+
+## Invariants
+- `[AuthContext.js:useAuth]`, `[LanguageContext.js:useLanguage]`, `[ThemeContext.js:useTheme]`, & `[ToastContext.js:useToast]`: Throw `Error('useAuth must be used within an AuthProvider')`, `Error('useLanguage must be used within a LanguageProvider')`, `Error('useTheme must be used within ThemeProvider')`, and `Error('useToast must be used within ToastProvider')` when consumed outside their respective providers.
+- `[AuthProvider.jsx:AuthProvider]`: Initializes `userLoading` to `Boolean(localStorage.getItem('token'))`; when token is absent in `refreshUser` or `userToken` is falsy in `useEffect`, resets `currentUser` to `null` and `userLoading` to `false`; clears `userToken`, `currentUser`, and `'token'` in `localStorage` whenever `usersAPI.getMe()` rejects with `err.status === 401`, guarding async `useEffect` updates with an `active` flag.
+- `[LanguageProvider.jsx:LanguageProvider]`: Initializes `lang` to `'en'` only when `localStorage.getItem('foundry_lang') === 'en'` (defaulting to `'ar'`), derives `isRtl = lang === 'ar'`, and resolves translation keys via `dict[key] ?? TRANSLATIONS.en[key] ?? key` (where `dict = TRANSLATIONS[lang] || TRANSLATIONS.ar`) with `{{paramKey}}` token replacement.
+- `[ThemeProvider.jsx:ThemeProvider]`: Initializes `theme` to `'dark'` only when `localStorage.getItem('foundry_theme') === 'dark'` (defaulting to `'light'`, including when `localStorage` throws), and derives `isDark = theme === 'dark'`.
+- `[ToastProvider.jsx:ToastProvider]`: Consumes `useLanguage()` for `t('common.dismiss')`; returns early in `addToast` when `!message`; caps active toasts at 4 items via `prev.slice(-3)`; sets auto-dismiss timeout to `5500ms` when `variant === 'error'` and `4000ms` otherwise; falls back to `VARIANT_STYLES.info` for unknown variants.
+
+## Side Effects
+- `[AuthProvider.jsx:AuthProvider]`: Reads/writes/removes `'token'` in `localStorage`, calls `usersAPI.getMe()` in `refreshUser` and `useEffect` (when `userToken` is truthy), and calls `authAPI.logout()` (ignoring rejections via `.catch(() => {})`) in `logoutUser`.
+- `[LanguageProvider.jsx:LanguageProvider]`: Reads/writes `'foundry_lang'` in `localStorage` and mutates `document.documentElement.lang`, `document.documentElement.dir` (`'rtl'` or `'ltr'`), and `document.title`.
+- `[ThemeProvider.jsx:ThemeProvider]`: Reads/writes `'foundry_theme'` in `localStorage` inside `try/catch` and toggles `'dark'` on `document.documentElement.classList`.
+- `[ToastProvider.jsx:ToastProvider]`: Schedules `window.setTimeout` in `addToast`, clears timers via `window.clearTimeout` in `dismissToast` and unmount `useEffect`, and renders a fixed `aria-live="polite"` toast container with `role="status"` items in the DOM.
+
+## Verification
+- Run: `npm run lint && npm run build` (from `frontend/`)

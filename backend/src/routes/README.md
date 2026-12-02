@@ -1,0 +1,65 @@
+# Routes
+
+## Overview
+Defines all Express routers mapping HTTP endpoints to validation middleware, rate limiters, authentication/authorization guards, and controller handlers across admin, auth, course, lesson, module, progress, and user domains.
+
+## Interface
+- `[adminRoutes.js:module.exports]` — Express router mounted with router-level `[adminRoutes.js:router.use]` (`protect`, `authorize("super_admin", "admin")`):
+  - `GET /stats` -> `adminController.getStats` (`[adminRoutes.js:router.get("/stats")]`)
+  - `GET /users` -> `adminController.getUsers` (`[adminRoutes.js:router.get("/users")]`)
+  - `POST /users` -> `[validateRequest(createStaffUserSchema)]` -> `adminController.createStaffUser` (`[adminRoutes.js:router.post("/users")]`)
+  - `PATCH /users/:id/role` -> `[validateRequest(updateUserRoleSchema)]` -> `adminController.updateUserRole` (`[adminRoutes.js:router.patch("/users/:id/role")]`)
+  - `PATCH /users/:id/status` -> `[validateRequest(updateUserStatusSchema)]` -> `adminController.updateUserStatus` (`[adminRoutes.js:router.patch("/users/:id/status")]`)
+  - `GET /courses` -> `adminController.getAdminCourses` (`[adminRoutes.js:router.get("/courses")]`)
+  - `GET /courses/:id/enrollments` -> `adminController.getCourseEnrollments` (`[adminRoutes.js:router.get("/courses/:id/enrollments")]`)
+  - `POST /courses/:id/enrollments` -> `[validateRequest(manualEnrollSchema)]` -> `adminController.manualEnrollUser` (`[adminRoutes.js:router.post("/courses/:id/enrollments")]`)
+  - `DELETE /courses/:id/enrollments/:userId` -> `adminController.manualUnenrollUser` (`[adminRoutes.js:router.delete("/courses/:id/enrollments/:userId")]`)
+  - `DELETE /users/:id` -> `[authorize("super_admin")]` -> `adminController.deleteUser` (`[adminRoutes.js:router.delete("/users/:id")]`)
+  - `PATCH /courses/:id/transfer` -> `[authorize("super_admin"), validateRequest(transferCourseSchema)]` -> `adminController.transferCourseOwnership` (`[adminRoutes.js:router.patch("/courses/:id/transfer")]`)
+  - `GET /settings` -> `[authorize("super_admin")]` -> `adminController.getPlatformSettings` (`[adminRoutes.js:router.get("/settings")]`)
+  - `PUT /settings` -> `[authorize("super_admin"), validateRequest(updatePlatformSettingsSchema)]` -> `adminController.updatePlatformSettings` (`[adminRoutes.js:router.put("/settings")]`)
+  - `GET /audit-logs` -> `[authorize("super_admin")]` -> `adminController.getAuditLogs` (`[adminRoutes.js:router.get("/audit-logs")]`)
+- `[authRouters.js:module.exports]` — Express router exposing authentication endpoints:
+  - `POST /register` -> `[validateRequest(registerSchema)]` -> `register` (`[authRouters.js:router.post("/register")]`)
+  - `POST /login` -> `[loginLimiter, validateRequest(loginSchema)]` -> `login` (`[authRouters.js:router.post("/login")]`)
+  - `POST /logout` -> `logout` (`[authRouters.js:router.post("/logout")]`)
+  - `POST /forgot-password` -> `[forgotPasswordLimiter, validateRequest(forgotPasswordSchema)]` -> `forgotPassword` (`[authRouters.js:router.post("/forgot-password")]`)
+  - `PUT /reset-password/:token` -> `[resetPasswordLimiter, validateRequest(resetPasswordSchema)]` -> `resetPassword` (`[authRouters.js:router.put("/reset-password/:token")]`)
+  - `PUT /change-password` -> `[protect, changePasswordLimiter, validateRequest(changePasswordSchema)]` -> `changePassword` (`[authRouters.js:router.put("/change-password")]`)
+- `[courseRoutes.js:module.exports]` — Express router exposing course & student enrollment endpoints:
+  - `POST /` -> `[protect, authorize("super_admin", "admin", "instructor")]` -> `courseController.createCourse` (`[courseRoutes.js:router.post("/")]`)
+  - `GET /` -> `courseController.getCourses` (`[courseRoutes.js:router.get("/")]`)
+  - `GET /:id/full` -> `[protect, enrollmentGuard]` -> `courseController.getCourseByIdFull` (`[courseRoutes.js:router.get("/:id/full")]`)
+  - `GET /:id` -> `[protect]` -> `courseController.getCourseById` (`[courseRoutes.js:router.get("/:id")]`)
+  - `PUT /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("course")]` -> `courseController.updateCourse` (`[courseRoutes.js:router.put("/:id")]`)
+  - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("course")]` -> `courseController.deleteCourse` (`[courseRoutes.js:router.delete("/:id")]`)
+  - `POST /:id/enroll` -> `[protect, authorize("student")]` -> `enrollmentController.enrollCourse` (`[courseRoutes.js:router.post("/:id/enroll")]`)
+- `[lessonRoutes.js:module.exports]` — Express router exposing lesson endpoints:
+  - `POST /` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("lesson")]` -> `lessonController.createLesson` (`[lessonRoutes.js:router.post("/")]`)
+  - `GET /` -> `[protect, authorize("super_admin", "admin")]` -> `lessonController.getLessons` (`[lessonRoutes.js:router.get("/")]`)
+  - `GET /:id` -> `[protect, curriculumReadGuard("lesson")]` -> `lessonController.getLessonById` (`[lessonRoutes.js:router.get("/:id")]`)
+  - `PUT /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("lesson")]` -> `lessonController.updateLesson` (`[lessonRoutes.js:router.put("/:id")]`)
+  - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("lesson")]` -> `lessonController.deleteLesson` (`[lessonRoutes.js:router.delete("/:id")]`)
+- `[moudleRoutes.js:module.exports]` — Express router exposing module endpoints (filename `moudleRoutes.js`):
+  - `POST /` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("module")]` -> `moduleController.createModule` (`[moudleRoutes.js:router.post("/")]`)
+  - `GET /` -> `[protect, authorize("super_admin", "admin")]` -> `moduleController.getModules` (`[moudleRoutes.js:router.get("/")]`)
+  - `GET /:id` -> `[protect, curriculumReadGuard("module")]` -> `moduleController.getModuleById` (`[moudleRoutes.js:router.get("/:id")]`)
+  - `PUT /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("module")]` -> `moduleController.updateModule` (`[moudleRoutes.js:router.put("/:id")]`)
+  - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("module")]` -> `moduleController.deleteModule` (`[moudleRoutes.js:router.delete("/:id")]`)
+- `[progressRoutes.js:module.exports]` — Express router exposing lesson progress endpoints:
+  - `POST /:id/complete` -> `[protect]` -> `progressController.completeLesson` (`[progressRoutes.js:router.post("/:id/complete")]`)
+  - `GET /:id` -> `[protect]` -> `progressController.getCourseProgress` (`[progressRoutes.js:router.get("/:id")]`)
+- `[userRoutes.js:module.exports]` — Express router exposing user profile and role endpoints:
+  - `GET /me` -> `[protect]` -> `userController.getMe` (`[userRoutes.js:router.get("/me")]`)
+  - `PATCH /me` -> `[protect]` -> `userController.updateMe` (`[userRoutes.js:router.patch("/me")]`)
+  - `PATCH /:id/role` -> `[protect, authorize("super_admin", "admin"), validateRequest(updateUserRoleSchema)]` -> `userController.updateRole` (`[userRoutes.js:router.patch("/:id/role")]`)
+
+## Invariants
+- `[adminRoutes.js:router.use]` — Every route in `adminRoutes.js` executes behind `protect` and `authorize("super_admin", "admin")`; super-admin governance routes additionally chain `authorize("super_admin")`.
+- `[courseRoutes.js:router.get("/:id/full")]` — `GET /:id/full` is registered prior to `[courseRoutes.js:router.get("/:id")]` so `/:id/full` matches before the generic `/:id` route.
+
+## Side Effects
+- None
+
+## Verification
+- Run: `npm test` (from `backend/`)
