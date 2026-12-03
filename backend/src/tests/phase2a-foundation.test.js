@@ -200,6 +200,52 @@ describe("PR #2a: Governance Lock & Post-Commit Transactions", () => {
 
         expect(await acquireLeaseLock("media_reaper", "owner-2", 5000)).toBe(true);
     });
+
+    it("falls back to standalone post-commit execution when runOptionalTransaction hits standalone error", async () => {
+        const warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => {});
+        const txSpy = jest.spyOn(mongoose.connection, "transaction").mockRejectedValueOnce(
+            new Error("Transaction numbers are only allowed on a replica set member or mongos")
+        );
+        const events = [];
+        try {
+            await runOptionalTransaction(async () => {
+                afterTransactionCommit(async () => {
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                    events.push("standalone-error-committed");
+                });
+                events.push("standalone-error-body");
+            });
+            expect(events).toEqual(["standalone-error-body", "standalone-error-committed"]);
+        } finally {
+            txSpy.mockRestore();
+            warnSpy.mockRestore();
+        }
+    });
+
+    it("falls back to standalone post-commit execution when topology is Standalone", async () => {
+        const warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => {});
+        const clientSpy = jest.spyOn(mongoose.connection, "getClient").mockReturnValueOnce({
+            topology: {
+                description: {
+                    type: "Single",
+                    servers: new Map([["local", { type: "Standalone" }]]),
+                },
+            },
+        });
+        const events = [];
+        try {
+            await runOptionalTransaction(async () => {
+                afterTransactionCommit(async () => {
+                    events.push("standalone-topo-committed");
+                });
+                events.push("standalone-topo-body");
+            });
+            expect(events).toEqual(["standalone-topo-body", "standalone-topo-committed"]);
+        } finally {
+            clientSpy.mockRestore();
+            warnSpy.mockRestore();
+        }
+    });
 });
 
 describe("PR #2a: Soft Logout, Media Cookie Clearing & Purpose Isolation", () => {
@@ -303,6 +349,22 @@ describe("PR #2a: Soft Logout, Media Cookie Clearing & Purpose Isolation", () =>
         expect((await User.findById(suspended.user._id)).tokenVersion).toBe(0);
     });
 
+    it("returns 200 with cleared lms_media when Bearer token id triggers a DB CastError on logout", async () => {
+        const castErrorToken = jwt.sign(
+            { id: "not-a-valid-objectid", role: "student", tokenVersion: 0 },
+            process.env.JWT_SECRET,
+            { expiresIn: "1d" }
+        );
+
+        const res = await request(app)
+            .post("/api/auth/logout")
+            .set("Authorization", `Bearer ${castErrorToken}`);
+
+        expect(res.statusCode).toBe(200);
+        expect(res.body).toEqual({ msg: "Success Logout" });
+        assertClearedMediaCookie(res);
+    });
+
     it("clears lms_media cookie on change-password and reset-password", async () => {
         const { user, token, password } = await createUserWithToken({
             email: "rotate-cookie@example.com",
@@ -399,6 +461,32 @@ describe("PR #2a: Error Handling, Log Redaction, Rotation & TRUST_PROXY", () => 
                 expect(badRes.statusCode).toBe(400);
                 expect(badRes.body.status).toBe("fail");
             }
+
+            const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+            try {
+                const unknownMulterErr = Object.assign(new Error("Too many parts"), {
+                    name: "MulterError",
+                    code: "LIMIT_PART_COUNT",
+                });
+                const unknownRes = createMockResponse(false);
+                globalErrorHandler(unknownMulterErr, { method: "POST", originalUrl: "/api/files" }, unknownRes, jest.fn());
+                expect(unknownRes.statusCode).toBe(500);
+                expect(unknownRes.body).toEqual({ status: "error", message: "Something went very wrong!" });
+            } finally {
+                errSpy.mockRestore();
+            }
+
+            process.env.NODE_ENV = "development";
+            const devRes = createMockResponse(false);
+            globalErrorHandler(new Error("dev boom"), {}, devRes, jest.fn());
+            expect(devRes.statusCode).toBe(500);
+            expect(devRes.body).toEqual(
+                expect.objectContaining({
+                    status: "error",
+                    message: "dev boom",
+                    stack: expect.any(String),
+                })
+            );
         } finally {
             process.env.NODE_ENV = prevEnv;
         }
