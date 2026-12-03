@@ -23,6 +23,10 @@ const GovernanceLock = require("../models/GovernanceLock");
 const storageService = require("../services/storageService");
 const mediaReaperService = require("../services/mediaReaperService");
 const { unlinkAndClearPending } = require("../services/mediaCleanupService");
+const uploadPrecheckMiddleware = require("../middleware/uploadPrecheckMiddleware");
+const fileValidationService = require("../services/fileValidationService");
+const mediaTokenService = require("../services/mediaTokenService");
+const { buildContentDisposition } = require("../utils/rangePrevalidation");
 const logger = require("../utils/logger");
 
 let mongoServer;
@@ -366,6 +370,38 @@ describe("PR #2b: Upload Precheck, Magic-Byte Validation & Cleanup", () => {
             await new Promise((resolve) => server.close(resolve));
         }
     });
+
+    it("rejects invalid/missing/unauthorized courseId, oversized Content-Length, empty uploads, and precheck errors", async () => {
+        const { user: inst, token } = await createUserWithToken({ role: "instructor" });
+        const { token: otherInstToken } = await createUserWithToken({ role: "instructor" });
+        const course = await Course.create({ title: "Precheck Course", description: "Desc", instructor: inst._id });
+        const fakeId = new mongoose.Types.ObjectId().toString();
+
+        expect((await request(app).post("/api/files/upload?courseId=bad-id").set("Authorization", `Bearer ${token}`)).statusCode).toBe(400);
+        expect((await request(app).post(`/api/files/upload?courseId=${fakeId}`).set("Authorization", `Bearer ${token}`)).statusCode).toBe(404);
+        expect((await request(app).post(`/api/files/upload?courseId=${course._id}`).set("Authorization", `Bearer ${otherInstToken}`)).statusCode).toBe(403);
+        expect((await request(app).post(`/api/files/upload?courseId=${course._id}`).set("Authorization", `Bearer ${token}`)).statusCode).toBe(400);
+        expect((await request(app).post(`/api/files/upload?courseId=${course._id}`).set("Authorization", `Bearer ${token}`).attach("file", PNG_BYTES, { filename: "p.png" }).field("extra", "1")).statusCode).toBe(400);
+
+        const mkRes = () => ({ statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } });
+        const ceilingRes = mkRes();
+        await uploadPrecheckMiddleware(
+            { query: { courseId: course._id.toString() }, user: { _id: inst._id, role: "instructor" }, headers: { "content-length": String(500 * 1024 * 1024) } },
+            ceilingRes,
+            jest.fn()
+        );
+        expect(ceilingRes.statusCode).toBe(413);
+
+        const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+        const freeSpy = jest.spyOn(storageService, "getFreeBytes").mockRejectedValueOnce(new Error("statfs boom"));
+        try {
+            const precheckFail = await uploadFileForCourse({ token, courseId: course._id, buffer: PNG_BYTES, filename: "err.png" });
+            expect(precheckFail.statusCode).toBe(500);
+        } finally {
+            freeSpy.mockRestore();
+            errSpy.mockRestore();
+        }
+    });
 });
 
 describe("PR #2b: Media Sessions, Authorization, Visibility & Ownership Transfers", () => {
@@ -492,6 +528,59 @@ describe("PR #2b: Media Sessions, Authorization, Visibility & Ownership Transfer
         const newOwnerResave = await request(app).put(`/api/courses/${fx.course._id}`).set("Authorization", `Bearer ${fx.inst2Auth.token}`).send({ title: "Transferred Title", thumbnail: fx.pendingThumbId });
         expect(newOwnerResave.statusCode).toBe(200);
         expect(newOwnerResave.body.data.thumbnail._id).toBe(fx.pendingThumbId);
+    });
+
+    it("returns 400/403/404/500 for invalid media sessions, missing/tampered files, unknown token role, and missing deletes", async () => {
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        const { token: otherInstToken } = await createUserWithToken({ role: "instructor" });
+        const { user: stu, token: stuToken } = await createUserWithToken({ role: "student" });
+        const course = await Course.create({ title: "Sess Course", description: "d", instructor: inst._id, status: "published" });
+        const draftCourse = await Course.create({ title: "Draft Sess", description: "d", instructor: inst._id, status: "draft" });
+        await Enrollment.create({ user: stu._id, course: draftCourse._id });
+        const missingId = new mongoose.Types.ObjectId().toString();
+
+        expect((await request(app).post("/api/files/session").set("Authorization", `Bearer ${instToken}`).send({ courseId: "bad" })).statusCode).toBe(400);
+        expect((await request(app).post("/api/files/session").set("Authorization", `Bearer ${instToken}`).send({ courseId: missingId })).statusCode).toBe(404);
+        expect((await request(app).post("/api/files/session").set("Authorization", `Bearer ${stuToken}`).send({ courseId: course._id })).statusCode).toBe(403);
+        expect((await request(app).post("/api/files/session").set("Authorization", `Bearer ${otherInstToken}`).send({ courseId: course._id })).statusCode).toBe(403);
+        expect((await request(app).post("/api/files/session").set("Authorization", `Bearer ${stuToken}`).send({ courseId: draftCourse._id })).statusCode).toBe(403);
+
+        expect((await request(app).get("/api/files/bad-id")).statusCode).toBe(400);
+        expect((await request(app).get(`/api/files/${missingId}`)).statusCode).toBe(404);
+
+        const asset = await FileAsset.create({
+            course: course._id, uploadedBy: inst._id, status: "attached", visibility: "enrolled",
+            kind: "image", originalName: "bad.png", storageKey: "../escape.png", mimeType: "image/png", size: 10,
+        });
+        const guestMedia = jwt.sign(
+            { userId: stu._id.toString(), role: "guest", purpose: "media", grants: [{ courseId: course._id.toString(), exp: Math.floor(Date.now() / 1000) + 300 }] },
+            process.env.JWT_SECRET,
+            { algorithm: "HS256", expiresIn: 300 }
+        );
+        expect((await request(app).get(`/api/files/${asset._id}`).set("Cookie", `lms_media=${guestMedia}`)).statusCode).toBe(403);
+
+        const admSess = await createSessionCookie((await createUserWithToken({ role: "admin" })).token, course._id);
+        const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+        try {
+            expect((await request(app).get(`/api/files/${asset._id}`).set("Cookie", admSess)).statusCode).toBe(500);
+        } finally {
+            errSpy.mockRestore();
+        }
+        expect((await request(app).delete("/api/files/bad-id").set("Authorization", `Bearer ${instToken}`)).statusCode).toBe(400);
+        expect((await request(app).delete(`/api/files/${missingId}`).set("Authorization", `Bearer ${instToken}`)).statusCode).toBe(404);
+    });
+
+    it("blocks unenrolled students and missing courses on progress endpoints", async () => {
+        const { user: inst } = await createUserWithToken({ role: "instructor" });
+        const { token: stuToken } = await createUserWithToken({ role: "student" });
+        const course = await Course.create({ title: "Pub Progress", description: "d", instructor: inst._id, status: "published" });
+        const mod = await Module.create({ title: "M", description: "d", content: "c", course: course._id });
+        const les = await Lesson.create({ title: "L", description: "d", content: "c", module: mod._id });
+        const missingId = new mongoose.Types.ObjectId().toString();
+
+        expect((await request(app).post(`/api/lessons/${les._id}/complete`).set("Authorization", `Bearer ${stuToken}`).send({ courseId: missingId })).statusCode).toBe(404);
+        expect((await request(app).post(`/api/lessons/${les._id}/complete`).set("Authorization", `Bearer ${stuToken}`).send({ courseId: course._id })).statusCode).toBe(403);
+        expect((await request(app).get(`/api/courses/${course._id}/progress`).set("Authorization", `Bearer ${stuToken}`)).statusCode).toBe(403);
     });
 });
 
@@ -803,6 +892,136 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
             expect((await FileAsset.findById(orphanPending._id)).status).toBe("pending");
         } finally {
             pdCreateSpy.mockRestore();
+        }
+    });
+
+    it("enforces Course status ValidationError, student includeManageable scoping, and thumbnail attachment guards", async () => {
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        const { token: admToken } = await createUserWithToken({ role: "admin" });
+        const { token: stuToken } = await createUserWithToken({ role: "student" });
+
+        expect((await request(app).post("/api/courses").set("Authorization", `Bearer ${instToken}`).send({ title: "Bad", description: "d", status: "invalid" })).statusCode).toBe(400);
+        const c1 = await Course.create({ title: "C1", description: "d", instructor: inst._id, status: "draft" });
+        const c2 = await Course.create({ title: "C2", description: "d", instructor: inst._id, status: "published" });
+        expect((await request(app).get("/api/courses?includeManageable=true").set("Authorization", `Bearer ${stuToken}`)).body.data.map((c) => c.title)).toEqual(["C2"]);
+
+        const c2Pdf = (await uploadFileForCourse({ token: instToken, courseId: c2._id, buffer: PDF_BYTES, filename: "d.pdf" })).body.data._id;
+        const c1Pdf = (await uploadFileForCourse({ token: instToken, courseId: c1._id, buffer: PDF_BYTES, filename: "c1.pdf" })).body.data._id;
+        const c1Img = (await uploadFileForCourse({ token: instToken, courseId: c1._id, buffer: PNG_BYTES, filename: "c1.png" })).body.data._id;
+        const c2Img = (await uploadFileForCourse({ token: instToken, courseId: c2._id, buffer: PNG_BYTES, filename: "c2.png" })).body.data._id;
+        const admImg = (await uploadFileForCourse({ token: admToken, courseId: c2._id, buffer: PNG_BYTES, filename: "adm.png" })).body.data._id;
+        await FileAsset.updateOne({ _id: c2Img }, { $set: { status: "attached" } });
+
+        const missingId = new mongoose.Types.ObjectId().toString();
+        expect((await request(app).put(`/api/courses/${c2._id}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: "bad" })).statusCode).toBe(400);
+        expect((await request(app).put(`/api/courses/${c2._id}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: missingId })).statusCode).toBe(404);
+        expect((await request(app).put(`/api/courses/${c2._id}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: c2Pdf })).statusCode).toBe(400);
+        expect((await request(app).put(`/api/courses/${c2._id}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: c1Img })).statusCode).toBe(403);
+        expect((await request(app).put(`/api/courses/${c2._id}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: admImg })).statusCode).toBe(403);
+        expect((await request(app).put(`/api/courses/${c2._id}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: c2Img })).statusCode).toBe(409);
+        expect(c1Pdf).toBeTruthy();
+    });
+
+    it("enforces Lesson media attachment validation guards and malformed externalLinks rejection", async () => {
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        const { token: admToken } = await createUserWithToken({ role: "admin" });
+        const c1 = await Course.create({ title: "L1", description: "d", instructor: inst._id });
+        const c2 = await Course.create({ title: "L2", description: "d", instructor: inst._id });
+        const mod = await Module.create({ title: "M", description: "d", content: "c", course: c1._id });
+        const les = await Lesson.create({ title: "L", description: "d", content: "c", module: mod._id });
+        await Module.updateOne({ _id: mod._id }, { $set: { lesson: [les._id] } });
+        await Course.updateOne({ _id: c1._id }, { $set: { modules: [mod._id] } });
+
+        const vidId = (await uploadFileForCourse({ token: instToken, courseId: c1._id, buffer: MP4_BYTES, filename: "v.mp4" })).body.data._id;
+        const pdfId = (await uploadFileForCourse({ token: instToken, courseId: c1._id, buffer: PDF_BYTES, filename: "p.pdf" })).body.data._id;
+        const delId = (await uploadFileForCourse({ token: instToken, courseId: c1._id, buffer: PNG_BYTES, filename: "del.png" })).body.data._id;
+        const otherId = (await uploadFileForCourse({ token: instToken, courseId: c2._id, buffer: PDF_BYTES, filename: "o.pdf" })).body.data._id;
+        await FileAsset.updateOne({ _id: delId }, { $set: { status: "deleting" } });
+
+        const putLes = (body) => request(app).put(`/api/lessons/${les._id}`).set("Authorization", `Bearer ${instToken}`).send(body);
+        expect((await putLes({ externalLinks: [{ title: "Bad", url: "not-a-valid-url" }] })).statusCode).toBe(400);
+        expect((await putLes({ attachments: "not-array" })).statusCode).toBe(400);
+        expect((await putLes({ attachments: ["bad"] })).statusCode).toBe(400);
+        expect((await putLes({ videoFile: "bad" })).statusCode).toBe(400);
+        expect((await putLes({ attachments: [new mongoose.Types.ObjectId().toString()] })).statusCode).toBe(404);
+        expect((await putLes({ attachments: [delId] })).statusCode).toBe(404);
+        expect((await putLes({ attachments: [otherId] })).statusCode).toBe(403);
+        expect((await putLes({ videoSourceType: "uploaded_video", videoFile: pdfId })).statusCode).toBe(400);
+        expect((await putLes({ videoSourceType: "uploaded_video", videoFile: null })).statusCode).toBe(400);
+        expect((await putLes({ videoSourceType: "uploaded_video", videoFile: vidId, attachments: [vidId] })).statusCode).toBe(400);
+        expect((await request(app).post("/api/lessons").set("Authorization", `Bearer ${admToken}`).send({ title: "Detached", description: "d", content: "c", videoSourceType: "uploaded_video" })).statusCode).toBe(400);
+    });
+
+    it("retries due PendingDeletion, skips when locked, ignores stat ENOENT, and manages reaper timer", async () => {
+        await storageService.ensureUploadDirs();
+        const dueKey = "due-retry.png";
+        const duePath = path.join(storageService.getFilesDir(), dueKey);
+        await fs.writeFile(duePath, PNG_BYTES);
+        const pd = await PendingDeletion.create({
+            fileAssetId: null, storageKey: dueKey, status: "pending", attempts: 1, nextRetryAt: new Date(Date.now() - 1000),
+        });
+        expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, pendingRetried: 1 });
+        expect(await PendingDeletion.findById(pd._id)).toBeNull();
+        expect((await storageService.listDirEntries(storageService.getFilesDir())).map((e) => e.name)).not.toContain(dueKey);
+
+        await GovernanceLock.findByIdAndUpdate("media_reaper", { ownerToken: "other", expiresAt: new Date(Date.now() + 60_000) }, { upsert: true });
+        expect(await mediaReaperService.runReaperCycle()).toEqual({ skipped: true });
+        await GovernanceLock.deleteMany({ _id: "media_reaper" });
+
+        await fs.writeFile(path.join(storageService.getTmpDir(), "race.tmp"), "x");
+        const statSpy = jest.spyOn(storageService, "statFile").mockRejectedValueOnce(Object.assign(new Error("gone"), { code: "ENOENT" }));
+        try {
+            expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, tmpSwept: 0 });
+        } finally {
+            statSpy.mockRestore();
+        }
+        const statErrSpy = jest.spyOn(storageService, "statFile").mockRejectedValueOnce(Object.assign(new Error("perm"), { code: "EACCES" }));
+        try {
+            await expect(mediaReaperService.runReaperCycle()).rejects.toThrow("perm");
+        } finally {
+            statErrSpy.mockRestore();
+        }
+
+        const t1 = mediaReaperService.startMediaReaper();
+        expect(mediaReaperService.startMediaReaper()).toBe(t1);
+        mediaReaperService.stopMediaReaper();
+        mediaReaperService.stopMediaReaper();
+    });
+
+    it("covers storageService errors, filename truncation, RFC 5987 specials, and mediaTokenService edges", async () => {
+        for (const badKey of ["", ".", "..", "../x.png", "a/b.png"]) {
+            expect(() => storageService.resolveSafeFilePath(badKey)).toThrow("Invalid storage key");
+        }
+        expect(await storageService.listDirEntries(path.join(tempUploadRoot, "missing-dir"))).toEqual([]);
+
+        const readdirSpy = jest.spyOn(fs, "readdir").mockRejectedValueOnce(Object.assign(new Error("EIO"), { code: "EIO" }));
+        const unlinkSpy = jest.spyOn(fs, "unlink").mockRejectedValueOnce(Object.assign(new Error("EPERM"), { code: "EPERM" }));
+        try {
+            await expect(storageService.listDirEntries(storageService.getFilesDir())).rejects.toThrow("EIO");
+            await expect(storageService.safeUnlink(path.join(tempUploadRoot, "any"))).rejects.toThrow("EPERM");
+        } finally {
+            readdirSpy.mockRestore();
+            unlinkSpy.mockRestore();
+        }
+
+        const truncated = fileValidationService.sanitizeOriginalName(`${"a".repeat(200)}.pdf`);
+        expect(truncated.length).toBe(180);
+        expect(truncated.endsWith(".pdf")).toBe(true);
+        expect(fileValidationService.sanitizeOriginalName(`.${"a".repeat(200)}`).length).toBe(180);
+
+        const disp = buildContentDisposition("notes (v1)!.pdf", true);
+        expect(disp).toContain("%28");
+        expect(disp).toContain("%29");
+        expect(disp).toContain("%21");
+
+        expect(mediaTokenService.verifyMediaToken("not-a-jwt")).toBeNull();
+        const savedSecret = process.env.JWT_SECRET;
+        delete process.env.JWT_SECRET;
+        try {
+            expect(() => mediaTokenService.issueMediaSessionCookie({ cookies: {} }, { cookie: jest.fn() }, { _id: "u1", role: "student" }, "c1"))
+                .toThrow("JWT_SECRET is not configured on the server");
+        } finally {
+            process.env.JWT_SECRET = savedSecret;
         }
     });
 });
