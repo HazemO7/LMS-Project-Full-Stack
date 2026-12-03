@@ -10,8 +10,8 @@ const {
     generateResetToken,
     hashToken,
     replaceUserPassword,
-    buildTokenVersionFilter,
     clearMediaCookie,
+    revokeBearerSessionOnLogout,
 } = require("../services/authService");
 const { sendPasswordResetEmail } = require("../services/emailService");
 const { sanitizeUser } = require("../services/adminGovernanceHelper");
@@ -264,45 +264,10 @@ const changePassword = catchAsync(async (req, res, next) => {
     res.status(200).json({ message: "Password changed successfully." });
 });
 
-const extractBearerToken = (req) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
-    return authHeader.slice(7).trim() || null;
-};
-
-const isRevocablePayload = (decoded) =>
-    Boolean(decoded?.id) && decoded.purpose !== "media";
-
-const verifyLogoutToken = (req) => {
-    const token = extractBearerToken(req);
-    if (!token || !process.env.JWT_SECRET) return null;
-    try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        return isRevocablePayload(decoded) ? decoded : null;
-    } catch {
-        return null;
-    }
-};
-
-const revokeBearerSessionOnLogout = async (req) => {
-    const decoded = verifyLogoutToken(req);
-    if (!decoded) return null;
-    try {
-        const filter = {
-            ...buildTokenVersionFilter(decoded.id, decoded.tokenVersion ?? 0),
-            isActive: { $ne: false },
-        };
-        const updated = await User.findOneAndUpdate(filter, { $inc: { tokenVersion: 1 } });
-        return updated ? String(decoded.id) : null;
-    } catch {
-        return null;
-    }
-};
-
 // POST /api/auth/logout
 const logout = catchAsync(async (req, res) => {
     clearMediaCookie(res, req);
-    const revokedUserId = await revokeBearerSessionOnLogout(req);
+    const revokedUserId = await revokeBearerSessionOnLogout(User, req);
     if (revokedUserId) {
         req.user = { id: revokedUserId };
         logger.info("User logged out successfully", { userId: revokedUserId, requestId: req.id });

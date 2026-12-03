@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 
 /**
  * Generates a secure random reset token and its sha256 hash
@@ -80,6 +81,41 @@ const replaceUserPassword = async ({ User, user, newPasswordHash, extraFilter = 
     return User.findOneAndUpdate(filter, update, { returnDocument: 'after' });
 };
 
+const extractBearerToken = (req) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+    return authHeader.slice(7).trim() || null;
+};
+
+const isRevocablePayload = (decoded) =>
+    Boolean(decoded?.id) && decoded.purpose !== 'media';
+
+const verifyLogoutToken = (req) => {
+    const token = extractBearerToken(req);
+    if (!token || !process.env.JWT_SECRET) return null;
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        return isRevocablePayload(decoded) ? decoded : null;
+    } catch {
+        return null;
+    }
+};
+
+const revokeBearerSessionOnLogout = async (User, req) => {
+    const decoded = verifyLogoutToken(req);
+    if (!decoded) return null;
+    try {
+        const filter = {
+            ...buildTokenVersionFilter(decoded.id, decoded.tokenVersion ?? 0),
+            isActive: { $ne: false },
+        };
+        const updated = await User.findOneAndUpdate(filter, { $inc: { tokenVersion: 1 } });
+        return updated ? String(decoded.id) : null;
+    } catch {
+        return null;
+    }
+};
+
 module.exports = {
     MEDIA_COOKIE_NAME,
     generateResetToken,
@@ -89,4 +125,5 @@ module.exports = {
     clearMediaCookie,
     buildTokenVersionFilter,
     replaceUserPassword,
+    revokeBearerSessionOnLogout,
 };
