@@ -35,10 +35,28 @@ const verifyPasswordChanged = (passwordChangedAt, jwtTimestamp) => {
     return false; // Not changed
 };
 
-const buildTokenVersionFilter = (userId, expectedVersion) => {
-    const versionMatch = expectedVersion === 0
+const MEDIA_COOKIE_NAME = 'lms_media';
+
+const isSecureCookieRequest = (req) =>
+    process.env.COOKIE_SECURE === 'true'
+    || (process.env.NODE_ENV === 'production' && Boolean(req?.secure));
+
+const buildMediaCookieOptions = (req) => ({
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/api/files',
+    secure: isSecureCookieRequest(req),
+});
+
+const clearMediaCookie = (res, req) => {
+    res.clearCookie(MEDIA_COOKIE_NAME, buildMediaCookieOptions(req));
+};
+
+const buildTokenVersionFilter = (userId, decodedVersion) => {
+    const version = decodedVersion ?? 0;
+    const versionMatch = version === 0
         ? { $or: [{ tokenVersion: 0 }, { tokenVersion: { $exists: false } }] }
-        : { tokenVersion: expectedVersion };
+        : { tokenVersion: version };
     return { _id: userId, ...versionMatch };
 };
 
@@ -63,9 +81,12 @@ const replaceUserPassword = async ({ User, user, newPasswordHash, extraFilter = 
 };
 
 module.exports = {
+    MEDIA_COOKIE_NAME,
     generateResetToken,
     hashToken,
     verifyPasswordChanged,
+    buildMediaCookieOptions,
+    clearMediaCookie,
     buildTokenVersionFilter,
     replaceUserPassword,
 };

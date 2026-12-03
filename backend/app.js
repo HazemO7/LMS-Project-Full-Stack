@@ -2,6 +2,7 @@
 const express = require("express")
 const cors = require("cors");
 const helmet = require("helmet");
+const cookieParser = require("cookie-parser");
 
 const app = express();
 const mongoose = require("mongoose");
@@ -9,6 +10,32 @@ const logger = require("./src/utils/logger");
 const { assignId, requestLogger } = require("./src/middleware/requestLogger");
 
 require("dotenv").config();
+
+const TRUST_PROXY_LITERALS = {
+    false: false,
+    "0": false,
+    true: true,
+};
+
+const TRUST_PROXY_PRESETS = new Set(["loopback", "linklocal", "uniquelocal"]);
+
+const isTrustProxyPresetList = (value) =>
+    value.split(",").every((part) => TRUST_PROXY_PRESETS.has(part.trim()));
+
+const parseTrustProxyValue = (normalized) => {
+    if (Object.hasOwn(TRUST_PROXY_LITERALS, normalized)) {
+        return TRUST_PROXY_LITERALS[normalized];
+    }
+    if (/^[1-9]\d*$/.test(normalized)) return Number(normalized);
+    return isTrustProxyPresetList(normalized) ? normalized : false;
+};
+
+const parseTrustProxy = (rawValue) => {
+    const normalized = String(rawValue ?? "").trim().toLowerCase();
+    return normalized ? parseTrustProxyValue(normalized) : 1;
+};
+
+app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
 
 app.use(assignId);
 app.use(requestLogger);
@@ -30,6 +57,7 @@ app.use(
   })
 );
 
+app.use(cookieParser());
 app.use(express.json());
 
 const port = process.env.PORT || 3000;
@@ -93,5 +121,7 @@ if (require.main === module) {
         logger.info(`server is listning on port ${port}`);
     });
 }
+
+app.parseTrustProxy = parseTrustProxy;
 
 module.exports = app;

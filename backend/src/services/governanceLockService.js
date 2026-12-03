@@ -48,7 +48,7 @@ const afterTransactionCommit = (fn) => {
 
 const createLockDocument = async (key, ownerToken, expiresAt) => {
     try {
-        await GovernanceLock.create({ _id: key, ownerToken, expiresAt });
+        await new GovernanceLock({ _id: key, ownerToken, expiresAt }).save({ session: null });
         return true;
     } catch (err) {
         if (err && err.code === 11000) return false;
@@ -65,7 +65,7 @@ const tryAcquireLock = async (key, ownerToken, leaseMs) => {
             $or: [{ ownerToken: null }, { expiresAt: { $lte: now } }],
         },
         { $set: { ownerToken, expiresAt } },
-        { returnDocument: "after" }
+        { returnDocument: "after", session: null }
     );
     if (existing) return true;
     return createLockDocument(key, ownerToken, expiresAt);
@@ -84,14 +84,15 @@ const acquireLock = async (key, ownerToken, options) => {
 const releaseLock = async (key, ownerToken, released) => {
     await GovernanceLock.updateOne(
         { _id: key, ownerToken },
-        { $set: released }
+        { $set: released },
+        { session: null }
     ).catch(() => {});
 };
 
-const runPostCommitCallbacks = (callbacks) => {
+const runPostCommitCallbacks = async (callbacks) => {
     for (const cb of callbacks) {
         try {
-            cb();
+            await cb();
         } catch (err) {
             try {
                 logger.error("Post-commit callback failed", { error: err?.message });
@@ -119,7 +120,7 @@ const runFencedTransaction = async (key, ownerToken, fn, released) => {
             return value;
         })
     );
-    runPostCommitCallbacks(postCommitCallbacks);
+    await runPostCommitCallbacks(postCommitCallbacks);
     return result;
 };
 
@@ -135,7 +136,7 @@ const runStandaloneLocked = async (key, ownerToken, fn, released) => {
     } finally {
         await releaseLock(key, ownerToken, released);
     }
-    runPostCommitCallbacks(postCommitCallbacks);
+    await runPostCommitCallbacks(postCommitCallbacks);
     return result;
 };
 
@@ -174,17 +175,44 @@ const withGovernanceLock = async (key, fn, options = {}) => {
     }
 };
 
+const acquireLeaseLock = (key, ownerToken, leaseMs = 60000) =>
+    tryAcquireLock(key, ownerToken, leaseMs);
+
+const releaseLeaseLock = (key, ownerToken) =>
+    releaseLock(key, ownerToken, { ownerToken: null, expiresAt: new Date(0) });
+
+const runTransactionalWithPostCommit = async (fn) => {
+    const postCommitCallbacks = [];
+    const result = await postCommitStorage.run(postCommitCallbacks, () =>
+        mongoose.connection.transaction(async (session) => {
+            postCommitCallbacks.length = 0;
+            return fn(session);
+        })
+    );
+    await runPostCommitCallbacks(postCommitCallbacks);
+    return result;
+};
+
+const runStandaloneWithPostCommit = async (fn) => {
+    logStandaloneFallbackOnce();
+    const postCommitCallbacks = [];
+    const result = await postCommitStorage.run(postCommitCallbacks, async () => {
+        postCommitCallbacks.length = 0;
+        return fn();
+    });
+    await runPostCommitCallbacks(postCommitCallbacks);
+    return result;
+};
+
 const runOptionalTransaction = async (fn) => {
     if (canUseStandaloneForTopology()) {
-        logStandaloneFallbackOnce();
-        return fn();
+        return runStandaloneWithPostCommit(fn);
     }
     try {
-        return await mongoose.connection.transaction(fn);
+        return await runTransactionalWithPostCommit(fn);
     } catch (error) {
         if (canUseStandaloneForError(error)) {
-            logStandaloneFallbackOnce();
-            return fn();
+            return runStandaloneWithPostCommit(fn);
         }
         throw error;
     }
@@ -198,6 +226,8 @@ const withSuperAdminLock = (fn, options) => withGovernanceLock("super_admin_muta
 
 module.exports = {
     afterTransactionCommit,
+    acquireLeaseLock,
+    releaseLeaseLock,
     runOptionalTransaction,
     withGovernanceLock,
     withSuperAdminLock,

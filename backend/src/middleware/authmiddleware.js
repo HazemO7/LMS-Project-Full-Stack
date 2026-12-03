@@ -2,6 +2,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const { verifyPasswordChanged } = require("../services/authService");
 const logger = require("../utils/logger");
+const sanitizeUrlForLog = require("../utils/sanitizeUrlForLog");
 
 const isAdminRole = (role) => {
     if (role === "admin") return true;
@@ -26,7 +27,7 @@ const extractBearerToken = (req) => {
 
 const isBlockedByPasswordRotation = (user, req) => {
     if (user.mustChangePassword !== true) return false;
-    const cleanPath = (req.originalUrl || "").split("?")[0];
+    const cleanPath = sanitizeUrlForLog(req.originalUrl);
     const signature = `${req.method.toUpperCase()} ${cleanPath}`;
     return !PASSWORD_ROTATION_ALLOWLIST.has(signature);
 };
@@ -75,6 +76,17 @@ const validateAuthenticatedUser = (user, decoded, req) => {
 
 const authenticateToken = async (token, req) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (decoded.purpose === "media") {
+        return {
+            user: null,
+            rejection: buildRejection(
+                401,
+                { msg: "Invalid token type" },
+                "Media-purpose token rejected on Bearer route",
+                { ip: req.ip, requestId: req.id }
+            ),
+        };
+    }
     const user = await User.findById(decoded.id).select(USER_SAFE_PROJECTION);
     const rejection = validateAuthenticatedUser(user, decoded, req);
     return { user, rejection };
@@ -112,7 +124,7 @@ const authorize = (...roles) => {
             logger.warn(`Access denied. User role '${req.user.role}' lacks required roles: [${roles.join(", ")}]`, {
                 userId: req.user.id,
                 requestId: req.id,
-                url: req.originalUrl,
+                url: sanitizeUrlForLog(req.originalUrl),
             });
             return res.status(403).json({
                 msg: `Access denied, requires one of roles: ${roles.join(", ")}`,

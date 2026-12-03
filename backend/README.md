@@ -5,18 +5,21 @@ Express 5 REST API and MongoDB (Mongoose 9) server package for the LMS platform 
 
 ## Interface
 - `[app.js:module.exports]`: Exports the configured Express application instance (`app`).
+- `[app.js:parseTrustProxy]`: Parses `process.env.TRUST_PROXY` (`"false"` / `"0"` -> `false`, `"true"` -> `true`, positive integer string -> `Number`, Express proxy presets `loopback`/`linklocal`/`uniquelocal` -> preset string, unset -> `1`, invalid -> `false`) and attaches itself at `app.parseTrustProxy`.
 - `[app.js:courseRoutes]`, `[app.js:userRoutes]`, `[app.js:authRoutes]`, `[app.js:adminRoutes]`, `[app.js:moduleRoutes]`, `[app.js:lessonRoutes]`: Mounts `/api/courses`, `/api/users`, `/api/auth`, `/api/admin`, `/api/modules` (`./src/routes/moudleRoutes`), and `/api/lessons` routers.
 - `[app.js:app.get("/api/my-courses")]`, `[app.js:app.post("/api/lessons/:id/complete")]`, `[app.js:app.get("/api/courses/:id/progress")]`: Mounts student-authorized endpoints guarded by `protect` and `authorize("student")`, delegating to `enrollmentController.getMyCourses`, `progressController.completeLesson`, and `progressController.getCourseProgress`.
-- `[app.js:port]`, `[app.js:cors]`, `[app.js:DBconnected]`: Reads `PORT` (fallback `3000`), `CLIENT_URL`, and `DB_URL` / `MONGO_URI`.
+- `[app.js:port]`, `[app.js:cors]`, `[app.js:DBconnected]`: Reads `PORT` (fallback `3000`), `CLIENT_URL`, `TRUST_PROXY`, `UPLOAD_ROOT`, `COOKIE_SECURE`, and `DB_URL` / `MONGO_URI`.
 - `[package.json:scripts]`, `[package.json:jest]`: Defines npm scripts `start` (`node app.js`), `dev` (`nodemon app.js`), `test` (`jest --runInBand --forceExit`), and `test:coverage` (`jest --runInBand --forceExit --coverage`), with Jest `collectCoverageFrom: ["app.js", "src/**/*.js", "!src/tests/**"]` and `coverageReporters: ["text", "lcov", "clover"]`.
+- `[Dockerfile]`: Creates non-root `node`-owned `/usr/src/app/logs`, `/usr/src/app/uploads/tmp`, and `/usr/src/app/uploads/files`, sets `ENV UPLOAD_ROOT=/usr/src/app/uploads`, and switches to `USER node`.
 - [scripts](./scripts/README.md): Standalone administrative CLI utility (`createAdmin.js`) to idempotently bootstrap or promote the initial `super_admin` user.
 - [src](./src/README.md): Intermediate Blueprint covering `controllers`, `middleware`, `models`, `routes`, `seed`, `services`, `utils`, and `validators` (excluding `tests`).
 
 ## Invariants
+- `[app.js:parseTrustProxy]`, `[app.js:app.set]`: Sets Express `"trust proxy"` from `process.env.TRUST_PROXY` via `[app.js:parseTrustProxy]` before request middleware without producing `NaN`.
 - `[app.js:assignId]`, `[app.js:requestLogger]`: Request ID assignment and HTTP request logging are registered before security, body parsing, and route handlers.
 - `[app.js:helmet]`, `[app.js:app.disable]`: Helmet runs with `{ crossOriginResourcePolicy: false }` and the `x-powered-by` header is disabled.
 - `[app.js:cors]`: CORS permits only non-falsy origins from `[process.env.CLIENT_URL, "http://localhost", "http://localhost:5173"]` with `credentials: true`.
-- `[app.js:express.json]`: JSON body parsing (`express.json()`) runs before all route handlers.
+- `[app.js:cookieParser]`, `[app.js:express.json]`: Cookie parsing (`cookieParser()`) and JSON body parsing (`express.json()`) run before all route handlers.
 - `[app.js:protect]`, `[app.js:authorize]`: Direct student routes (`/api/my-courses`, `/api/lessons/:id/complete`, `/api/courses/:id/progress`) enforce JWT authentication and `authorize("student")`.
 - `[app.js:globalErrorHandler]`: Global error-handling middleware is mounted last after all routes.
 - `[app.js:DBconnected]`: Requires `process.env.DB_URL || process.env.MONGO_URI` to be truthy, otherwise throws `Error("DB_URL is not configured")` internally before logging.
