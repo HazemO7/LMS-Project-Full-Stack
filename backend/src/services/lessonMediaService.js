@@ -50,24 +50,23 @@ const resolveLessonMediaIds = ({ body, existingLesson }) => {
     };
 };
 
-const resolvePreservedVideoSourceType = (body, existingLesson) => {
-    if (!existingLesson) return null;
-    if (body.videoFile !== undefined || body.videoUrl !== undefined) return null;
-    return existingLesson.videoSourceType || "external_url";
-};
+const hasNonEmptyString = (value) => typeof value === "string" && value.trim().length > 0;
 
-const hasEffectiveVideoUrl = (body, existingLesson) => {
-    const effectiveUrl = body.videoUrl !== undefined ? body.videoUrl : existingLesson?.videoUrl;
-    if (typeof effectiveUrl !== "string") return false;
-    return effectiveUrl.trim().length > 0;
+const inferExplicitVideoSourceType = (body, candidateVideoId) => {
+    if (body.videoFile !== undefined && candidateVideoId) return "uploaded_video";
+    if (body.videoUrl !== undefined) {
+        return hasNonEmptyString(body.videoUrl) ? "external_url" : "none";
+    }
+    if (body.videoFile !== undefined) return "none";
+    return null;
 };
 
 const inferVideoSourceType = ({ body, existingLesson, candidateVideoId }) => {
     if (body.videoSourceType !== undefined) return body.videoSourceType;
-    const preserved = resolvePreservedVideoSourceType(body, existingLesson);
-    if (preserved) return preserved;
-    if (candidateVideoId) return "uploaded_video";
-    return hasEffectiveVideoUrl(body, existingLesson) ? "external_url" : "none";
+    const explicit = inferExplicitVideoSourceType(body, candidateVideoId);
+    if (explicit) return explicit;
+    if (existingLesson) return existingLesson.videoSourceType || "external_url";
+    return "none";
 };
 
 const isOwnedBySameLesson = (asset, existingLessonId) => {
@@ -169,16 +168,22 @@ const validateLessonMediaInput = async ({ body, existingLesson, courseId, actor,
     };
 };
 
+const markLessonAssetsAttached = async (targetIds, lessonId) => {
+    if (targetIds.length === 0) return;
+    const updateRes = await FileAsset.updateMany(
+        { _id: { $in: targetIds }, status: { $ne: "deleting" } },
+        { $set: { status: "attached", visibility: "enrolled", lesson: lessonId } }
+    );
+    if (updateRes.matchedCount !== targetIds.length) {
+        throw new AppError("Referenced media file is no longer available", 409);
+    }
+};
+
 /**
  * Transitions attached Lesson FileAssets and stages removed/replaced Lesson assets for post-commit unlink.
  */
 const applyLessonMediaChanges = async ({ lessonId, previousVideoFileId, previousAttachmentIds, validated }) => {
-    if (validated.targetIds.length > 0) {
-        await FileAsset.updateMany(
-            { _id: { $in: validated.targetIds } },
-            { $set: { status: "attached", visibility: "enrolled", lesson: lessonId } }
-        );
-    }
+    await markLessonAssetsAttached(validated.targetIds, lessonId);
 
     const retainedSet = new Set(validated.targetIds);
     const previousIds = [

@@ -58,6 +58,17 @@ const stagePreviousThumbnailIfReplaced = async (previousThumbnailId, targetId) =
     await stageAssetsForDeletion([previousAsset]);
 };
 
+const markThumbnailAssetAttached = async (targetAsset) => {
+    if (!targetAsset) return;
+    const updateRes = await FileAsset.updateOne(
+        { _id: targetAsset._id, status: { $ne: "deleting" } },
+        { $set: { status: "attached", visibility: "public", lesson: null } }
+    );
+    if (updateRes.matchedCount !== 1) {
+        throw new AppError("Referenced media file is no longer available", 409);
+    }
+};
+
 /**
  * Commits thumbnail FileAsset status/visibility transitions and stages any replaced cover.
  */
@@ -66,12 +77,7 @@ const applyCourseThumbnailChange = async ({ previousThumbnailId, validation }) =
     const targetAsset = validation.targetAsset;
     const targetId = targetAsset ? targetAsset._id.toString() : null;
 
-    if (targetAsset) {
-        await FileAsset.updateOne(
-            { _id: targetAsset._id },
-            { $set: { status: "attached", visibility: "public", lesson: null } }
-        );
-    }
+    await markThumbnailAssetAttached(targetAsset);
     await stagePreviousThumbnailIfReplaced(previousThumbnailId, targetId);
 };
 

@@ -29,12 +29,17 @@ const isAssetUnavailable = (asset) => {
 const isPublishedOrUnsetCourse = (course) =>
     !course.status || course.status === "published";
 
+const isCurrentCourseThumbnail = (asset) => {
+    if (asset.kind !== "image" || !asset.course.thumbnail) return false;
+    return String(asset.course.thumbnail) === String(asset._id);
+};
+
 /**
- * Checks whether a loaded FileAsset is an attached public thumbnail on a published course.
+ * Checks whether a loaded FileAsset is an attached public image thumbnail on a published course.
  */
 const isPublicPublishedThumbnail = (asset) => {
-    if (asset.status !== "attached") return false;
-    if (asset.visibility !== "public") return false;
+    if (asset.status !== "attached" || asset.visibility !== "public") return false;
+    if (!isCurrentCourseThumbnail(asset)) return false;
     return isPublishedOrUnsetCourse(asset.course);
 };
 

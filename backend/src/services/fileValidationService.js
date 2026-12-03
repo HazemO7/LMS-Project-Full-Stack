@@ -4,7 +4,7 @@ const AppError = require("../utils/AppError");
 
 const HEADER_BYTES = 512;
 const MAX_FILENAME_LENGTH = 180;
-const PDF_SIGNATURE = Buffer.from("%PDF-", "ascii");
+const PDF_SIGNATURE = Buffer.from("%PDF-", "latin1");
 const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
 const PK_SIGNATURE = Buffer.from([0x50, 0x4b]);
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
@@ -18,11 +18,21 @@ const KIND_LIMIT_FIELDS = {
     image: { field: "maxImageSizeMB", fallbackMB: 10 },
 };
 
+const sliceSafeUtf16 = (str, maxLen) => {
+    if (maxLen <= 0) return "";
+    let end = Math.min(str.length, maxLen);
+    const lastCode = str.charCodeAt(end - 1);
+    if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+        end -= 1;
+    }
+    return str.slice(0, end);
+};
+
 const truncateFilename = (cleaned) => {
     if (cleaned.length <= MAX_FILENAME_LENGTH) return cleaned;
     const ext = path.extname(cleaned);
-    if (ext.length >= MAX_FILENAME_LENGTH) return cleaned.slice(0, MAX_FILENAME_LENGTH);
-    const stem = cleaned.slice(0, MAX_FILENAME_LENGTH - ext.length);
+    if (ext.length >= MAX_FILENAME_LENGTH) return sliceSafeUtf16(cleaned, MAX_FILENAME_LENGTH);
+    const stem = sliceSafeUtf16(cleaned, MAX_FILENAME_LENGTH - ext.length);
     return `${stem}${ext}`;
 };
 
@@ -69,14 +79,14 @@ const isJpegMagic = (head) => hasPrefixBytes(head, JPEG_SIGNATURE);
 
 const isWebpMagic = (head) => {
     if (head.length < 12) return false;
-    return head.subarray(0, 4).toString("ascii") === "RIFF"
-        && head.subarray(8, 12).toString("ascii") === "WEBP";
+    return head.subarray(0, 4).toString("latin1") === "RIFF"
+        && head.subarray(8, 12).toString("latin1") === "WEBP";
 };
 
 const isMp4Magic = (head) => {
     if (head.length < 12) return false;
-    return head.subarray(4, 8).toString("ascii") === "ftyp"
-        && MP4_MAJOR_BRANDS.has(head.subarray(8, 12).toString("ascii"));
+    return head.subarray(4, 8).toString("latin1") === "ftyp"
+        && MP4_MAJOR_BRANDS.has(head.subarray(8, 12).toString("latin1"));
 };
 
 const MAGIC_DETECTORS = [

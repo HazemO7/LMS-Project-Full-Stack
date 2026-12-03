@@ -24,6 +24,7 @@ const courseSchema = new mongoose.Schema(
         },
         status: {
             type: String,
+            required: true,
             enum: ["draft", "published", "archived"],
             default: "published",
             index: true,

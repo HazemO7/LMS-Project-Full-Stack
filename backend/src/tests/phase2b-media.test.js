@@ -331,13 +331,14 @@ describe("PR #2b: Upload Precheck, Magic-Byte Validation & Cleanup", () => {
         };
 
         const server = app.listen(0);
+        let clientReq = null;
         try {
             const { port } = server.address();
             const boundary = "----AbortBoundary123";
             const header = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="abort.mp4"\r\nContent-Type: video/mp4\r\n\r\n`;
             const partialBody = Buffer.concat([Buffer.from(header), MP4_BYTES]);
 
-            const req = http.request({
+            clientReq = http.request({
                 host: "127.0.0.1",
                 port,
                 path: `/api/files/upload?courseId=${course._id}`,
@@ -348,8 +349,8 @@ describe("PR #2b: Upload Precheck, Magic-Byte Validation & Cleanup", () => {
                     "Content-Length": partialBody.length + 512,
                 },
             });
-            const reqClosed = new Promise((resolve) => req.on("error", resolve));
-            req.write(partialBody);
+            const reqClosed = new Promise((resolve) => clientReq.on("error", resolve));
+            clientReq.write(partialBody);
 
             const createdTmp = await waitUntil(async () => {
                 const entries = await storageService.listDirEntries(storageService.getTmpDir());
@@ -357,7 +358,7 @@ describe("PR #2b: Upload Precheck, Magic-Byte Validation & Cleanup", () => {
             });
             expect(createdTmp).toBeTruthy();
 
-            req.destroy();
+            clientReq.destroy();
             await reqClosed;
 
             const removed = await waitUntil(async () => {
@@ -367,6 +368,7 @@ describe("PR #2b: Upload Precheck, Magic-Byte Validation & Cleanup", () => {
             expect(removed).toBe(true);
             expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(0);
         } finally {
+            if (clientReq && !clientReq.destroyed) clientReq.destroy();
             await new Promise((resolve) => server.close(resolve));
         }
     });
@@ -861,37 +863,50 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
         expect((await storageService.listDirEntries(storageService.getFilesDir())).map((e) => e.name)).toEqual([attachedCoverKey]);
     });
 
-    it("applies PendingDeletion backoff to failed status and rolls back reaper claim on create failure", async () => {
+    it("applies PendingDeletion backoff before terminal failure and isolates claim failures", async () => {
         const { user: inst } = await createUserWithToken({ role: "instructor" });
         const course = await Course.create({ title: "Reaper Retry Course", description: "d", instructor: inst._id });
         const twoDaysAgo = new Date(Date.now() - 48 * 3600_000);
 
         const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
-        const unlinkSpy = jest.spyOn(storageService, "safeUnlink").mockRejectedValueOnce(new Error("EPERM"));
+        const unlinkSpy = jest.spyOn(storageService, "safeUnlink")
+            .mockRejectedValueOnce(new Error("BUSY"))
+            .mockRejectedValueOnce(new Error("EPERM"));
         try {
-            const pd = await PendingDeletion.create({
+            const pdEarly = await PendingDeletion.create({
+                fileAssetId: null, storageKey: "busy-file.mp4", status: "pending", attempts: 0, nextRetryAt: new Date(Date.now() - 1000),
+            });
+            expect(await unlinkAndClearPending(pdEarly)).toBe(false);
+            const afterEarly = await PendingDeletion.findById(pdEarly._id);
+            expect(afterEarly.attempts).toBe(1);
+            expect(afterEarly.status).toBe("pending");
+            expect(afterEarly.nextRetryAt.getTime()).toBeGreaterThan(Date.now());
+            expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, pendingRetried: 0 });
+
+            const pdFinal = await PendingDeletion.create({
                 fileAssetId: null, storageKey: "locked-file.mp4", status: "pending", attempts: 9, nextRetryAt: new Date(Date.now() - 1000),
             });
-            expect(await unlinkAndClearPending(pd)).toBe(false);
-            const updatedPd = await PendingDeletion.findById(pd._id);
-            expect(updatedPd.attempts).toBe(10);
-            expect(updatedPd.status).toBe("failed");
-            expect(updatedPd.lastError).toContain("EPERM");
+            expect(await unlinkAndClearPending(pdFinal)).toBe(false);
+            const updatedFinal = await PendingDeletion.findById(pdFinal._id);
+            expect(updatedFinal.attempts).toBe(10);
+            expect(updatedFinal.status).toBe("failed");
+            expect(updatedFinal.lastError).toContain("EPERM");
+
+            await storageService.ensureUploadDirs();
+            await fs.writeFile(path.join(storageService.getFilesDir(), "healthy.png"), PNG_BYTES);
+            const failPending = await createBackdatedFileAsset({ courseId: course._id, uploadedBy: inst._id, status: "pending", visibility: "enrolled", key: "reclaim.png", name: "reclaim.png", time: twoDaysAgo });
+            const healthyPending = await createBackdatedFileAsset({ courseId: course._id, uploadedBy: inst._id, status: "pending", visibility: "enrolled", key: "healthy.png", name: "healthy.png", time: twoDaysAgo });
+            const pdCreateSpy = jest.spyOn(PendingDeletion, "create").mockRejectedValueOnce(new Error("PD create failed"));
+            try {
+                expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, pendingSwept: 1, failures: 1 });
+                expect((await FileAsset.findById(failPending._id)).status).toBe("pending");
+                expect(await FileAsset.findById(healthyPending._id)).toBeNull();
+            } finally {
+                pdCreateSpy.mockRestore();
+            }
         } finally {
             unlinkSpy.mockRestore();
             errSpy.mockRestore();
-        }
-
-        const orphanPending = await createBackdatedFileAsset({
-            courseId: course._id, uploadedBy: inst._id, status: "pending", visibility: "enrolled",
-            key: "reclaim.png", name: "reclaim.png", time: twoDaysAgo,
-        });
-        const pdCreateSpy = jest.spyOn(PendingDeletion, "create").mockRejectedValueOnce(new Error("PD create failed"));
-        try {
-            await expect(mediaReaperService.runReaperCycle()).rejects.toThrow("PD create failed");
-            expect((await FileAsset.findById(orphanPending._id)).status).toBe("pending");
-        } finally {
-            pdCreateSpy.mockRestore();
         }
     });
 
@@ -975,11 +990,13 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
         } finally {
             statSpy.mockRestore();
         }
+        const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
         const statErrSpy = jest.spyOn(storageService, "statFile").mockRejectedValueOnce(Object.assign(new Error("perm"), { code: "EACCES" }));
         try {
-            await expect(mediaReaperService.runReaperCycle()).rejects.toThrow("perm");
+            expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, tmpSwept: 0, failures: 1 });
         } finally {
             statErrSpy.mockRestore();
+            errSpy.mockRestore();
         }
 
         const t1 = mediaReaperService.startMediaReaper();
@@ -1022,6 +1039,109 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
                 .toThrow("JWT_SECRET is not configured on the server");
         } finally {
             process.env.JWT_SECRET = savedSecret;
+        }
+    });
+
+    it("rejects null Course.status, surrogate-safe truncation, high-bit magic bytes, non-thumbnail public access, and legacy videoUrl override", async () => {
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        expect((await request(app).post("/api/courses").set("Authorization", `Bearer ${instToken}`).send({ title: "NullStatus", description: "d", status: null })).statusCode).toBe(400);
+
+        const emojiName = `${"a".repeat(175)}😀.pdf`;
+        const sanitized = fileValidationService.sanitizeOriginalName(emojiName);
+        expect(sanitized.endsWith(".pdf")).toBe(true);
+        const stemEnd = sanitized.slice(0, -4).slice(-1).charCodeAt(0);
+        expect(stemEnd < 0xd800 || stemEnd > 0xdbff).toBe(true);
+
+        const course = await Course.create({ title: "Hardening", description: "d", instructor: inst._id, status: "published" });
+        const highBitWebp = Buffer.concat([Buffer.from([0xd2, 0xc9, 0xc6, 0xc6, 0x10, 0, 0, 0, 0xd7, 0xc5, 0xc2, 0xd0]), Buffer.from("VP8 ")]);
+        const highBitMp4 = Buffer.concat([Buffer.from([0, 0, 0, 16, 0xe6, 0xf4, 0xf9, 0xf0]), Buffer.from("isom"), Buffer.alloc(4)]);
+        expect((await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: highBitWebp, filename: "fake.webp" })).statusCode).toBe(415);
+        expect((await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: highBitMp4, filename: "fake.mp4" })).statusCode).toBe(415);
+
+        const leakedImg = await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PNG_BYTES, filename: "other.png" });
+        await FileAsset.updateOne({ _id: leakedImg.body.data._id }, { $set: { status: "attached", visibility: "public" } });
+        expect((await request(app).get(`/api/files/${leakedImg.body.data._id}`)).statusCode).toBe(401);
+
+        const mod = await Module.create({ title: "M", description: "d", content: "c", course: course._id });
+        const vidId = (await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: MP4_BYTES, filename: "clip.mp4" })).body.data._id;
+        const les = await request(app).post("/api/lessons").set("Authorization", `Bearer ${instToken}`).send({
+            module: mod._id.toString(), title: "L", description: "d", content: "c", videoSourceType: "uploaded_video", videoFile: vidId,
+        });
+        expect(les.statusCode).toBe(201);
+
+        const legacyEdit = await request(app).put(`/api/lessons/${les.body._id}`).set("Authorization", `Bearer ${instToken}`)
+            .send({ videoUrl: "https://youtube.com/watch?v=legacy" });
+        expect(legacyEdit.statusCode).toBe(200);
+        expect(legacyEdit.body.videoSourceType).toBe("external_url");
+        expect(legacyEdit.body.videoFile).toBeNull();
+        expect(await FileAsset.findById(vidId)).toBeNull();
+    });
+
+    it("blocks mid-upload deleted courses and prevents attaching reaper-claimed deleting assets", async () => {
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        const course = await Course.create({ title: "Race Course", description: "d", instructor: inst._id });
+        const mod = await Module.create({ title: "M", description: "d", content: "c", course: course._id });
+        await Course.updateOne({ _id: course._id }, { $set: { modules: [mod._id] } });
+
+        const deletingThumb = (await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PNG_BYTES, filename: "t.png" })).body.data._id;
+        const deletingVid = (await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: MP4_BYTES, filename: "v.mp4" })).body.data._id;
+        const thumbDoc = await FileAsset.findByIdAndUpdate(deletingThumb, { $set: { status: "deleting" } }, { returnDocument: "after" });
+        const vidDoc = await FileAsset.findByIdAndUpdate(deletingVid, { $set: { status: "deleting" } }, { returnDocument: "after" });
+
+        const findOneSpy = jest.spyOn(FileAsset, "findById").mockResolvedValueOnce(Object.assign(thumbDoc.toObject(), { status: "pending" }));
+        try {
+            expect((await request(app).put(`/api/courses/${course._id}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: deletingThumb })).statusCode).toBe(409);
+            expect((await Course.findById(course._id)).thumbnail).toBeNull();
+        } finally {
+            findOneSpy.mockRestore();
+        }
+
+        const findManySpy = jest.spyOn(FileAsset, "find").mockResolvedValueOnce([Object.assign(vidDoc.toObject(), { status: "pending" })]);
+        try {
+            const createLes = await request(app).post("/api/lessons").set("Authorization", `Bearer ${instToken}`)
+                .send({ module: mod._id.toString(), title: "Race", description: "d", content: "c", videoSourceType: "uploaded_video", videoFile: deletingVid });
+            expect(createLes.statusCode).toBe(409);
+            expect(await Lesson.countDocuments({ module: mod._id })).toBe(0);
+        } finally {
+            findManySpy.mockRestore();
+        }
+
+        const origValidate = fileValidationService.validateUploadedFile;
+        const valSpy = jest.spyOn(fileValidationService, "validateUploadedFile").mockImplementationOnce(async (args) => {
+            const validated = await origValidate(args);
+            await Course.deleteOne({ _id: course._id });
+            return validated;
+        });
+        try {
+            expect((await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PNG_BYTES, filename: "late.png" })).statusCode).toBe(404);
+            expect(await FileAsset.countDocuments({ course: course._id })).toBe(2);
+            expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(2);
+        } finally {
+            valSpy.mockRestore();
+        }
+    });
+
+    it("isolates tmp and orphan reaper failures per item while continuing independent sweeps", async () => {
+        await storageService.ensureUploadDirs();
+        const fourHoursAgo = new Date(Date.now() - 4 * 3600_000);
+        const tmp1 = path.join(storageService.getTmpDir(), "bad.tmp");
+        const tmp2 = path.join(storageService.getTmpDir(), "good.tmp");
+        const orph1 = path.join(storageService.getFilesDir(), "orph-bad.pdf");
+        const orph2 = path.join(storageService.getFilesDir(), "orph-good.pdf");
+        await Promise.all([fs.writeFile(tmp1, "1"), fs.writeFile(tmp2, "2"), fs.writeFile(orph1, PDF_BYTES), fs.writeFile(orph2, PDF_BYTES)]);
+        await Promise.all([fs.utimes(tmp1, fourHoursAgo, fourHoursAgo), fs.utimes(tmp2, fourHoursAgo, fourHoursAgo), fs.utimes(orph1, fourHoursAgo, fourHoursAgo), fs.utimes(orph2, fourHoursAgo, fourHoursAgo)]);
+
+        const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+        const origUnlink = storageService.safeUnlink;
+        const unlinkSpy = jest.spyOn(storageService, "safeUnlink").mockImplementation(async (p) => {
+            if (p.endsWith("bad.tmp") || p.endsWith("orph-bad.pdf")) throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+            return origUnlink(p);
+        });
+        try {
+            expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, tmpSwept: 1, orphanSwept: 1, failures: 2 });
+        } finally {
+            unlinkSpy.mockRestore();
+            errSpy.mockRestore();
         }
     });
 });

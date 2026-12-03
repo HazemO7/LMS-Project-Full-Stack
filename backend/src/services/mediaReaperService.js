@@ -4,17 +4,31 @@ const PendingDeletion = require("../models/PendingDeletion");
 const logger = require("../utils/logger");
 const storageService = require("./storageService");
 const { unlinkAndClearPending } = require("./mediaCleanupService");
-const { acquireLeaseLock, releaseLeaseLock } = require("./governanceLockService");
+const {
+    acquireLeaseLock,
+    releaseLeaseLock,
+    runOptionalTransaction,
+} = require("./governanceLockService");
 
 const REAPER_LOCK_KEY = "media_reaper";
 const REAPER_LOCK_LEASE_MS = 60_000;
 const REAPER_INTERVAL_MS = 15 * 60 * 1000;
 const REAPER_BATCH_LIMIT = 100;
+const ORPHAN_LOOKUP_CHUNK_SIZE = 100;
 const TMP_MAX_AGE_MS = 2 * 3600_000;
 const PENDING_MAX_AGE_MS = 24 * 3600_000;
 const ORPHAN_MAX_AGE_MS = 3600_000;
 
 let reaperTimer = null;
+
+const recordSweepFailure = (phase, item, err, counter) => {
+    counter.failures += 1;
+    logger.error("Media reaper item failed", {
+        phase,
+        item,
+        error: err?.message,
+    });
+};
 
 const isEntryOlderThan = async (filePath, cutoffMs) => {
     try {
@@ -26,7 +40,14 @@ const isEntryOlderThan = async (filePath, cutoffMs) => {
     }
 };
 
-const sweepExpiredTempFiles = async (tmpMaxAgeMs) => {
+const unlinkTmpIfExpired = async (name, cutoffMs) => {
+    const safePath = storageService.resolveSafeTmpPath(name);
+    if (!(await isEntryOlderThan(safePath, cutoffMs))) return false;
+    await storageService.safeUnlink(safePath);
+    return true;
+};
+
+const sweepExpiredTempFiles = async (tmpMaxAgeMs, counter) => {
     const entries = await storageService.listDirEntries(storageService.getTmpDir());
     const cutoffMs = Date.now() - tmpMaxAgeMs;
     let swept = 0;
@@ -34,98 +55,137 @@ const sweepExpiredTempFiles = async (tmpMaxAgeMs) => {
     for (const entry of entries) {
         if (swept >= REAPER_BATCH_LIMIT) break;
         if (!entry.isFile()) continue;
-        const safePath = storageService.resolveSafeTmpPath(entry.name);
-        if (await isEntryOlderThan(safePath, cutoffMs)) {
-            await storageService.safeUnlink(safePath);
-            swept += 1;
+        try {
+            if (await unlinkTmpIfExpired(entry.name, cutoffMs)) swept += 1;
+        } catch (err) {
+            recordSweepFailure("tmp", entry.name, err, counter);
         }
     }
     return swept;
 };
 
-const claimAndUnlinkStalePendingAsset = async (candidateId) => {
-    const claimed = await FileAsset.findOneAndUpdate(
-        { _id: candidateId, status: "pending" },
-        { $set: { status: "deleting", lesson: null } },
-        { returnDocument: "after", session: null }
-    );
-    if (!claimed) return false;
+const restoreClaimedAssetStatus = (assetId) =>
+    FileAsset.updateOne(
+        { _id: assetId, status: "deleting" },
+        { $set: { status: "pending" } },
+        { session: null }
+    ).catch(() => {});
 
-    let pendingRecord;
-    try {
-        pendingRecord = await PendingDeletion.create([{
-            fileAssetId: claimed._id,
-            storageKey: claimed.storageKey,
-            status: "pending",
-            attempts: 0,
-            nextRetryAt: new Date(Date.now() + 60_000),
-        }]);
-    } catch (err) {
-        await FileAsset.updateOne(
-            { _id: claimed._id, status: "deleting" },
-            { $set: { status: "pending" } },
-            { session: null }
-        ).catch(() => {});
-        throw err;
-    }
-    await unlinkAndClearPending(pendingRecord[0]);
-    return true;
-};
+const claimPendingAssetAtomically = (candidateId) =>
+    runOptionalTransaction(async (session) => {
+        const claimed = await FileAsset.findOneAndUpdate(
+            { _id: candidateId, status: "pending" },
+            { $set: { status: "deleting", lesson: null } },
+            { returnDocument: "after" }
+        );
+        if (!claimed) return null;
 
-const sweepStalePendingAssets = async (pendingMaxAgeMs) => {
+        try {
+            const [pendingRecord] = await PendingDeletion.create([{
+                fileAssetId: claimed._id,
+                storageKey: claimed.storageKey,
+                status: "pending",
+                attempts: 0,
+                nextRetryAt: new Date(Date.now() + 60_000),
+            }]);
+            return pendingRecord;
+        } catch (err) {
+            if (!session) await restoreClaimedAssetStatus(claimed._id);
+            throw err;
+        }
+    });
+
+const sweepStalePendingAssets = async (pendingMaxAgeMs, counter) => {
     const cutoff = new Date(Date.now() - pendingMaxAgeMs);
-    const staleAssets = await FileAsset.find({
-        status: "pending",
-        createdAt: { $lte: cutoff },
-    })
+    const staleAssets = await FileAsset.find({ status: "pending", createdAt: { $lte: cutoff } })
         .select("_id")
         .limit(REAPER_BATCH_LIMIT)
         .lean();
 
     let swept = 0;
     for (const asset of staleAssets) {
-        if (await claimAndUnlinkStalePendingAsset(asset._id)) {
+        try {
+            const pendingRecord = await claimPendingAssetAtomically(asset._id);
+            if (!pendingRecord) continue;
+            await unlinkAndClearPending(pendingRecord);
             swept += 1;
+        } catch (err) {
+            recordSweepFailure("pending", String(asset._id), err, counter);
         }
     }
     return swept;
 };
 
-const retryPendingDeletions = async () => {
-    const dueRecords = await PendingDeletion.find({
-        status: "pending",
-        nextRetryAt: { $lte: new Date() },
-    })
+const retryPendingDeletions = async (counter) => {
+    const dueRecords = await PendingDeletion.find({ status: "pending", nextRetryAt: { $lte: new Date() } })
         .limit(REAPER_BATCH_LIMIT)
         .lean();
 
     let retried = 0;
     for (const record of dueRecords) {
-        await unlinkAndClearPending(record);
-        retried += 1;
+        try {
+            await unlinkAndClearPending(record);
+            retried += 1;
+        } catch (err) {
+            recordSweepFailure("retry", String(record._id), err, counter);
+        }
     }
     return retried;
 };
 
-const sweepOrphanDiskFiles = async (orphanMaxAgeMs) => {
+const inspectAgedCandidate = async (name, cutoffMs, counter) => {
+    try {
+        const safePath = storageService.resolveSafeFilePath(name);
+        return (await isEntryOlderThan(safePath, cutoffMs)) ? { name, safePath } : null;
+    } catch (err) {
+        recordSweepFailure("orphan_stat", name, err, counter);
+        return null;
+    }
+};
+
+const collectAgedFileCandidates = async (entries, cutoffMs, counter) => {
+    const candidates = [];
+    for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const candidate = await inspectAgedCandidate(entry.name, cutoffMs, counter);
+        if (candidate) candidates.push(candidate);
+    }
+    return candidates;
+};
+
+const fetchProtectedKeysChunk = async (keys) => {
+    const [assetKeys, pendingKeys] = await Promise.all([
+        FileAsset.distinct("storageKey", { storageKey: { $in: keys } }),
+        PendingDeletion.distinct("storageKey", { storageKey: { $in: keys } }),
+    ]);
+    return new Set([...assetKeys, ...pendingKeys]);
+};
+
+const processOrphanChunk = async (chunk, remaining, counter) => {
+    const protectedKeys = await fetchProtectedKeysChunk(chunk.map((item) => item.name));
+    let swept = 0;
+    for (const item of chunk) {
+        if (swept >= remaining) break;
+        if (protectedKeys.has(item.name)) continue;
+        try {
+            await storageService.safeUnlink(item.safePath);
+            swept += 1;
+        } catch (err) {
+            recordSweepFailure("orphan_unlink", item.name, err, counter);
+        }
+    }
+    return swept;
+};
+
+const sweepOrphanDiskFiles = async (orphanMaxAgeMs, counter) => {
     const entries = await storageService.listDirEntries(storageService.getFilesDir());
-    const cutoffMs = Date.now() - orphanMaxAgeMs;
+    const candidates = await collectAgedFileCandidates(entries, Date.now() - orphanMaxAgeMs, counter);
     let swept = 0;
 
-    for (const entry of entries) {
+    for (let i = 0; i < candidates.length; i += ORPHAN_LOOKUP_CHUNK_SIZE) {
         if (swept >= REAPER_BATCH_LIMIT) break;
-        if (!entry.isFile()) continue;
-        const safePath = storageService.resolveSafeFilePath(entry.name);
-        if (!(await isEntryOlderThan(safePath, cutoffMs))) continue;
-
-        const [inAssets, inPending] = await Promise.all([
-            FileAsset.exists({ storageKey: entry.name }),
-            PendingDeletion.exists({ storageKey: entry.name }),
-        ]);
-        if (!inAssets && !inPending) {
-            await storageService.safeUnlink(safePath);
-            swept += 1;
-        }
+        const chunk = candidates.slice(i, i + ORPHAN_LOOKUP_CHUNK_SIZE);
+        swept += await processOrphanChunk(chunk, REAPER_BATCH_LIMIT - swept, counter);
     }
     return swept;
 };
@@ -138,13 +198,14 @@ const runReaperCycle = async (options = {}) => {
     const acquired = await acquireLeaseLock(REAPER_LOCK_KEY, ownerToken, REAPER_LOCK_LEASE_MS);
     if (!acquired) return { skipped: true };
 
+    const counter = { failures: 0 };
     try {
         await storageService.ensureUploadDirs();
-        const tmpSwept = await sweepExpiredTempFiles(options.tmpMaxAgeMs ?? TMP_MAX_AGE_MS);
-        const pendingSwept = await sweepStalePendingAssets(options.pendingMaxAgeMs ?? PENDING_MAX_AGE_MS);
-        const pendingRetried = await retryPendingDeletions();
-        const orphanSwept = await sweepOrphanDiskFiles(options.orphanMaxAgeMs ?? ORPHAN_MAX_AGE_MS);
-        return { skipped: false, tmpSwept, pendingSwept, pendingRetried, orphanSwept };
+        const tmpSwept = await sweepExpiredTempFiles(options.tmpMaxAgeMs ?? TMP_MAX_AGE_MS, counter);
+        const pendingSwept = await sweepStalePendingAssets(options.pendingMaxAgeMs ?? PENDING_MAX_AGE_MS, counter);
+        const pendingRetried = await retryPendingDeletions(counter);
+        const orphanSwept = await sweepOrphanDiskFiles(options.orphanMaxAgeMs ?? ORPHAN_MAX_AGE_MS, counter);
+        return { skipped: false, tmpSwept, pendingSwept, pendingRetried, orphanSwept, failures: counter.failures };
     } finally {
         await releaseLeaseLock(REAPER_LOCK_KEY, ownerToken);
     }

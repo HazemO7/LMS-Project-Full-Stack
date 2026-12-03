@@ -90,6 +90,31 @@ const mapUploadError = (error) => {
     return error;
 };
 
+const isCourseUploadOwnerOrAdmin = (course, user) => {
+    if (isAdminRole(user.role)) return true;
+    return Boolean(course.instructor && course.instructor.equals(user._id));
+};
+
+const persistValidatedAsset = (req, validated, storageKey) =>
+    withSuperAdminLock(async () => {
+        const course = await Course.findById(req.uploadContext.course._id).select("_id instructor");
+        if (!course) throw new AppError("Course not found", 404);
+        if (!isCourseUploadOwnerOrAdmin(course, req.user)) {
+            throw new AppError("Not authorized to upload media for this course", 403);
+        }
+        return FileAsset.create({
+            course: course._id,
+            uploadedBy: req.user._id,
+            status: "pending",
+            visibility: "enrolled",
+            kind: validated.kind,
+            originalName: validated.originalName,
+            storageKey,
+            mimeType: validated.mimeType,
+            size: req.file.size,
+        });
+    });
+
 const finalizeValidatedUpload = async (req, state) => {
     const tmpPath = resolveUploadTmpPath(req);
     const validated = await fileValidationService.validateUploadedFile({
@@ -102,17 +127,7 @@ const finalizeValidatedUpload = async (req, state) => {
     state.promotedPath = await storageService.promoteTempFile(tmpPath, storageKey);
     state.promoted = true;
 
-    return FileAsset.create({
-        course: req.uploadContext.course._id,
-        uploadedBy: req.user._id,
-        status: "pending",
-        visibility: "enrolled",
-        kind: validated.kind,
-        originalName: validated.originalName,
-        storageKey,
-        mimeType: validated.mimeType,
-        size: req.file.size,
-    });
+    return persistValidatedAsset(req, validated, storageKey);
 };
 
 /**
@@ -191,7 +206,7 @@ const getFile = async (req, res, next) => {
             return res.status(400).json({ status: "fail", message: "Invalid file ID" });
         }
 
-        const asset = await FileAsset.findById(req.params.id).populate("course", "status instructor").lean();
+        const asset = await FileAsset.findById(req.params.id).populate("course", "status instructor thumbnail").lean();
         if (fileDeliveryService.isAssetUnavailable(asset)) {
             return res.status(404).json({ status: "fail", message: "File not found" });
         }
