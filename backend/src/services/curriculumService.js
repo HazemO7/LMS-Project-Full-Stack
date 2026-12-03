@@ -15,9 +15,11 @@ const {
     PUBLIC_FILE_ASSET_FIELDS,
     stageCourseAssetsForDeletion,
     stageLessonAssetsForDeletion,
+} = require("./mediaCleanupService");
+const {
     validateCourseThumbnailInput,
     applyCourseThumbnailChange,
-} = require("./mediaCleanupService");
+} = require("./mediaAttachmentService");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const PUBLIC_INSTRUCTOR_FIELDS = "name specialty bio";

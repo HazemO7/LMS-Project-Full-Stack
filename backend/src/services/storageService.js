@@ -2,6 +2,7 @@ const fs = require("fs/promises");
 const path = require("path");
 
 const DEFAULT_UPLOAD_ROOT = "/usr/src/app/uploads";
+const UNSAFE_SEGMENT_REGEX = /[/\\\0]|\.\./;
 
 const getUploadRoot = () => path.resolve(process.env.UPLOAD_ROOT || DEFAULT_UPLOAD_ROOT);
 const getTmpDir = () => path.join(getUploadRoot(), "tmp");
@@ -15,8 +16,8 @@ const buildInvalidKeyError = () => {
 
 const isSafeSingleSegment = (value) => {
     if (typeof value !== "string" || value.length === 0) return false;
-    if (value.includes("/") || value.includes("\\") || value.includes("\0")) return false;
-    return value !== "." && value !== ".." && !value.includes("..");
+    if (value === ".") return false;
+    return !UNSAFE_SEGMENT_REGEX.test(value);
 };
 
 const resolveInDirectory = (dirPath, segment) => {

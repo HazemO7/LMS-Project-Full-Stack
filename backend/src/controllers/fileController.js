@@ -5,28 +5,16 @@ const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
 const FileAsset = require("../models/FileAsset");
 const { isAdminRole } = require("../middleware/authmiddleware");
-const { MEDIA_COOKIE_NAME } = require("../services/authService");
 const { withSuperAdminLock } = require("../services/governanceLockService");
 const { resolveCurriculumActor } = require("../services/curriculumService");
 const storageService = require("../services/storageService");
 const fileValidationService = require("../services/fileValidationService");
 const mediaTokenService = require("../services/mediaTokenService");
+const fileDeliveryService = require("../services/fileDeliveryService");
 const { stageAssetsForDeletion } = require("../services/mediaCleanupService");
-const { prevalidateRange, buildContentDisposition } = require("../utils/rangePrevalidation");
 const AppError = require("../utils/AppError");
-const logger = require("../utils/logger");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
-const CLIENT_ABORT_CODES = new Set(["ECONNABORTED", "EPIPE", "ECONNRESET"]);
-const CONFLICTING_SEND_HEADERS = [
-    "Content-Type",
-    "Content-Disposition",
-    "Accept-Ranges",
-    "ETag",
-    "Last-Modified",
-    "Content-Security-Policy",
-];
-
 const isValidObjectId = (id) => typeof id === "string" && OBJECT_ID_REGEX.test(id);
 
 const buildPublicAssetResponse = (asset) => ({
@@ -73,8 +61,37 @@ const cleanupFailedUploadPaths = async ({ promoted, tmpPath, promotedPath }) => 
     }
 };
 
+const shouldCleanupAbortedTemp = (req, res, state) => {
+    if (state.promoted || res.writableFinished) return false;
+    return Boolean(req.uploadTmpPath);
+};
+
+const attachUploadAbortCleanup = (req, res, state) => {
+    res.on("close", () => {
+        if (shouldCleanupAbortedTemp(req, res, state)) {
+            storageService.safeUnlink(req.uploadTmpPath).catch(() => {});
+        }
+    });
+};
+
+const resolveUploadTmpPath = (req) => {
+    if (req.uploadTmpPath) return req.uploadTmpPath;
+    return req.file ? req.file.path : null;
+};
+
+const mapUploadError = (error) => {
+    if (!error) return error;
+    if (error.name === "MulterError" && error.code === "LIMIT_PART_COUNT") {
+        return new AppError("Too many multipart parts.", 400);
+    }
+    if (error.code === "ENOSPC") {
+        return new AppError("Storage volume is full.", 503);
+    }
+    return error;
+};
+
 const finalizeValidatedUpload = async (req, state) => {
-    const tmpPath = req.uploadTmpPath || req.file.path;
+    const tmpPath = resolveUploadTmpPath(req);
     const validated = await fileValidationService.validateUploadedFile({
         tmpPath,
         originalName: req.file.originalname,
@@ -104,11 +121,7 @@ const finalizeValidatedUpload = async (req, state) => {
  */
 const uploadFile = async (req, res, next) => {
     const state = { promoted: false, promotedPath: null };
-    res.on("close", () => {
-        if (!state.promoted && !res.writableFinished && req.uploadTmpPath) {
-            storageService.safeUnlink(req.uploadTmpPath).catch(() => {});
-        }
-    });
+    attachUploadAbortCleanup(req, res, state);
 
     try {
         const uploadMiddleware = createTempDiskUpload(req.uploadContext.globalCeilingBytes);
@@ -123,16 +136,10 @@ const uploadFile = async (req, res, next) => {
     } catch (error) {
         await cleanupFailedUploadPaths({
             promoted: state.promoted,
-            tmpPath: req.uploadTmpPath || req.file?.path,
+            tmpPath: resolveUploadTmpPath(req),
             promotedPath: state.promotedPath,
         });
-        if (error?.name === "MulterError" && error.code === "LIMIT_PART_COUNT") {
-            return next(new AppError("Too many multipart parts.", 400));
-        }
-        if (error?.code === "ENOSPC") {
-            return next(new AppError("Storage volume is full.", 503));
-        }
-        return next(error);
+        return next(mapUploadError(error));
     }
 };
 
@@ -175,138 +182,6 @@ const createMediaSession = async (req, res, next) => {
     }
 };
 
-const isPublicPublishedThumbnail = (asset) =>
-    asset.status === "attached"
-    && asset.visibility === "public"
-    && (!asset.course.status || asset.course.status === "published");
-
-const isRoleAllowedForAttachedAsset = (decoded, asset) => {
-    if (isAdminRole(decoded.role)) return true;
-    if (decoded.role === "instructor") {
-        return Boolean(asset.course.instructor && String(asset.course.instructor) === decoded.userId);
-    }
-    if (decoded.role === "student") {
-        return !asset.course.status || asset.course.status === "published";
-    }
-    return false;
-};
-
-const checkAssetRoleOrPendingAccess = (decoded, asset) => {
-    if (asset.status === "pending") {
-        const allowedPending = decoded.userId === String(asset.uploadedBy) || isAdminRole(decoded.role);
-        return allowedPending ? null : { status: 403, message: "Access denied for pending media asset" };
-    }
-    if (!isRoleAllowedForAttachedAsset(decoded, asset)) {
-        return { status: 403, message: "Access denied for this course media" };
-    }
-    return null;
-};
-
-const authorizeProtectedAssetRequest = (req, asset) => {
-    const decoded = mediaTokenService.verifyMediaToken(req.cookies?.[MEDIA_COOKIE_NAME]);
-    if (!decoded) {
-        return { status: 401, message: "Media session required" };
-    }
-    req.user = { id: decoded.userId };
-
-    if (!mediaTokenService.hasActiveCourseGrant(decoded, asset.course._id)) {
-        return { status: 403, message: "Access denied for this course media" };
-    }
-    return checkAssetRoleOrPendingAccess(decoded, asset);
-};
-
-const authorizeFileAccess = (req, asset, isPublic) => {
-    if (isPublic) return null;
-    return authorizeProtectedAssetRequest(req, asset);
-};
-
-const buildDeliveryHeaders = (asset, isPublic, isDownload) => {
-    const cacheControl = isPublic ? "public, max-age=300" : "private, no-store";
-    const headers = {
-        "Content-Type": asset.mimeType,
-        "Content-Disposition": buildContentDisposition(asset.originalName, isDownload),
-        "Cache-Control": cacheControl,
-        "Accept-Ranges": "bytes",
-        "X-Content-Type-Options": "nosniff",
-    };
-    if (asset.mimeType === "application/pdf") {
-        headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'; object-src 'self'";
-    }
-    return { headers, cacheControl };
-};
-
-const stripStreamHeaders = (res, keepContentRange) => {
-    for (const header of CONFLICTING_SEND_HEADERS) {
-        res.removeHeader(header);
-    }
-    if (!keepContentRange) {
-        res.removeHeader("Content-Range");
-    }
-};
-
-const SEND_ERROR_MESSAGES = {
-    416: "Range Not Satisfiable",
-    404: "File not found",
-    403: "Access denied",
-};
-
-const resolveSendErrorStatus = (err) => {
-    if (err.statusCode) return err.statusCode;
-    if (err.status) return err.status;
-    return err.code === "ENOENT" ? 404 : 500;
-};
-
-const handleSendFileError = ({ err, req, res, size, cacheControl }) => {
-    if (!err || CLIENT_ABORT_CODES.has(err.code)) return;
-    if (res.headersSent) {
-        logger.error("Post-header file stream error", {
-            error: err.message,
-            code: err.code,
-            fileId: req.params.id,
-            requestId: req.id,
-        });
-        res.destroy(err);
-        return;
-    }
-
-    const status = resolveSendErrorStatus(err);
-    stripStreamHeaders(res, status === 416);
-
-    if (status === 416) {
-        res.set("Cache-Control", cacheControl);
-        res.set("Content-Range", `bytes */${size}`);
-    }
-    if (SEND_ERROR_MESSAGES[status]) {
-        res.status(status).json({ status: "fail", message: SEND_ERROR_MESSAGES[status] });
-        return;
-    }
-
-    logger.error("Unexpected file stream error", {
-        error: err.message,
-        code: err.code,
-        fileId: req.params.id,
-        requestId: req.id,
-    });
-    res.status(500).json({ status: "error", message: "Failed to stream file" });
-};
-
-const streamValidatedFile = ({ req, res, asset, isPublic }) => {
-    const { headers, cacheControl } = buildDeliveryHeaders(asset, isPublic, req.query.download === "1");
-    const rangeResult = prevalidateRange(req, asset.size);
-    if (rangeResult.action === "unsatisfiable") {
-        res.set("Cache-Control", cacheControl);
-        res.set("Content-Range", rangeResult.contentRange);
-        return res.status(416).json({ status: "fail", message: "Range Not Satisfiable" });
-    }
-
-    const safePath = storageService.resolveSafeFilePath(asset.storageKey);
-    return res.sendFile(
-        path.basename(safePath),
-        { root: storageService.getFilesDir(), dotfiles: "deny", index: false, cacheControl: false, headers },
-        (err) => handleSendFileError({ err, req, res, size: asset.size, cacheControl })
-    );
-};
-
 /**
  * Serves public published thumbnails or cookie-authorized media with Range pre-validation.
  */
@@ -317,18 +192,23 @@ const getFile = async (req, res, next) => {
         }
 
         const asset = await FileAsset.findById(req.params.id).populate("course", "status instructor").lean();
-        if (!asset || asset.status === "deleting" || !asset.course) {
+        if (fileDeliveryService.isAssetUnavailable(asset)) {
             return res.status(404).json({ status: "fail", message: "File not found" });
         }
 
-        const isPublic = isPublicPublishedThumbnail(asset);
-        const authErr = authorizeFileAccess(req, asset, isPublic);
+        const isPublic = fileDeliveryService.isPublicPublishedThumbnail(asset);
+        const authErr = fileDeliveryService.authorizeFileAccess(req, asset, isPublic);
         if (authErr) return res.status(authErr.status).json({ status: "fail", message: authErr.message });
 
-        return streamValidatedFile({ req, res, asset, isPublic });
+        return fileDeliveryService.streamValidatedFile({ req, res, asset, isPublic });
     } catch (error) {
         return next(error);
     }
+};
+
+const isUploaderOrAdmin = (asset, actor) => {
+    if (isAdminRole(actor.role)) return true;
+    return Boolean(asset.uploadedBy && asset.uploadedBy.equals(actor._id));
 };
 
 const executePendingFileDelete = async (req) => {
@@ -339,9 +219,7 @@ const executePendingFileDelete = async (req) => {
     if (!asset || asset.status === "deleting") {
         return { status: 404, body: { status: "fail", message: "File not found" } };
     }
-
-    const isUploader = Boolean(asset.uploadedBy && asset.uploadedBy.equals(actor._id));
-    if (!isAdminRole(actor.role) && !isUploader) {
+    if (!isUploaderOrAdmin(asset, actor)) {
         return { status: 403, body: { status: "fail", message: "Not authorized to delete this file" } };
     }
     if (asset.status === "attached") {

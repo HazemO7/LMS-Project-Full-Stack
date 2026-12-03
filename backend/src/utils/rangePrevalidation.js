@@ -25,8 +25,10 @@ const parseStartRange = (startStr, endStr, size) => {
 
 const parseBytePair = (spec, size) => {
     const match = /^(\d*)-(\d*)$/.exec(spec.trim());
-    if (!match || (!match[1] && !match[2])) return null;
-    return match[1] ? parseStartRange(match[1], match[2], size) : parseSuffixRange(match[2], size);
+    if (!match) return null;
+    const [, startStr, endStr] = match;
+    if (!startStr && !endStr) return null;
+    return startStr ? parseStartRange(startStr, endStr, size) : parseSuffixRange(endStr, size);
 };
 
 const extractBytesSpec = (rawHeader) => {
@@ -35,6 +37,11 @@ const extractBytesSpec = (rawHeader) => {
     if (!unitMatch) return { invalid: true };
     if (unitMatch[1].toLowerCase() !== "bytes") return { unknownUnit: true };
     return { spec: unitMatch[2] };
+};
+
+const isUnsatisfiableParsedRange = (parsed, size) => {
+    if (parsed.invalid || size <= 0) return true;
+    return parsed.spec.includes(",");
 };
 
 /**
@@ -49,7 +56,7 @@ const prevalidateRange = (req, size) => {
         delete req.headers.range;
         return { action: "full" };
     }
-    if (parsed.invalid || size <= 0 || parsed.spec.includes(",")) {
+    if (isUnsatisfiableParsedRange(parsed, size)) {
         return buildUnsatisfiable(size);
     }
 

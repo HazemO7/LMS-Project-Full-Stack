@@ -4,6 +4,10 @@ const AppError = require("../utils/AppError");
 
 const HEADER_BYTES = 512;
 const MAX_FILENAME_LENGTH = 180;
+const PDF_SIGNATURE = Buffer.from("%PDF-", "ascii");
+const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
+const PK_SIGNATURE = Buffer.from([0x50, 0x4b]);
+const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MP4_MAJOR_BRANDS = new Set(["isom", "iso2", "mp41", "mp42", "avc1", "M4V "]);
 const DANGEROUS_TEXT_PREFIXES = ["<svg", "<?xml", "<!doctype", "<html"];
@@ -43,36 +47,37 @@ const readHeadBytes = async (filePath) => {
     }
 };
 
+const hasPrefixBytes = (head, signature) =>
+    head.length >= signature.length && head.subarray(0, signature.length).equals(signature);
+
 const stripUtf8BomAndWhitespace = (head) => {
-    const hasBom = head.length >= 3 && head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf;
-    const slice = hasBom ? head.subarray(3) : head;
+    const slice = hasPrefixBytes(head, UTF8_BOM) ? head.subarray(3) : head;
     return slice.toString("utf8").trimStart().toLowerCase();
 };
 
 const hasDangerousActivePrefix = (head) => {
-    if (head.length >= 2 && head[0] === 0x50 && head[1] === 0x4b) return true;
+    if (hasPrefixBytes(head, PK_SIGNATURE)) return true;
     const text = stripUtf8BomAndWhitespace(head);
     return DANGEROUS_TEXT_PREFIXES.some((prefix) => text.startsWith(prefix));
 };
 
-const isPdfMagic = (head) =>
-    head.length >= 5 && head.subarray(0, 5).toString("ascii") === "%PDF-";
+const isPdfMagic = (head) => hasPrefixBytes(head, PDF_SIGNATURE);
 
-const isPngMagic = (head) =>
-    head.length >= 8 && head.subarray(0, 8).equals(PNG_SIGNATURE);
+const isPngMagic = (head) => hasPrefixBytes(head, PNG_SIGNATURE);
 
-const isJpegMagic = (head) =>
-    head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+const isJpegMagic = (head) => hasPrefixBytes(head, JPEG_SIGNATURE);
 
-const isWebpMagic = (head) =>
-    head.length >= 12
-    && head.subarray(0, 4).toString("ascii") === "RIFF"
-    && head.subarray(8, 12).toString("ascii") === "WEBP";
+const isWebpMagic = (head) => {
+    if (head.length < 12) return false;
+    return head.subarray(0, 4).toString("ascii") === "RIFF"
+        && head.subarray(8, 12).toString("ascii") === "WEBP";
+};
 
-const isMp4Magic = (head) =>
-    head.length >= 12
-    && head.subarray(4, 8).toString("ascii") === "ftyp"
-    && MP4_MAJOR_BRANDS.has(head.subarray(8, 12).toString("ascii"));
+const isMp4Magic = (head) => {
+    if (head.length < 12) return false;
+    return head.subarray(4, 8).toString("ascii") === "ftyp"
+        && MP4_MAJOR_BRANDS.has(head.subarray(8, 12).toString("ascii"));
+};
 
 const MAGIC_DETECTORS = [
     {

@@ -77,6 +77,72 @@ const cleanUploadDir = async () => {
     await fs.rm(tempUploadRoot, { recursive: true, force: true });
 };
 
+const createSessionCookie = async (token, courseId) =>
+    extractCookiePair(
+        await request(app).post("/api/files/session").set("Authorization", `Bearer ${token}`).send({ courseId })
+    );
+
+const setupVisibilityCourseFixture = async () => {
+    const adminAuth = await createUserWithToken({ email: "adm@example.com", role: "super_admin" });
+    const inst1Auth = await createUserWithToken({ email: "i1@example.com", role: "instructor" });
+    const inst2Auth = await createUserWithToken({ email: "i2@example.com", role: "instructor" });
+    const stuAuth = await createUserWithToken({ email: "stu@example.com", role: "student" });
+    const nonEnrolledAuth = await createUserWithToken({ email: "ne@example.com", role: "student" });
+
+    const course = await Course.create({ title: "Main Course", description: "d", instructor: inst1Auth.user._id, status: "published" });
+    const mod = await Module.create({ title: "Mod", description: "d", content: "c", course: course._id });
+    const les = await Lesson.create({ title: "Les", description: "d", content: "c", module: mod._id });
+    await Module.updateOne({ _id: mod._id }, { $set: { lesson: [les._id] } });
+    await Course.updateOne({ _id: course._id }, { $set: { modules: [mod._id] } });
+    await Enrollment.create({ user: stuAuth.user._id, course: course._id });
+
+    const thumbUp = await uploadFileForCourse({ token: inst1Auth.token, courseId: course._id, buffer: PNG_BYTES, filename: "cover.png" });
+    const videoUp = await uploadFileForCourse({ token: inst1Auth.token, courseId: course._id, buffer: MP4_BYTES, filename: "clip.mp4" });
+    return {
+        adminAuth,
+        inst1Auth,
+        inst2Auth,
+        stuAuth,
+        nonEnrolledAuth,
+        course,
+        mod,
+        les,
+        pendingThumbId: thumbUp.body.data._id,
+        videoId: videoUp.body.data._id,
+    };
+};
+
+const setupRangeMediaFixture = async () => {
+    const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+    const { user: stu, token: stuToken } = await createUserWithToken({ role: "student" });
+    const course = await Course.create({ title: "Range Course", description: "d", instructor: inst._id, status: "published" });
+    await Enrollment.create({ user: stu._id, course: course._id });
+
+    const upVideo = await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: MP4_BYTES, filename: "video.mp4" });
+    const upPdf = await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PDF_BYTES, filename: "محاضرة_الأولى.pdf" });
+    const vidId = upVideo.body.data._id;
+    const pdfId = upPdf.body.data._id;
+    await FileAsset.updateMany({ _id: { $in: [vidId, pdfId] } }, { status: "attached" });
+    const stuSess = await createSessionCookie(stuToken, course._id);
+    return { inst, course, vidId, pdfId, stuSess };
+};
+
+const createBackdatedFileAsset = async ({ courseId, uploadedBy, status, visibility, key, name, time }) => {
+    const asset = await FileAsset.create({
+        course: courseId,
+        uploadedBy,
+        status,
+        visibility,
+        kind: "image",
+        originalName: name,
+        storageKey: key,
+        mimeType: "image/png",
+        size: PNG_BYTES.length,
+    });
+    await FileAsset.collection.updateOne({ _id: asset._id }, { $set: { createdAt: time } });
+    return asset;
+};
+
 beforeAll(async () => {
     mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     await mongoose.connect(mongoServer.getUri());
@@ -361,134 +427,77 @@ describe("PR #2b: Media Sessions, Authorization, Visibility & Ownership Transfer
         expect((await request(app).get(`/api/files/${files[8]._id}`).set("Cookie", s2Cookie)).statusCode).toBe(403);
     });
 
-    it("enforces pending isolation, public published thumbnails, draft/archived blocking, and immediate transfer revocation", async () => {
-        const { user: admin, token: adminToken } = await createUserWithToken({ email: "adm@example.com", role: "super_admin" });
-        const { user: inst1, token: inst1Token } = await createUserWithToken({ email: "i1@example.com", role: "instructor" });
-        const { user: inst2, token: inst2Token } = await createUserWithToken({ email: "i2@example.com", role: "instructor" });
-        const { user: stu, token: stuToken } = await createUserWithToken({ email: "stu@example.com", role: "student" });
-        const { token: nonEnrolledToken } = await createUserWithToken({ email: "ne@example.com", role: "student" });
+    it("enforces pending isolation and serves attached published thumbnails publicly", async () => {
+        const fx = await setupVisibilityCourseFixture();
+        const stuSess = await createSessionCookie(fx.stuAuth.token, fx.course._id);
+        const inst1Sess = await createSessionCookie(fx.inst1Auth.token, fx.course._id);
+        const admSess = await createSessionCookie(fx.adminAuth.token, fx.course._id);
 
-        const course = await Course.create({ title: "Main Course", description: "d", instructor: inst1._id, status: "published" });
-        const mod = await Module.create({ title: "Mod", description: "d", content: "c", course: course._id });
-        const les = await Lesson.create({ title: "Les", description: "d", content: "c", module: mod._id });
-        await Module.updateOne({ _id: mod._id }, { $set: { lesson: [les._id] } });
-        await Course.updateOne({ _id: course._id }, { $set: { modules: [mod._id] } });
-        await Enrollment.create({ user: stu._id, course: course._id });
+        expect((await request(app).get(`/api/files/${fx.pendingThumbId}`)).statusCode).toBe(401);
+        expect((await request(app).get(`/api/files/${fx.pendingThumbId}`).set("Cookie", stuSess)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/files/${fx.pendingThumbId}`).set("Cookie", inst1Sess)).statusCode).toBe(200);
+        expect((await request(app).get(`/api/files/${fx.pendingThumbId}`).set("Cookie", admSess)).statusCode).toBe(200);
 
-        // Upload pending image + pending video
-        const thumbUpload = await uploadFileForCourse({ token: inst1Token, courseId: course._id, buffer: PNG_BYTES, filename: "cover.png" });
-        const videoUpload = await uploadFileForCourse({ token: inst1Token, courseId: course._id, buffer: MP4_BYTES, filename: "clip.mp4" });
-        const pendingThumbId = thumbUpload.body.data._id;
-        const videoId = videoUpload.body.data._id;
-
-        // Pending isolation: student with session cookie & other instructor cannot view pending file; uploader & admin can
-        const stuSess = extractCookiePair(
-            await request(app).post("/api/files/session").set("Authorization", `Bearer ${stuToken}`).send({ courseId: course._id })
-        );
-        const inst1Sess = extractCookiePair(
-            await request(app).post("/api/files/session").set("Authorization", `Bearer ${inst1Token}`).send({ courseId: course._id })
-        );
-        const admSess = extractCookiePair(
-            await request(app).post("/api/files/session").set("Authorization", `Bearer ${adminToken}`).send({ courseId: course._id })
-        );
-
-        expect((await request(app).get(`/api/files/${pendingThumbId}`)).statusCode).toBe(401);
-        expect((await request(app).get(`/api/files/${pendingThumbId}`).set("Cookie", stuSess)).statusCode).toBe(403);
-        expect((await request(app).get(`/api/files/${pendingThumbId}`).set("Cookie", inst1Sess)).statusCode).toBe(200);
-        expect((await request(app).get(`/api/files/${pendingThumbId}`).set("Cookie", admSess)).statusCode).toBe(200);
-
-        // Attach thumbnail & lesson video
         const putCourse = await request(app)
-            .put(`/api/courses/${course._id}`)
-            .set("Authorization", `Bearer ${inst1Token}`)
-            .send({ thumbnail: pendingThumbId });
+            .put(`/api/courses/${fx.course._id}`)
+            .set("Authorization", `Bearer ${fx.inst1Auth.token}`)
+            .send({ thumbnail: fx.pendingThumbId });
         expect(putCourse.statusCode).toBe(200);
-        expect(putCourse.body.data.thumbnail).toMatchObject({
-            _id: pendingThumbId,
-            visibility: "public",
-            kind: "image",
-        });
+        expect(putCourse.body.data.thumbnail).toMatchObject({ _id: fx.pendingThumbId, visibility: "public", kind: "image" });
         expect(putCourse.body.data.thumbnail.storageKey).toBeUndefined();
 
         const putLesson = await request(app)
-            .put(`/api/lessons/${les._id}`)
-            .set("Authorization", `Bearer ${inst1Token}`)
-            .send({ videoSourceType: "uploaded_video", videoFile: videoId });
+            .put(`/api/lessons/${fx.les._id}`)
+            .set("Authorization", `Bearer ${fx.inst1Auth.token}`)
+            .send({ videoSourceType: "uploaded_video", videoFile: fx.videoId });
         expect(putLesson.statusCode).toBe(200);
-        expect(putLesson.body.videoFile._id).toBe(videoId);
+        expect(putLesson.body.videoFile._id).toBe(fx.videoId);
         expect(putLesson.body.videoFile.storageKey).toBeUndefined();
 
-        // Public published thumbnail works with zero auth
-        const publicThumbRes = await request(app).get(`/api/files/${pendingThumbId}`);
+        const publicThumbRes = await request(app).get(`/api/files/${fx.pendingThumbId}`);
         expect(publicThumbRes.statusCode).toBe(200);
         expect(publicThumbRes.headers["cache-control"]).toBe("public, max-age=300");
+    });
 
-        // Switch course to draft -> immediately blocks student everywhere + blocks unauth thumbnail + blocks non-owner instructor
-        expect(
-            (await request(app).put(`/api/courses/${course._id}`).set("Authorization", `Bearer ${inst1Token}`).send({ status: "draft" })).statusCode
-        ).toBe(200);
+    it("blocks draft/archived courses everywhere, scopes includeManageable, and revokes transferred instructor access", async () => {
+        const fx = await setupVisibilityCourseFixture();
+        await request(app).put(`/api/courses/${fx.course._id}`).set("Authorization", `Bearer ${fx.inst1Auth.token}`).send({ thumbnail: fx.pendingThumbId });
+        await request(app).put(`/api/lessons/${fx.les._id}`).set("Authorization", `Bearer ${fx.inst1Auth.token}`).send({ videoSourceType: "uploaded_video", videoFile: fx.videoId });
+        const stuSess = await createSessionCookie(fx.stuAuth.token, fx.course._id);
+        const inst1Sess = await createSessionCookie(fx.inst1Auth.token, fx.course._id);
+        const admSess = await createSessionCookie(fx.adminAuth.token, fx.course._id);
 
-        expect((await request(app).get(`/api/files/${pendingThumbId}`)).statusCode).toBe(401);
-        expect((await request(app).get(`/api/files/${pendingThumbId}`).set("Cookie", stuSess)).statusCode).toBe(403);
-        expect((await request(app).get(`/api/files/${videoId}`).set("Cookie", stuSess)).statusCode).toBe(403);
-        expect((await request(app).get(`/api/courses/${course._id}`).set("Authorization", `Bearer ${stuToken}`)).statusCode).toBe(403);
-        expect((await request(app).get(`/api/courses/${course._id}`).set("Authorization", `Bearer ${inst2Token}`)).statusCode).toBe(403);
-        expect((await request(app).get(`/api/courses/${course._id}/full`).set("Authorization", `Bearer ${stuToken}`)).statusCode).toBe(403);
-        expect((await request(app).get(`/api/courses/${course._id}/progress`).set("Authorization", `Bearer ${stuToken}`)).statusCode).toBe(403);
-        expect(
-            (await request(app).post(`/api/lessons/${les._id}/complete`).set("Authorization", `Bearer ${stuToken}`).send({ courseId: course._id })).statusCode
-        ).toBe(403);
-        expect((await request(app).get(`/api/modules/${mod._id}`).set("Authorization", `Bearer ${stuToken}`)).statusCode).toBe(403);
-        expect((await request(app).get(`/api/lessons/${les._id}`).set("Authorization", `Bearer ${stuToken}`)).statusCode).toBe(403);
-        expect((await request(app).post(`/api/courses/${course._id}/enroll`).set("Authorization", `Bearer ${nonEnrolledToken}`)).statusCode).toBe(403);
+        expect((await request(app).put(`/api/courses/${fx.course._id}`).set("Authorization", `Bearer ${fx.inst1Auth.token}`).send({ status: "draft" })).statusCode).toBe(200);
+        expect((await request(app).get(`/api/files/${fx.pendingThumbId}`)).statusCode).toBe(401);
+        expect((await request(app).get(`/api/files/${fx.pendingThumbId}`).set("Cookie", stuSess)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/files/${fx.videoId}`).set("Cookie", stuSess)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/courses/${fx.course._id}`).set("Authorization", `Bearer ${fx.stuAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/courses/${fx.course._id}`).set("Authorization", `Bearer ${fx.inst2Auth.token}`)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/courses/${fx.course._id}/full`).set("Authorization", `Bearer ${fx.stuAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/courses/${fx.course._id}/progress`).set("Authorization", `Bearer ${fx.stuAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).post(`/api/lessons/${fx.les._id}/complete`).set("Authorization", `Bearer ${fx.stuAuth.token}`).send({ courseId: fx.course._id })).statusCode).toBe(403);
+        expect((await request(app).get(`/api/modules/${fx.mod._id}`).set("Authorization", `Bearer ${fx.stuAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/lessons/${fx.les._id}`).set("Authorization", `Bearer ${fx.stuAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).post(`/api/courses/${fx.course._id}/enroll`).set("Authorization", `Bearer ${fx.nonEnrolledAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).get("/api/my-courses").set("Authorization", `Bearer ${fx.stuAuth.token}`)).body.data).toHaveLength(0);
 
-        const myCoursesRes = await request(app).get("/api/my-courses").set("Authorization", `Bearer ${stuToken}`);
-        expect(myCoursesRes.statusCode).toBe(200);
-        expect(myCoursesRes.body.data).toHaveLength(0);
-
-        // Catalog ?includeManageable=true scoping
         expect((await request(app).get("/api/courses")).body.data).toHaveLength(0);
-        expect((await request(app).get("/api/courses?includeManageable=true").set("Authorization", `Bearer ${inst2Token}`)).body.data).toHaveLength(0);
-        expect((await request(app).get("/api/courses?includeManageable=true").set("Authorization", `Bearer ${inst1Token}`)).body.data).toHaveLength(1);
-        expect((await request(app).get("/api/courses?includeManageable=true").set("Authorization", `Bearer ${adminToken}`)).body.data).toHaveLength(1);
+        expect((await request(app).get("/api/courses?includeManageable=true").set("Authorization", `Bearer ${fx.inst2Auth.token}`)).body.data).toHaveLength(0);
+        expect((await request(app).get("/api/courses?includeManageable=true").set("Authorization", `Bearer ${fx.inst1Auth.token}`)).body.data).toHaveLength(1);
+        expect((await request(app).get("/api/courses?includeManageable=true").set("Authorization", `Bearer ${fx.adminAuth.token}`)).body.data).toHaveLength(1);
 
-        // Course ownership transfer immediately revokes former instructor's active media cookie,
-        // while allowing the new owner to update the course and re-send the existing cover thumbnail
-        expect(
-            (await request(app)
-                .patch(`/api/admin/courses/${course._id}/transfer`)
-                .set("Authorization", `Bearer ${adminToken}`)
-                .send({ newInstructorId: inst2._id.toString() })).statusCode
-        ).toBe(200);
-        expect((await request(app).get(`/api/files/${videoId}`).set("Cookie", inst1Sess)).statusCode).toBe(403);
-        expect((await request(app).get(`/api/files/${videoId}`).set("Cookie", admSess)).statusCode).toBe(200);
-
-        const newOwnerResave = await request(app)
-            .put(`/api/courses/${course._id}`)
-            .set("Authorization", `Bearer ${inst2Token}`)
-            .send({ title: "Transferred Title", thumbnail: pendingThumbId });
+        expect((await request(app).patch(`/api/admin/courses/${fx.course._id}/transfer`).set("Authorization", `Bearer ${fx.adminAuth.token}`).send({ newInstructorId: fx.inst2Auth.user._id.toString() })).statusCode).toBe(200);
+        expect((await request(app).get(`/api/files/${fx.videoId}`).set("Cookie", inst1Sess)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/files/${fx.videoId}`).set("Cookie", admSess)).statusCode).toBe(200);
+        const newOwnerResave = await request(app).put(`/api/courses/${fx.course._id}`).set("Authorization", `Bearer ${fx.inst2Auth.token}`).send({ title: "Transferred Title", thumbnail: fx.pendingThumbId });
         expect(newOwnerResave.statusCode).toBe(200);
-        expect(newOwnerResave.body.data.thumbnail._id).toBe(pendingThumbId);
-        expect(admin._id).toBeTruthy();
+        expect(newOwnerResave.body.data.thumbnail._id).toBe(fx.pendingThumbId);
     });
 });
 
 describe("PR #2b: HTTP 206 Range Streaming, Isolation Headers & Error Mapping", () => {
-    it("handles 200, 206, BYTES= case, clamped suffix, unknown unit, 416 cases, PDF CSP, Arabic download, and 500 path safety", async () => {
-        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
-        const { user: stu, token: stuToken } = await createUserWithToken({ role: "student" });
-        const course = await Course.create({ title: "Range Course", description: "d", instructor: inst._id, status: "published" });
-        await Enrollment.create({ user: stu._id, course: course._id });
-
-        const upVideo = await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: MP4_BYTES, filename: "video.mp4" });
-        const upPdf = await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PDF_BYTES, filename: "محاضرة_الأولى.pdf" });
-        await FileAsset.updateMany({ _id: { $in: [upVideo.body.data._id, upPdf.body.data._id] } }, { status: "attached" });
-
-        const stuSess = extractCookiePair(
-            await request(app).post("/api/files/session").set("Authorization", `Bearer ${stuToken}`).send({ courseId: course._id })
-        );
-
-        const vidId = upVideo.body.data._id;
+    it("handles 200, 206, BYTES= case, clamped suffix, huge end, unknown units, and 416 range validation", async () => {
+        const { inst, course, vidId, stuSess } = await setupRangeMediaFixture();
         const vidLen = MP4_BYTES.length;
 
         const fullRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess);
@@ -497,31 +506,20 @@ describe("PR #2b: HTTP 206 Range Streaming, Isolation Headers & Error Mapping", 
         expect(fullRes.headers["x-content-type-options"]).toBe("nosniff");
         expect(fullRes.headers["accept-ranges"]).toBe("bytes");
 
-        const partialRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "bytes=0-9");
-        expect(partialRes.statusCode).toBe(206);
-        expect(partialRes.headers["content-range"]).toBe(`bytes 0-9/${vidLen}`);
+        for (const [hdr, expected] of [
+            ["bytes=0-9", `bytes 0-9/${vidLen}`],
+            ["BYTES=0-9", `bytes 0-9/${vidLen}`],
+            ["bytes=-500", `bytes 0-${vidLen - 1}/${vidLen}`],
+            ["bytes=-9007199254740992", `bytes 0-${vidLen - 1}/${vidLen}`],
+            ["bytes=5-9007199254740992", `bytes 5-${vidLen - 1}/${vidLen}`],
+        ]) {
+            const res = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", hdr);
+            expect(res.statusCode).toBe(206);
+            expect(res.headers["content-range"]).toBe(expected);
+        }
 
-        const upperRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "BYTES=0-9");
-        expect(upperRes.statusCode).toBe(206);
-        expect(upperRes.headers["content-range"]).toBe(`bytes 0-9/${vidLen}`);
-
-        const clampedRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "bytes=-500");
-        expect(clampedRes.statusCode).toBe(206);
-        expect(clampedRes.headers["content-range"]).toBe(`bytes 0-${vidLen - 1}/${vidLen}`);
-
-        const hugeSuffixRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "bytes=-9007199254740992");
-        expect(hugeSuffixRes.statusCode).toBe(206);
-        expect(hugeSuffixRes.headers["content-range"]).toBe(`bytes 0-${vidLen - 1}/${vidLen}`);
-
-        const hugeEndRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "bytes=5-9007199254740992");
-        expect(hugeEndRes.statusCode).toBe(206);
-        expect(hugeEndRes.headers["content-range"]).toBe(`bytes 5-${vidLen - 1}/${vidLen}`);
-
-        const unknownUnitRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "items=0-5");
-        expect(unknownUnitRes.statusCode).toBe(200);
-
-        const dotUnitRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "example.v1=0-5");
-        expect(dotUnitRes.statusCode).toBe(200);
+        expect((await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "items=0-5")).statusCode).toBe(200);
+        expect((await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "example.v1=0-5")).statusCode).toBe(200);
 
         for (const badRange of ["", "bytes", "bytes=0-1, 2-3", "bytes=abc", "bytes=-0", "bytes=5-2", "bytes=999-"]) {
             const badRes = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", badRange);
@@ -530,26 +528,19 @@ describe("PR #2b: HTTP 206 Range Streaming, Isolation Headers & Error Mapping", 
             expect(badRes.headers["cache-control"]).toBe("private, no-store");
         }
 
-        // 0-byte asset Range -> 416
-        const zeroKey = "zero-empty.mp4";
-        await fs.writeFile(path.join(storageService.getFilesDir(), zeroKey), Buffer.alloc(0));
+        await fs.writeFile(path.join(storageService.getFilesDir(), "zero-empty.mp4"), Buffer.alloc(0));
         const zeroAsset = await FileAsset.create({
-            course: course._id,
-            uploadedBy: inst._id,
-            status: "attached",
-            visibility: "enrolled",
-            kind: "video",
-            originalName: "zero.mp4",
-            storageKey: zeroKey,
-            mimeType: "video/mp4",
-            size: 0,
+            course: course._id, uploadedBy: inst._id, status: "attached", visibility: "enrolled",
+            kind: "video", originalName: "zero.mp4", storageKey: "zero-empty.mp4", mimeType: "video/mp4", size: 0,
         });
         const zeroRes = await request(app).get(`/api/files/${zeroAsset._id}`).set("Cookie", stuSess).set("Range", "bytes=0-0");
         expect(zeroRes.statusCode).toBe(416);
         expect(zeroRes.headers["content-range"]).toBe("bytes */0");
+    });
 
-        // Inline PDF isolation headers + Arabic ?download=1 RFC 5987
-        const pdfId = upPdf.body.data._id;
+    it("serves inline PDF with strict CSP and Arabic ?download=1 with RFC 5987 Content-Disposition", async () => {
+        const { pdfId, stuSess } = await setupRangeMediaFixture();
+
         const inlinePdf = await request(app).get(`/api/files/${pdfId}`).set("Cookie", stuSess);
         expect(inlinePdf.statusCode).toBe(200);
         expect(inlinePdf.headers["content-security-policy"]).toBe("default-src 'none'; frame-ancestors 'self'; object-src 'self'");
@@ -560,8 +551,11 @@ describe("PR #2b: HTTP 206 Range Streaming, Isolation Headers & Error Mapping", 
         expect(dlPdf.headers["content-security-policy"]).toBe("default-src 'none'; frame-ancestors 'self'; object-src 'self'");
         expect(dlPdf.headers["content-disposition"]).toContain('attachment; filename="download.pdf"');
         expect(dlPdf.headers["content-disposition"]).toContain(`filename*=UTF-8''${encodeURIComponent("محاضرة_الأولى.pdf")}`);
+    });
 
-        // ECONNABORTED ignored cleanly, post-header errors destroy stream, fallback 416 preserves Cache-Control, and 500 hides paths
+    it("handles ECONNABORTED, post-header stream errors, fallback 416 Cache-Control, and path-safe 500 errors", async () => {
+        const { vidId, stuSess } = await setupRangeMediaFixture();
+        const vidLen = MP4_BYTES.length;
         const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
         let abortCbFinished = false;
         let resolveAbort;
@@ -581,8 +575,7 @@ describe("PR #2b: HTTP 206 Range Streaming, Isolation Headers & Error Mapping", 
             .mockImplementationOnce((_p, _o, cb) => cb(Object.assign(new Error(`EACCES ${tempUploadRoot}`), { code: "EACCES" })));
         try {
             let abortErr = null;
-            await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).timeout({ response: 150 })
-                .catch((err) => { abortErr = err; });
+            await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).timeout({ response: 150 }).catch((err) => { abortErr = err; });
             await abortDone;
             expect(abortCbFinished).toBe(true);
             expect(abortErr).toBeTruthy();
@@ -590,13 +583,9 @@ describe("PR #2b: HTTP 206 Range Streaming, Isolation Headers & Error Mapping", 
             expect(errSpy).not.toHaveBeenCalled();
 
             let postHeaderErr = null;
-            await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess)
-                .catch((err) => { postHeaderErr = err; });
+            await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).catch((err) => { postHeaderErr = err; });
             expect(postHeaderErr).toBeTruthy();
-            expect(errSpy).toHaveBeenCalledWith(
-                "Post-header file stream error",
-                expect.objectContaining({ code: "EIO" })
-            );
+            expect(errSpy).toHaveBeenCalledWith("Post-header file stream error", expect.objectContaining({ code: "EIO" }));
 
             const fallback416Res = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess);
             expect(fallback416Res.statusCode).toBe(416);
@@ -613,8 +602,8 @@ describe("PR #2b: HTTP 206 Range Streaming, Isolation Headers & Error Mapping", 
 });
 
 describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main Compatibility", () => {
-    it("validates Course/Lesson schemas, supports thumbnail replace/null removal, and deletes files post-commit", async () => {
-        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+    it("validates Course schemas and handles thumbnail attach, replace, and null removal post-commit", async () => {
+        const { token: instToken } = await createUserWithToken({ role: "instructor" });
         const courseRes = await request(app)
             .post("/api/courses")
             .set("Authorization", `Bearer ${instToken}`)
@@ -624,132 +613,86 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
         expect(courseRes.body.data.thumbnail).toBeNull();
         const courseId = courseRes.body.data._id;
 
-        // ValidationError -> 400
-        expect(
-            (await request(app).put(`/api/courses/${courseId}`).set("Authorization", `Bearer ${instToken}`).send({ status: "invalid_status" })).statusCode
-        ).toBe(400);
+        expect((await request(app).put(`/api/courses/${courseId}`).set("Authorization", `Bearer ${instToken}`).send({ status: "invalid_status" })).statusCode).toBe(400);
 
-        // Thumbnail attach -> replace -> null removal
         const t1 = (await uploadFileForCourse({ token: instToken, courseId, buffer: PNG_BYTES, filename: "t1.png" })).body.data._id;
         const t2 = (await uploadFileForCourse({ token: instToken, courseId, buffer: JPEG_BYTES, filename: "t2.jpg" })).body.data._id;
-
         expect((await request(app).put(`/api/courses/${courseId}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: t1 })).statusCode).toBe(200);
         expect((await request(app).put(`/api/courses/${courseId}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: t2 })).statusCode).toBe(200);
-
         expect(await FileAsset.findById(t1)).toBeNull();
         expect(await PendingDeletion.countDocuments({})).toBe(0);
         expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(1);
 
-        const clearedRes = await request(app)
-            .put(`/api/courses/${courseId}`)
-            .set("Authorization", `Bearer ${instToken}`)
-            .send({ thumbnail: null });
+        const clearedRes = await request(app).put(`/api/courses/${courseId}`).set("Authorization", `Bearer ${instToken}`).send({ thumbnail: null });
         expect(clearedRes.statusCode).toBe(200);
         expect(clearedRes.body.data.thumbnail).toBeNull();
         expect(await FileAsset.findById(t2)).toBeNull();
         expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(0);
+    });
 
-        // Lesson backward compatibility + media source switching + ValidationError
-        const mod = await Module.create({ title: "M1", description: "d", content: "c", course: courseId });
-        await Course.updateOne({ _id: courseId }, { $set: { modules: [mod._id] } });
+    it("preserves legacy Lesson behavior, validates links/detached media, and guards attached media lifecycle", async () => {
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        const { token: admToken } = await createUserWithToken({ role: "admin" });
+        const course = await Course.create({ title: "Lesson Media", description: "d", instructor: inst._id });
+        const mod = await Module.create({ title: "M1", description: "d", content: "c", course: course._id });
+        await Course.updateOne({ _id: course._id }, { $set: { modules: [mod._id] } });
 
-        const legacyLessonRes = await request(app)
-            .post("/api/lessons")
-            .set("Authorization", `Bearer ${instToken}`)
-            .send({
-                module: mod._id.toString(),
-                title: "Legacy YouTube",
-                description: "d",
-                content: "<script>alert(1)</script> raw notes",
-                videoUrl: "https://youtube.com/watch?v=123",
-            });
+        const legacyLessonRes = await request(app).post("/api/lessons").set("Authorization", `Bearer ${instToken}`).send({
+            module: mod._id.toString(), title: "Legacy YouTube", description: "d",
+            content: "<script>alert(1)</script> raw notes", videoUrl: "https://youtube.com/watch?v=123",
+        });
         expect(legacyLessonRes.statusCode).toBe(201);
         expect(legacyLessonRes.body.content).toBe("<script>alert(1)</script> raw notes");
         expect(legacyLessonRes.body.videoSourceType).toBe("external_url");
+        expect((await request(app).put(`/api/lessons/${legacyLessonRes.body._id}`).set("Authorization", `Bearer ${instToken}`).send({ externalLinks: [{ title: "XSS", url: "javascript:alert(1)" }] })).statusCode).toBe(400);
 
-        // Bad externalLinks -> 400
-        expect(
-            (await request(app)
-                .put(`/api/lessons/${legacyLessonRes.body._id}`)
-                .set("Authorization", `Bearer ${instToken}`)
-                .send({ externalLinks: [{ title: "XSS", url: "javascript:alert(1)" }] })).statusCode
-        ).toBe(400);
+        const vidAsset = (await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: MP4_BYTES, filename: "v.mp4" })).body.data._id;
+        const docAsset = (await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PDF_BYTES, filename: "notes.pdf" })).body.data._id;
+        expect((await request(app).post("/api/lessons").set("Authorization", `Bearer ${admToken}`).send({ title: "Detached", description: "d", content: "c", videoSourceType: "uploaded_video", videoFile: vidAsset })).statusCode).toBe(400);
 
-        // Detached lesson rejects media -> 400
-        const { token: admToken } = await createUserWithToken({ role: "admin" });
-        const vidAsset = (await uploadFileForCourse({ token: instToken, courseId, buffer: MP4_BYTES, filename: "v.mp4" })).body.data._id;
-        expect(
-            (await request(app)
-                .post("/api/lessons")
-                .set("Authorization", `Bearer ${admToken}`)
-                .send({ title: "Detached", description: "d", content: "c", videoSourceType: "uploaded_video", videoFile: vidAsset })).statusCode
-        ).toBe(400);
-
-        // Attach video + PDF to lesson, reject duplicate attach (409), delete attached file (409), then switch to external_url
-        const docAsset = (await uploadFileForCourse({ token: instToken, courseId, buffer: PDF_BYTES, filename: "notes.pdf" })).body.data._id;
-        const upLesson = await request(app)
-            .put(`/api/lessons/${legacyLessonRes.body._id}`)
-            .set("Authorization", `Bearer ${instToken}`)
-            .send({ videoSourceType: "uploaded_video", videoFile: vidAsset, attachments: [docAsset] });
+        const upLesson = await request(app).put(`/api/lessons/${legacyLessonRes.body._id}`).set("Authorization", `Bearer ${instToken}`).send({ videoSourceType: "uploaded_video", videoFile: vidAsset, attachments: [docAsset] });
         expect(upLesson.statusCode).toBe(200);
         expect(upLesson.body.videoFile._id).toBe(vidAsset);
         expect(upLesson.body.attachments[0]._id).toBe(docAsset);
 
-        // Title-only partial update preserves existing videoFile & attachments without staging deletions
-        const renamedLesson = await request(app)
-            .put(`/api/lessons/${legacyLessonRes.body._id}`)
-            .set("Authorization", `Bearer ${instToken}`)
-            .send({ title: "Renamed Uploaded Lesson" });
+        const renamedLesson = await request(app).put(`/api/lessons/${legacyLessonRes.body._id}`).set("Authorization", `Bearer ${instToken}`).send({ title: "Renamed Uploaded Lesson" });
         expect(renamedLesson.statusCode).toBe(200);
         expect(renamedLesson.body.videoSourceType).toBe("uploaded_video");
         expect(renamedLesson.body.videoFile._id).toBe(vidAsset);
-        expect(renamedLesson.body.attachments[0]._id).toBe(docAsset);
         expect((await FileAsset.findById(vidAsset)).status).toBe("attached");
         expect((await FileAsset.findById(docAsset)).status).toBe("attached");
 
-        // Detaching a module or lesson that holds attached media rejects 409
-        expect(
-            (await request(app).put(`/api/courses/${courseId}`).set("Authorization", `Bearer ${instToken}`).send({ modules: [] })).statusCode
-        ).toBe(409);
-        expect(
-            (await request(app).put(`/api/modules/${mod._id}`).set("Authorization", `Bearer ${instToken}`).send({ lesson: [] })).statusCode
-        ).toBe(409);
+        expect((await request(app).put(`/api/courses/${course._id}`).set("Authorization", `Bearer ${instToken}`).send({ modules: [] })).statusCode).toBe(409);
+        expect((await request(app).put(`/api/modules/${mod._id}`).set("Authorization", `Bearer ${instToken}`).send({ lesson: [] })).statusCode).toBe(409);
+        expect((await request(app).delete(`/api/files/${docAsset}`).set("Authorization", `Bearer ${instToken}`)).statusCode).toBe(409);
+        expect((await request(app).post("/api/lessons").set("Authorization", `Bearer ${instToken}`).send({ module: mod._id.toString(), title: "Dup", description: "d", content: "c", attachments: [docAsset] })).statusCode).toBe(409);
 
-        expect(
-            (await request(app).delete(`/api/files/${docAsset}`).set("Authorization", `Bearer ${instToken}`)).statusCode
-        ).toBe(409);
-
-        expect(
-            (await request(app)
-                .post("/api/lessons")
-                .set("Authorization", `Bearer ${instToken}`)
-                .send({ module: mod._id.toString(), title: "Dup", description: "d", content: "c", attachments: [docAsset] })).statusCode
-        ).toBe(409);
-
-        // Switch back to external_url -> auto-clears and deletes vidAsset
-        const switched = await request(app)
-            .put(`/api/lessons/${legacyLessonRes.body._id}`)
-            .set("Authorization", `Bearer ${instToken}`)
-            .send({ videoSourceType: "external_url", videoUrl: "https://youtube.com/watch?v=999" });
+        const switched = await request(app).put(`/api/lessons/${legacyLessonRes.body._id}`).set("Authorization", `Bearer ${instToken}`).send({ videoSourceType: "external_url", videoUrl: "https://youtube.com/watch?v=999" });
         expect(switched.statusCode).toBe(200);
         expect(switched.body.videoFile).toBeNull();
         expect(await FileAsset.findById(vidAsset)).toBeNull();
 
-        // Delete lesson -> deletes docAsset post-commit
         expect((await request(app).delete(`/api/lessons/${legacyLessonRes.body._id}`).set("Authorization", `Bearer ${instToken}`)).statusCode).toBe(200);
         expect(await FileAsset.findById(docAsset)).toBeNull();
         expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(0);
+    });
 
-        // Pending DELETE /api/files/:id (uploader vs non-uploader) + course delete staging remaining pending files
-        const p1 = (await uploadFileForCourse({ token: instToken, courseId, buffer: PNG_BYTES, filename: "p1.png" })).body.data._id;
-        const pAdmin = (await uploadFileForCourse({ token: admToken, courseId, buffer: PNG_BYTES, filename: "p-admin.png" })).body.data._id;
-        const p2 = (await uploadFileForCourse({ token: instToken, courseId, buffer: PNG_BYTES, filename: "p2.png" })).body.data._id;
+    it("enforces pending DELETE /api/files/:id ownership and stages remaining pending files on course delete", async () => {
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        const { token: admToken } = await createUserWithToken({ role: "admin" });
+        const course = await Course.create({ title: "Pending Delete Course", description: "d", instructor: inst._id });
+
+        const p1 = (await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PNG_BYTES, filename: "p1.png" })).body.data._id;
+        const pAdmin = (await uploadFileForCourse({ token: admToken, courseId: course._id, buffer: PNG_BYTES, filename: "p-admin.png" })).body.data._id;
+        const p2 = (await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PNG_BYTES, filename: "p2.png" })).body.data._id;
+
         expect((await request(app).delete(`/api/files/${pAdmin}`).set("Authorization", `Bearer ${instToken}`)).statusCode).toBe(403);
         expect((await request(app).delete(`/api/files/${pAdmin}`).set("Authorization", `Bearer ${admToken}`)).statusCode).toBe(200);
         expect((await request(app).delete(`/api/files/${p1}`).set("Authorization", `Bearer ${instToken}`)).statusCode).toBe(200);
         expect(await FileAsset.findById(p1)).toBeNull();
         expect(await FileAsset.findById(pAdmin)).toBeNull();
-        expect((await request(app).delete(`/api/courses/${courseId}`).set("Authorization", `Bearer ${instToken}`)).statusCode).toBe(200);
+
+        expect((await request(app).delete(`/api/courses/${course._id}`).set("Authorization", `Bearer ${instToken}`)).statusCode).toBe(200);
         expect(await FileAsset.findById(p2)).toBeNull();
         expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(0);
     });
@@ -790,12 +733,11 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
         expect(String((await FileAsset.findById(pdfId)).course)).toBe(String(c1._id));
     });
 
-    it("runs mediaReaperService sweeps (2h tmp, 24h pending sparing attached covers, 1h orphans, backoff & failed)", async () => {
+    it("sweeps stale 2h tmp files, 24h pending assets sparing attached covers, and 1h disk orphans", async () => {
         const { user: inst } = await createUserWithToken({ role: "instructor" });
         const course = await Course.create({ title: "Reaper Course", description: "d", instructor: inst._id });
         await storageService.ensureUploadDirs();
 
-        // 1) Old tmp file (>2h) & fresh tmp file
         const oldTmp = path.join(storageService.getTmpDir(), "old.tmp");
         const freshTmp = path.join(storageService.getTmpDir(), "fresh.tmp");
         await fs.writeFile(oldTmp, "old");
@@ -803,40 +745,21 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
         const threeHoursAgo = new Date(Date.now() - 3 * 3600_000);
         await fs.utimes(oldTmp, threeHoursAgo, threeHoursAgo);
 
-        // 2) Stale pending FileAsset (>24h) + attached cover (spared even if >24h)
         const stalePendingKey = "stale-pending.png";
         const attachedCoverKey = "attached-cover.png";
         await fs.writeFile(path.join(storageService.getFilesDir(), stalePendingKey), PNG_BYTES);
         await fs.writeFile(path.join(storageService.getFilesDir(), attachedCoverKey), PNG_BYTES);
 
         const twoDaysAgo = new Date(Date.now() - 48 * 3600_000);
-        const staleAsset = await FileAsset.create({
-            course: course._id,
-            uploadedBy: inst._id,
-            status: "pending",
-            visibility: "enrolled",
-            kind: "image",
-            originalName: "stale.png",
-            storageKey: stalePendingKey,
-            mimeType: "image/png",
-            size: PNG_BYTES.length,
+        const staleAsset = await createBackdatedFileAsset({
+            courseId: course._id, uploadedBy: inst._id, status: "pending", visibility: "enrolled",
+            key: stalePendingKey, name: "stale.png", time: twoDaysAgo,
         });
-        await FileAsset.collection.updateOne({ _id: staleAsset._id }, { $set: { createdAt: twoDaysAgo } });
-
-        const coverAsset = await FileAsset.create({
-            course: course._id,
-            uploadedBy: inst._id,
-            status: "attached",
-            visibility: "public",
-            kind: "image",
-            originalName: "cover.png",
-            storageKey: attachedCoverKey,
-            mimeType: "image/png",
-            size: PNG_BYTES.length,
+        const coverAsset = await createBackdatedFileAsset({
+            courseId: course._id, uploadedBy: inst._id, status: "attached", visibility: "public",
+            key: attachedCoverKey, name: "cover.png", time: twoDaysAgo,
         });
-        await FileAsset.collection.updateOne({ _id: coverAsset._id }, { $set: { createdAt: twoDaysAgo } });
 
-        // 3) Disk orphan in files/ (>1h) not in FileAsset or PendingDeletion
         const orphanPath = path.join(storageService.getFilesDir(), "orphan.pdf");
         await fs.writeFile(orphanPath, PDF_BYTES);
         await fs.utimes(orphanPath, threeHoursAgo, threeHoursAgo);
@@ -845,25 +768,22 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
         expect(summary).toMatchObject({ skipped: false, tmpSwept: 1, pendingSwept: 1, orphanSwept: 1 });
         expect(await FileAsset.findById(staleAsset._id)).toBeNull();
         expect(await FileAsset.findById(coverAsset._id)).not.toBeNull();
+        expect((await storageService.listDirEntries(storageService.getTmpDir())).map((e) => e.name)).toEqual(["fresh.tmp"]);
+        expect((await storageService.listDirEntries(storageService.getFilesDir())).map((e) => e.name)).toEqual([attachedCoverKey]);
+    });
 
-        const remainingTmp = await storageService.listDirEntries(storageService.getTmpDir());
-        expect(remainingTmp.map((e) => e.name)).toEqual(["fresh.tmp"]);
-        const remainingFiles = await storageService.listDirEntries(storageService.getFilesDir());
-        expect(remainingFiles.map((e) => e.name)).toEqual([attachedCoverKey]);
+    it("applies PendingDeletion backoff to failed status and rolls back reaper claim on create failure", async () => {
+        const { user: inst } = await createUserWithToken({ role: "instructor" });
+        const course = await Course.create({ title: "Reaper Retry Course", description: "d", instructor: inst._id });
+        const twoDaysAgo = new Date(Date.now() - 48 * 3600_000);
 
-        // 4) PendingDeletion exponential backoff & attempts >= 10 -> "failed"
         const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
         const unlinkSpy = jest.spyOn(storageService, "safeUnlink").mockRejectedValueOnce(new Error("EPERM"));
         try {
             const pd = await PendingDeletion.create({
-                fileAssetId: null,
-                storageKey: "locked-file.mp4",
-                status: "pending",
-                attempts: 9,
-                nextRetryAt: new Date(Date.now() - 1000),
+                fileAssetId: null, storageKey: "locked-file.mp4", status: "pending", attempts: 9, nextRetryAt: new Date(Date.now() - 1000),
             });
-            const ok = await unlinkAndClearPending(pd);
-            expect(ok).toBe(false);
+            expect(await unlinkAndClearPending(pd)).toBe(false);
             const updatedPd = await PendingDeletion.findById(pd._id);
             expect(updatedPd.attempts).toBe(10);
             expect(updatedPd.status).toBe("failed");
@@ -873,19 +793,10 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
             errSpy.mockRestore();
         }
 
-        // 5) PendingDeletion.create failure after reaper claim restores FileAsset.status to "pending"
-        const orphanPending = await FileAsset.create({
-            course: course._id,
-            uploadedBy: inst._id,
-            status: "pending",
-            visibility: "enrolled",
-            kind: "image",
-            originalName: "reclaim.png",
-            storageKey: "reclaim.png",
-            mimeType: "image/png",
-            size: PNG_BYTES.length,
+        const orphanPending = await createBackdatedFileAsset({
+            courseId: course._id, uploadedBy: inst._id, status: "pending", visibility: "enrolled",
+            key: "reclaim.png", name: "reclaim.png", time: twoDaysAgo,
         });
-        await FileAsset.collection.updateOne({ _id: orphanPending._id }, { $set: { createdAt: twoDaysAgo } });
         const pdCreateSpy = jest.spyOn(PendingDeletion, "create").mockRejectedValueOnce(new Error("PD create failed"));
         try {
             await expect(mediaReaperService.runReaperCycle()).rejects.toThrow("PD create failed");

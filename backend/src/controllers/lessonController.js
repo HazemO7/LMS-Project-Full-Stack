@@ -7,9 +7,11 @@ const { resolveCurriculumActor } = require("../services/curriculumService");
 const {
     PUBLIC_FILE_ASSET_FIELDS,
     stageLessonAssetsForDeletion,
+} = require("../services/mediaCleanupService");
+const {
     validateLessonMediaInput,
     applyLessonMediaChanges,
-} = require("../services/mediaCleanupService");
+} = require("../services/mediaAttachmentService");
 const {
     resolveCourseFromModule,
     resolveHolderCoursesForModule,

@@ -148,12 +148,23 @@ const getCourses = async (req, res) => {
     }
 };
 
+const getCourseInstructorId = (course) => {
+    if (!course.instructor) return null;
+    return course.instructor._id || course.instructor;
+};
+
+const isCourseOwnerInstructor = (course, user) => {
+    if (user.role !== "instructor") return false;
+    const instructorId = getCourseInstructorId(course);
+    if (!instructorId) return false;
+    return instructorId.toString() === user._id.toString();
+};
+
 const canViewCourseByStatus = (course, user) => {
     if (!course.status || course.status === "published") return true;
     if (!user) return false;
     if (isAdminRole(user.role)) return true;
-    const instructorId = course.instructor?._id || course.instructor;
-    return user.role === "instructor" && Boolean(instructorId && instructorId.toString() === user._id.toString());
+    return isCourseOwnerInstructor(course, user);
 };
 
 const fetchAndSendCourseById = async (req, res, includeModules) => {
