@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 
 /**
  * Generates a secure random reset token and its sha256 hash
@@ -35,10 +36,28 @@ const verifyPasswordChanged = (passwordChangedAt, jwtTimestamp) => {
     return false; // Not changed
 };
 
-const buildTokenVersionFilter = (userId, expectedVersion) => {
-    const versionMatch = expectedVersion === 0
+const MEDIA_COOKIE_NAME = 'lms_media';
+
+const isSecureCookieRequest = (req) =>
+    process.env.COOKIE_SECURE === 'true'
+    || (process.env.NODE_ENV === 'production' && Boolean(req?.secure));
+
+const buildMediaCookieOptions = (req) => ({
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/api/files',
+    secure: isSecureCookieRequest(req),
+});
+
+const clearMediaCookie = (res, req) => {
+    res.clearCookie(MEDIA_COOKIE_NAME, buildMediaCookieOptions(req));
+};
+
+const buildTokenVersionFilter = (userId, decodedVersion) => {
+    const version = decodedVersion ?? 0;
+    const versionMatch = version === 0
         ? { $or: [{ tokenVersion: 0 }, { tokenVersion: { $exists: false } }] }
-        : { tokenVersion: expectedVersion };
+        : { tokenVersion: version };
     return { _id: userId, ...versionMatch };
 };
 
@@ -62,10 +81,49 @@ const replaceUserPassword = async ({ User, user, newPasswordHash, extraFilter = 
     return User.findOneAndUpdate(filter, update, { returnDocument: 'after' });
 };
 
+const extractBearerToken = (req) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+    return authHeader.slice(7).trim() || null;
+};
+
+const isRevocablePayload = (decoded) =>
+    Boolean(decoded?.id) && decoded.purpose !== 'media';
+
+const verifyLogoutToken = (req) => {
+    const token = extractBearerToken(req);
+    if (!token || !process.env.JWT_SECRET) return null;
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        return isRevocablePayload(decoded) ? decoded : null;
+    } catch {
+        return null;
+    }
+};
+
+const revokeBearerSessionOnLogout = async (User, req) => {
+    const decoded = verifyLogoutToken(req);
+    if (!decoded) return null;
+    try {
+        const filter = {
+            ...buildTokenVersionFilter(decoded.id, decoded.tokenVersion ?? 0),
+            isActive: { $ne: false },
+        };
+        const updated = await User.findOneAndUpdate(filter, { $inc: { tokenVersion: 1 } });
+        return updated ? String(decoded.id) : null;
+    } catch {
+        return null;
+    }
+};
+
 module.exports = {
+    MEDIA_COOKIE_NAME,
     generateResetToken,
     hashToken,
     verifyPasswordChanged,
+    buildMediaCookieOptions,
+    clearMediaCookie,
     buildTokenVersionFilter,
     replaceUserPassword,
+    revokeBearerSessionOnLogout,
 };

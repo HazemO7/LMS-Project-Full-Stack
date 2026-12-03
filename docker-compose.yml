@@ -17,12 +17,16 @@ services:
     build: ./backend
     container_name: mern_backend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     env_file:
       - ./backend/.env
     environment:
       - PORT=8000
       - DB_URL=mongodb://database:27017/lms
+      - UPLOAD_ROOT=/usr/src/app/uploads
+      - TRUST_PROXY=1
+    volumes:
+      - media_data:/usr/src/app/uploads
     depends_on:
       database:
         condition: service_healthy
@@ -37,3 +41,4 @@ services:
 
 volumes:
   mongo_data:
+  media_data:

@@ -387,7 +387,7 @@ Phase 2 is delivered sequentially across three self-contained PRs (`PR #2a -> PR
 
 #### 9. `./backend/app.js` *(Modify)*
 *   **Type / Scope**: Express App Bootstrap.
-*   **Proposed Changes**: Mount `cookieParser()`, parse `TRUST_PROXY` explicitly (`"false"`/`"0"` -> disabled, `"true"` -> `true`, positive integer string -> `Number`, unset -> `1`) instead of `Number(...)`, and preserve the existing `cors` `origin` array (`[process.env.CLIENT_URL, "http://localhost", "http://localhost:5173"].filter(Boolean)`) with `credentials: true` so Docker Nginx (`http://localhost`), Vite, and configured client hosts all function.
+*   **Proposed Changes**: Mount `cookieParser()`, parse `TRUST_PROXY` explicitly (`"false"`/`"0"` -> `false`, `"true"` -> `true`, positive integer string -> `Number`, Express proxy presets `loopback`/`linklocal`/`uniquelocal`, unset -> `false` so direct non-proxy deployments fail closed while `docker-compose.yml` explicitly sets `TRUST_PROXY=1` and non-Compose HTTPS proxy deployments set `TRUST_PROXY=1` / `COOKIE_SECURE=true`) instead of `Number(...)`, and preserve the existing `cors` `origin` array (`[process.env.CLIENT_URL, "http://localhost", "http://localhost:5173"].filter(Boolean)`) with `credentials: true` so Docker Nginx (`http://localhost`), Vite, and configured client hosts all function.
 
 #### 10. `./backend/Dockerfile` & `./docker-compose.yml` *(Modify)*
 *   **Type / Scope**: Container & Volume Infrastructure.
