@@ -1,86 +1,16 @@
 const mongoose = require("mongoose");
 const FileAsset = require("../models/FileAsset");
 const AppError = require("../utils/AppError");
-const { stageAssetsForDeletion } = require("./mediaCleanupService");
+const { stageAssetsForDeletion, assertActorOwnsPendingAsset } = require("./mediaCleanupService");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const isValidObjectId = (id) => typeof id === "string" && OBJECT_ID_REGEX.test(id);
 
-const assertActorOwnsPendingAsset = (asset, actor, isAdmin) => {
-    if (isAdmin) return;
-    if (asset.uploadedBy.toString() !== actor._id.toString()) {
-        throw new AppError("Not authorized to attach this file", 403);
+const normalizeAttachmentId = (rawId) => {
+    if (!isValidObjectId(rawId)) {
+        throw new AppError("Invalid attachment file ID", 400);
     }
-};
-
-const assertThumbnailAssetEligible = (asset, course) => {
-    if (asset.course.toString() !== course._id.toString()) {
-        throw new AppError("Thumbnail file belongs to another course", 403);
-    }
-    if (asset.kind !== "image") {
-        throw new AppError("Course thumbnail must be an image file", 400);
-    }
-};
-
-const loadAndCheckThumbnailAsset = async (rawThumbnail, course) => {
-    if (!isValidObjectId(rawThumbnail)) {
-        throw new AppError("Invalid thumbnail file ID", 400);
-    }
-    const asset = await FileAsset.findById(rawThumbnail);
-    if (!asset || asset.status === "deleting") {
-        throw new AppError("Thumbnail file not found", 404);
-    }
-    assertThumbnailAssetEligible(asset, course);
-    return asset;
-};
-
-const isSameCourseThumbnail = (course, asset) => {
-    if (!course.thumbnail) return false;
-    return course.thumbnail.toString() === asset._id.toString();
-};
-
-/**
- * Validates a Course.thumbnail change before mutating the Course document.
- */
-const validateCourseThumbnailInput = async ({ course, rawThumbnail, actor, isAdmin }) => {
-    if (rawThumbnail === undefined) return { changed: false };
-    if (rawThumbnail === null || rawThumbnail === "") {
-        return { changed: true, targetAsset: null };
-    }
-    const asset = await loadAndCheckThumbnailAsset(rawThumbnail, course);
-    if (isSameCourseThumbnail(course, asset)) {
-        return { changed: true, targetAsset: asset };
-    }
-    if (asset.status !== "pending") {
-        throw new AppError("File is already attached to another resource", 409);
-    }
-    assertActorOwnsPendingAsset(asset, actor, isAdmin);
-    return { changed: true, targetAsset: asset };
-};
-
-const stagePreviousThumbnailIfReplaced = async (previousThumbnailId, targetId) => {
-    if (!previousThumbnailId) return;
-    if (previousThumbnailId.toString() === targetId) return;
-    const previousAsset = await FileAsset.findById(previousThumbnailId).select("_id status storageKey");
-    if (!previousAsset || previousAsset.status === "deleting") return;
-    await stageAssetsForDeletion([previousAsset]);
-};
-
-/**
- * Commits thumbnail FileAsset status/visibility transitions and stages any replaced cover.
- */
-const applyCourseThumbnailChange = async ({ previousThumbnailId, validation }) => {
-    if (!validation?.changed) return;
-    const targetAsset = validation.targetAsset;
-    const targetId = targetAsset ? targetAsset._id.toString() : null;
-
-    if (targetAsset) {
-        await FileAsset.updateOne(
-            { _id: targetAsset._id },
-            { $set: { status: "attached", visibility: "public", lesson: null } }
-        );
-    }
-    await stagePreviousThumbnailIfReplaced(previousThumbnailId, targetId);
+    return new mongoose.Types.ObjectId(rawId).toString();
 };
 
 const parseAttachmentIdList = (rawList) => {
@@ -88,19 +18,7 @@ const parseAttachmentIdList = (rawList) => {
     if (!Array.isArray(rawList)) {
         throw new AppError("Attachments must be an array of file IDs", 400);
     }
-    const seen = new Set();
-    const deduped = [];
-    for (const rawId of rawList) {
-        if (!isValidObjectId(rawId)) {
-            throw new AppError("Invalid attachment file ID", 400);
-        }
-        const canonical = new mongoose.Types.ObjectId(rawId).toString();
-        if (!seen.has(canonical)) {
-            seen.add(canonical);
-            deduped.push(canonical);
-        }
-    }
-    return deduped;
+    return [...new Set(rawList.map(normalizeAttachmentId))];
 };
 
 const parseVideoFileId = (rawVideoFile) => {
@@ -278,8 +196,6 @@ const applyLessonMediaChanges = async ({ lessonId, previousVideoFileId, previous
 };
 
 module.exports = {
-    validateCourseThumbnailInput,
-    applyCourseThumbnailChange,
     validateLessonMediaInput,
     applyLessonMediaChanges,
 };

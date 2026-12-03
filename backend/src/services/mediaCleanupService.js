@@ -1,5 +1,6 @@
 const FileAsset = require("../models/FileAsset");
 const PendingDeletion = require("../models/PendingDeletion");
+const AppError = require("../utils/AppError");
 const logger = require("../utils/logger");
 const storageService = require("./storageService");
 const { afterTransactionCommit } = require("./governanceLockService");
@@ -134,8 +135,16 @@ const stageLessonAssetsForDeletion = async (lessonIds, lessons = null) => {
     return stageAssetsForDeletion(assets);
 };
 
+const assertActorOwnsPendingAsset = (asset, actor, isAdmin) => {
+    if (isAdmin) return;
+    if (asset.uploadedBy.toString() !== actor._id.toString()) {
+        throw new AppError("Not authorized to attach this file", 403);
+    }
+};
+
 module.exports = {
     PUBLIC_FILE_ASSET_FIELDS,
+    assertActorOwnsPendingAsset,
     unlinkAndClearPending,
     stageAssetsForDeletion,
     stageCourseAssetsForDeletion,

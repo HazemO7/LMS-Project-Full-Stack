@@ -19,7 +19,7 @@ const {
 const {
     validateCourseThumbnailInput,
     applyCourseThumbnailChange,
-} = require("./mediaAttachmentService");
+} = require("./courseThumbnailService");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const PUBLIC_INSTRUCTOR_FIELDS = "name specialty bio";

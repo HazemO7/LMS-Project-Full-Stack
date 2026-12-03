@@ -11,7 +11,7 @@ const {
 const {
     validateLessonMediaInput,
     applyLessonMediaChanges,
-} = require("../services/mediaAttachmentService");
+} = require("../services/lessonMediaService");
 const {
     resolveCourseFromModule,
     resolveHolderCoursesForModule,
