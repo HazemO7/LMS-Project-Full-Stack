@@ -32,7 +32,7 @@ const parseTrustProxyValue = (normalized) => {
 
 const parseTrustProxy = (rawValue) => {
     const normalized = String(rawValue ?? "").trim().toLowerCase();
-    return normalized ? parseTrustProxyValue(normalized) : 1;
+    return normalized ? parseTrustProxyValue(normalized) : false;
 };
 
 app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));

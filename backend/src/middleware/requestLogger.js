@@ -3,7 +3,7 @@ const logger = require('../utils/logger');
 const sanitizeUrlForLog = require('../utils/sanitizeUrlForLog');
 const crypto = require('crypto');
 
-const SENSITIVE_HEADER_PATTERN = /\b(authorization|cookie)\s*[:=]\s*[^\s;,"']+/gi;
+const SENSITIVE_HEADER_PATTERN = /\b(authorization|cookie)\s*[:=]\s*(?:bearer\s+)?[^\s;,"']+(?:\s*;\s*[^\s;,"']+)*/gi;
 const redactSensitiveTokens = (message) =>
     message.replace(SENSITIVE_HEADER_PATTERN, '$1=[REDACTED]');
 

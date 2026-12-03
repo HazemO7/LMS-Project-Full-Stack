@@ -589,6 +589,20 @@ describe("PR #2a: Error Handling, Log Redaction, Rotation & TRUST_PROXY", () => 
         }
     });
 
+    it("redacts semicolon-separated cookie pairs in requestLogger without affecting ordinary paths", async () => {
+        const infoSpy = jest.spyOn(logger, "info").mockImplementation(() => {});
+        try {
+            await request(app).get("/Cookie:session=firstSecret;refresh=secondSecret");
+            const httpLogs = infoSpy.mock.calls
+                .filter(([, meta]) => meta?.type === "http_request")
+                .map(([msg]) => msg);
+            expect(httpLogs.some((msg) => msg.includes("/Cookie=[REDACTED]"))).toBe(true);
+            expect(httpLogs.some((msg) => msg.includes("firstSecret") || msg.includes("secondSecret"))).toBe(false);
+        } finally {
+            infoSpy.mockRestore();
+        }
+    });
+
     it("configures bounded rotation on both Winston file transports", () => {
         const fileTransports = logger.transports.filter(
             (transport) => transport.filename === "error.log" || transport.filename === "combined.log"
@@ -601,12 +615,13 @@ describe("PR #2a: Error Handling, Log Redaction, Rotation & TRUST_PROXY", () => 
         }
     });
 
-    it("parses TRUST_PROXY explicitly without NaN and disables trust proxy when TRUST_PROXY=false", () => {
-        expect(app.parseTrustProxy(undefined)).toBe(1);
-        expect(app.parseTrustProxy("")).toBe(1);
+    it("parses TRUST_PROXY explicitly without NaN and defaults to false when unset", () => {
+        expect(app.parseTrustProxy(undefined)).toBe(false);
+        expect(app.parseTrustProxy("")).toBe(false);
         expect(app.parseTrustProxy("false")).toBe(false);
         expect(app.parseTrustProxy("0")).toBe(false);
         expect(app.parseTrustProxy("true")).toBe(true);
+        expect(app.parseTrustProxy("1")).toBe(1);
         expect(app.parseTrustProxy("2")).toBe(2);
         expect(app.parseTrustProxy("loopback")).toBe("loopback");
         expect(app.parseTrustProxy("loopback,uniquelocal")).toBe("loopback,uniquelocal");
@@ -614,8 +629,15 @@ describe("PR #2a: Error Handling, Log Redaction, Rotation & TRUST_PROXY", () => 
         expect(app.parseTrustProxy("loopback,invalid")).toBe(false);
 
         const prevTrustProxy = process.env.TRUST_PROXY;
-        process.env.TRUST_PROXY = "false";
         try {
+            process.env.TRUST_PROXY = "1";
+            let proxyApp;
+            jest.isolateModules(() => {
+                proxyApp = require("../../app");
+            });
+            expect(proxyApp.get("trust proxy")).toBe(1);
+
+            process.env.TRUST_PROXY = "false";
             let isolatedApp;
             jest.isolateModules(() => {
                 isolatedApp = require("../../app");

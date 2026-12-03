@@ -5,7 +5,7 @@ Express 5 REST API and MongoDB (Mongoose 9) server package for the LMS platform 
 
 ## Interface
 - `[app.js:module.exports]`: Exports the configured Express application instance (`app`).
-- `[app.js:parseTrustProxy]`: Parses `process.env.TRUST_PROXY` (`"false"` / `"0"` -> `false`, `"true"` -> `true`, positive integer string -> `Number`, Express proxy presets `loopback`/`linklocal`/`uniquelocal` -> preset string, unset -> `1`, invalid -> `false`) and attaches itself at `app.parseTrustProxy`.
+- `[app.js:parseTrustProxy]`: Parses `process.env.TRUST_PROXY` (`"false"` / `"0"` -> `false`, `"true"` -> `true`, positive integer string -> `Number`, Express proxy presets `loopback`/`linklocal`/`uniquelocal` -> preset string, unset -> `false`, invalid -> `false`) and attaches itself at `app.parseTrustProxy`.
 - `[app.js:courseRoutes]`, `[app.js:userRoutes]`, `[app.js:authRoutes]`, `[app.js:adminRoutes]`, `[app.js:moduleRoutes]`, `[app.js:lessonRoutes]`: Mounts `/api/courses`, `/api/users`, `/api/auth`, `/api/admin`, `/api/modules` (`./src/routes/moudleRoutes`), and `/api/lessons` routers.
 - `[app.js:app.get("/api/my-courses")]`, `[app.js:app.post("/api/lessons/:id/complete")]`, `[app.js:app.get("/api/courses/:id/progress")]`: Mounts student-authorized endpoints guarded by `protect` and `authorize("student")`, delegating to `enrollmentController.getMyCourses`, `progressController.completeLesson`, and `progressController.getCourseProgress`.
 - `[app.js:port]`, `[app.js:cors]`, `[app.js:DBconnected]`: Reads `PORT` (fallback `3000`), `CLIENT_URL`, `TRUST_PROXY`, `UPLOAD_ROOT`, `COOKIE_SECURE`, and `DB_URL` / `MONGO_URI`.
