@@ -70,6 +70,8 @@ const progressRoutes = require("./src/routes/progressRoutes");
 const authRoutes = require("./src/routes/authRouters");
 const userRoutes = require("./src/routes/userRoutes");
 const adminRoutes = require("./src/routes/adminRoutes");
+const fileRoutes = require("./src/routes/fileRoutes");
+const mediaReaperService = require("./src/services/mediaReaperService");
 
 // import error middleware
 const globalErrorHandler = require("./src/middleware/errorMiddleware");
@@ -79,6 +81,7 @@ app.use("/api/courses", courseRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/files", fileRoutes);
 
 app.use("/api/modules", moduleRoutes);
 app.use("/api/lessons", lessonRoutes);
@@ -106,8 +109,10 @@ async function DBconnected() {
         await mongoose.connect(dbUrl)
         logger.info("Data Base Connected");
         await seedAll(); // run the seed orchestrator
+        return true;
     } catch (error) {
         logger.error("error in connction Data Base: " + error.message, { stack: error.stack });
+        return false;
     }
 }
 
@@ -116,10 +121,20 @@ app.use(globalErrorHandler);
 
 //port listen
 if (require.main === module) {
-    DBconnected();
-    app.listen(port, () => {
+    DBconnected().then((connected) => {
+        if (connected && mongoose.connection.readyState === 1) {
+            mediaReaperService.startMediaReaper();
+        }
+    });
+    const server = app.listen(port, () => {
         logger.info(`server is listning on port ${port}`);
     });
+    const shutdown = () => {
+        mediaReaperService.stopMediaReaper();
+        server.close(() => process.exit(0));
+    };
+    process.once("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
 }
 
 app.parseTrustProxy = parseTrustProxy;

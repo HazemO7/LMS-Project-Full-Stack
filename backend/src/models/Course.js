@@ -22,6 +22,17 @@ const courseSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
         },
+        status: {
+            type: String,
+            enum: ["draft", "published", "archived"],
+            default: "published",
+            index: true,
+        },
+        thumbnail: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "FileAsset",
+            default: null,
+        },
     },
     { timestamps: true });
 

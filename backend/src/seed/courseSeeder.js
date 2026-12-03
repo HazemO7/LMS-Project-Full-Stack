@@ -94,6 +94,10 @@ const seedCourses = async () => {
         await runOptionalTransaction(async () => {
             const count = await Course.countDocuments();
             if (count > 0) {
+                await Course.updateMany(
+                    { status: { $exists: false } },
+                    { $set: { status: "published" } }
+                );
                 const repaired = await repairIncompleteSeedLinks();
                 console.log(repaired > 0 ? "Repaired incomplete seeded course links." : "Courses already seeded.");
                 return;
@@ -106,42 +110,49 @@ const seedCourses = async () => {
                     title: "Complete Web Development Bootcamp",
                     description: "Learn HTML, CSS, JavaScript, React, Node.js, and MongoDB in this comprehensive bootcamp.",
                     instructor: instructorId,
+                    status: "published",
                     modules: []
                 },
                 {
                     title: "Advanced React Patterns",
                     description: "Master React by learning advanced design patterns, state management, and performance optimization.",
                     instructor: instructorId,
+                    status: "published",
                     modules: []
                 },
                 {
                     title: "Python for Data Science",
                     description: "An introduction to Python programming with a focus on data analysis, visualization, and machine learning.",
                     instructor: instructorId,
+                    status: "published",
                     modules: []
                 },
                 {
                     title: "UI/UX Design Fundamentals",
                     description: "Learn the core principles of user interface and user experience design to create beautiful applications.",
                     instructor: instructorId,
+                    status: "published",
                     modules: []
                 },
                 {
                     title: "Mastering Node.js and Express",
                     description: "Build scalable and secure RESTful APIs using Node.js, Express, and MongoDB.",
                     instructor: instructorId,
+                    status: "published",
                     modules: []
                 },
                 {
                     title: "Introduction to Machine Learning",
                     description: "Learn the basics of machine learning algorithms and how to apply them using real-world datasets.",
                     instructor: instructorId,
+                    status: "published",
                     modules: []
                 },
                 {
                     title: "DevOps for Beginners",
                     description: "Learn Docker, Kubernetes, CI/CD pipelines, and cloud deployment strategies.",
                     instructor: instructorId,
+                    status: "published",
                     modules: []
                 }
             ];

@@ -213,8 +213,13 @@ const resolveReadableCourse = async (resourceType, id) => {
 };
 
 const checkStudentReadAccess = async (userId, courses) => {
-    const courseIds = courses.map((c) => c._id);
-    const enrolled = await Enrollment.exists({ user: userId, course: { $in: courseIds } });
+    const publishedCourseIds = courses
+        .filter((c) => !c.status || c.status === "published")
+        .map((c) => c._id);
+    if (publishedCourseIds.length === 0) {
+        return { allowed: false, message: "Course is not currently available" };
+    }
+    const enrolled = await Enrollment.exists({ user: userId, course: { $in: publishedCourseIds } });
     if (enrolled) return { allowed: true };
     return { allowed: false, message: "You must be enrolled to access this course content" };
 };

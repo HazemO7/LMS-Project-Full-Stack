@@ -1,7 +1,7 @@
 # Routes
 
 ## Overview
-Defines all Express routers mapping HTTP endpoints to validation middleware, rate limiters, authentication/authorization guards, and controller handlers across admin, auth, course, lesson, module, progress, and user domains.
+Defines all Express routers mapping HTTP endpoints to validation middleware, rate limiters, authentication/authorization guards, and controller handlers across admin, auth, course, file (media), lesson, module, progress, and user domains.
 
 ## Interface
 - `[adminRoutes.js:module.exports]` — Express router mounted with router-level `[adminRoutes.js:router.use]` (`protect`, `authorize("super_admin", "admin")`):
@@ -28,12 +28,17 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
   - `PUT /change-password` -> `[protect, changePasswordLimiter, validateRequest(changePasswordSchema)]` -> `changePassword` (`[authRouters.js:router.put("/change-password")]`)
 - `[courseRoutes.js:module.exports]` — Express router exposing course & student enrollment endpoints:
   - `POST /` -> `[protect, authorize("super_admin", "admin", "instructor")]` -> `courseController.createCourse` (`[courseRoutes.js:router.post("/")]`)
-  - `GET /` -> `courseController.getCourses` (`[courseRoutes.js:router.get("/")]`)
+  - `GET /` -> `[optionalProtect]` -> `courseController.getCourses` (`[courseRoutes.js:router.get("/")]`)
   - `GET /:id/full` -> `[protect, enrollmentGuard]` -> `courseController.getCourseByIdFull` (`[courseRoutes.js:router.get("/:id/full")]`)
   - `GET /:id` -> `[protect]` -> `courseController.getCourseById` (`[courseRoutes.js:router.get("/:id")]`)
   - `PUT /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("course")]` -> `courseController.updateCourse` (`[courseRoutes.js:router.put("/:id")]`)
   - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("course")]` -> `courseController.deleteCourse` (`[courseRoutes.js:router.delete("/:id")]`)
   - `POST /:id/enroll` -> `[protect, authorize("student")]` -> `enrollmentController.enrollCourse` (`[courseRoutes.js:router.post("/:id/enroll")]`)
+- `[fileRoutes.js:module.exports]` — Express router exposing protected media & public thumbnail endpoints:
+  - `POST /upload` -> `[protect, authorize("super_admin", "admin", "instructor"), uploadLimiter, uploadPrecheckMiddleware]` -> `fileController.uploadFile` (`[fileRoutes.js:router.post("/upload")]`)
+  - `POST /session` -> `[protect, mediaSessionLimiter]` -> `fileController.createMediaSession` (`[fileRoutes.js:router.post("/session")]`)
+  - `GET /:id` -> `fileController.getFile` (`[fileRoutes.js:router.get("/:id")]`)
+  - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor")]` -> `fileController.deleteFile` (`[fileRoutes.js:router.delete("/:id")]`)
 - `[lessonRoutes.js:module.exports]` — Express router exposing lesson endpoints:
   - `POST /` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("lesson")]` -> `lessonController.createLesson` (`[lessonRoutes.js:router.post("/")]`)
   - `GET /` -> `[protect, authorize("super_admin", "admin")]` -> `lessonController.getLessons` (`[lessonRoutes.js:router.get("/")]`)
@@ -57,6 +62,7 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
 ## Invariants
 - `[adminRoutes.js:router.use]` — Every route in `adminRoutes.js` executes behind `protect` and `authorize("super_admin", "admin")`; super-admin governance routes additionally chain `authorize("super_admin")`.
 - `[courseRoutes.js:router.get("/:id/full")]` — `GET /:id/full` is registered prior to `[courseRoutes.js:router.get("/:id")]` so `/:id/full` matches before the generic `/:id` route.
+- `[fileRoutes.js:router.post("/upload")]`, `[fileRoutes.js:router.post("/session")]`, `[fileRoutes.js:router.get("/:id")]` — Static routes (`/upload`, `/session`) are registered prior to `/:id`, and `GET /:id` intentionally omits `protect` so public published thumbnails and `lms_media` cookie-authenticated requests execute directly inside `fileController.getFile`.
 
 ## Side Effects
 - None

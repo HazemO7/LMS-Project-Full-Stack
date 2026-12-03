@@ -9,10 +9,14 @@ const {
     executeCourseUpdate,
     executeCourseDelete,
 } = require("../services/curriculumService");
+const { PUBLIC_FILE_ASSET_FIELDS } = require("../services/mediaCleanupService");
 const logger = require("../utils/logger");
 
 const INSTRUCTOR_ROLES = new Set(["instructor", "admin", "super_admin"]);
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const PUBLISHED_OR_UNSET_FILTER = {
+    $or: [{ status: "published" }, { status: { $exists: false } }],
+};
 
 const INVALID_INSTRUCTOR_ERROR = {
     status: 400,
@@ -54,13 +58,21 @@ const createCourse = async (req, res) => {
             const resolved = await resolveCourseInstructor(req);
             if (resolved.error) return resolved;
 
-            const { title, description } = req.body;
-            const savedCourse = await Course.create({ title, description, instructor: resolved.instructorDoc._id });
+            const { title, description, status } = req.body;
+            const coursePayload = {
+                title,
+                description,
+                instructor: resolved.instructorDoc._id,
+            };
+            if (status !== undefined) coursePayload.status = status;
+
+            const savedCourse = await Course.create(coursePayload);
             return { ...resolved, savedCourse };
         });
         if (error) return res.status(error.status).json(error.body);
         const responseData = savedCourse.toObject();
         responseData.instructor = buildPublicInstructor(instructorDoc);
+        responseData.thumbnail = null;
 
         logger.info("Course created successfully", { courseId: savedCourse._id, instructorId: instructorDoc._id, requestId: req.id });
         return res.status(201).json({ status: "success", data: responseData });
@@ -82,6 +94,23 @@ const parsePositivePageParam = (raw, fallback, max = Infinity) => {
     return Math.min(parsed, max);
 };
 
+const buildCourseVisibilityFilter = (req) => {
+    if (req.query.includeManageable !== "true" || !req.user) {
+        return { ...PUBLISHED_OR_UNSET_FILTER };
+    }
+    if (isAdminRole(req.user.role)) return {};
+    if (req.user.role === "instructor") {
+        return {
+            $or: [
+                { status: "published" },
+                { status: { $exists: false } },
+                { instructor: req.user._id },
+            ],
+        };
+    }
+    return { ...PUBLISHED_OR_UNSET_FILTER };
+};
+
 // Get All Courses
 const getCourses = async (req, res) => {
     try {
@@ -89,7 +118,7 @@ const getCourses = async (req, res) => {
         const limit = parsePositivePageParam(req.query.limit, 6, 100);
         const skip = (page - 1) * limit;
 
-        const query = {};
+        const query = buildCourseVisibilityFilter(req);
         const searchTerm = req.query.search ? String(req.query.search).trim() : "";
         if (searchTerm) {
             query.title = { $regex: escapeRegex(searchTerm), $options: "i" };
@@ -97,7 +126,11 @@ const getCourses = async (req, res) => {
 
         const [totalCourses, courses] = await Promise.all([
             Course.countDocuments(query),
-            Course.find(query).populate("instructor", PUBLIC_INSTRUCTOR_FIELDS).skip(skip).limit(limit),
+            Course.find(query)
+                .populate("instructor", PUBLIC_INSTRUCTOR_FIELDS)
+                .populate("thumbnail", PUBLIC_FILE_ASSET_FIELDS)
+                .skip(skip)
+                .limit(limit),
         ]);
 
         return res.json({
@@ -115,23 +148,43 @@ const getCourses = async (req, res) => {
     }
 };
 
+const canViewCourseByStatus = (course, user) => {
+    if (!course.status || course.status === "published") return true;
+    if (!user) return false;
+    if (isAdminRole(user.role)) return true;
+    const instructorId = course.instructor?._id || course.instructor;
+    return user.role === "instructor" && Boolean(instructorId && instructorId.toString() === user._id.toString());
+};
+
 const fetchAndSendCourseById = async (req, res, includeModules) => {
     try {
         if (!isValidObjectId(req.params.id)) {
             return res.status(400).json({ status: "fail", message: "Invalid course ID" });
         }
 
-        let query = Course.findById(req.params.id).populate("instructor", PUBLIC_INSTRUCTOR_FIELDS);
+        let query = Course.findById(req.params.id)
+            .populate("instructor", PUBLIC_INSTRUCTOR_FIELDS)
+            .populate("thumbnail", PUBLIC_FILE_ASSET_FIELDS);
         if (includeModules) {
             query = query.populate({
                 path: "modules",
-                populate: { path: "lesson", model: "Lesson" },
+                populate: {
+                    path: "lesson",
+                    model: "Lesson",
+                    populate: [
+                        { path: "videoFile", select: PUBLIC_FILE_ASSET_FIELDS },
+                        { path: "attachments", select: PUBLIC_FILE_ASSET_FIELDS },
+                    ],
+                },
             });
         }
 
         const course = await query;
         if (!course) {
             return res.status(404).json({ status: "fail", message: "Course not found" });
+        }
+        if (!canViewCourseByStatus(course, req.user)) {
+            return res.status(403).json({ status: "fail", message: "Course is not currently available" });
         }
         return res.json({ status: "success", data: course });
     } catch (error) {
@@ -147,11 +200,15 @@ const buildCourseUpdateFields = (body, uniqueModuleIds) => {
     const updateFields = {};
     if (body.title !== undefined) updateFields.title = body.title;
     if (body.description !== undefined) updateFields.description = body.description;
+    if (body.status !== undefined) updateFields.status = body.status;
     if (uniqueModuleIds !== null) updateFields.modules = uniqueModuleIds;
     return updateFields;
 };
 
 const handleCourseMutationError = (res, req, actionLabel, error) => {
+    if (error && error.name === "ValidationError") {
+        return res.status(400).json({ status: "fail", message: error.message });
+    }
     if (error && error.isOperational) {
         return res.status(error.statusCode).json({ status: "fail", message: error.message });
     }

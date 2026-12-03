@@ -3,6 +3,7 @@ const Course = require('../models/Course');
 const User = require('../models/User');
 const { withSuperAdminLock } = require('../services/governanceLockService');
 const { PUBLIC_INSTRUCTOR_FIELDS } = require('../services/curriculumService');
+const { PUBLIC_FILE_ASSET_FIELDS } = require('../services/mediaCleanupService');
 const logger = require('../utils/logger');
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
@@ -25,6 +26,9 @@ const createStudentEnrollment = async (userId, courseId) => {
 
     const course = await Course.findById(courseId);
     if (!course) return { error: { status: 404, message: 'Course not found' } };
+    if (course.status && course.status !== 'published') {
+        return { error: { status: 403, message: 'Course is not open for enrollment' } };
+    }
 
     const existingEnrollment = await Enrollment.findOne({ user: userId, course: courseId });
     if (existingEnrollment) {
@@ -70,9 +74,15 @@ const getMyCourses = async (req, res) => {
     try {
         const enrollments = await Enrollment.find({ user: req.user._id }).populate({
             path: 'course',
-            populate: { path: 'instructor', select: PUBLIC_INSTRUCTOR_FIELDS },
+            populate: [
+                { path: 'instructor', select: PUBLIC_INSTRUCTOR_FIELDS },
+                { path: 'thumbnail', select: PUBLIC_FILE_ASSET_FIELDS },
+            ],
         });
-        res.status(200).json({ status: 'success', data: enrollments });
+        const visibleEnrollments = enrollments.filter(
+            (item) => item.course && (!item.course.status || item.course.status === 'published')
+        );
+        res.status(200).json({ status: 'success', data: visibleEnrollments });
     } catch (error) {
         logger.error('Failed to load user courses', { error: error?.message, userId: req.user?._id, requestId: req.id });
         res.status(500).json({ message: 'Failed to load enrolled courses' });

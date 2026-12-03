@@ -1,4 +1,4 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 
 // Forgot Password: 5 requests per hour per IP
 const forgotPasswordLimiter = rateLimit({
@@ -36,9 +36,33 @@ const loginLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+const userOrIpKeyGenerator = (req) => req.user?._id?.toString() || ipKeyGenerator(req.ip);
+
+// Media upload: 60 requests per 15 minutes per authenticated user
+const uploadLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    keyGenerator: userOrIpKeyGenerator,
+    message: { status: 'fail', message: 'Too many upload requests. Please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
+// Media session cookie minting: 120 requests per 5 minutes per authenticated user
+const mediaSessionLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 120,
+    keyGenerator: userOrIpKeyGenerator,
+    message: { status: 'fail', message: 'Too many media session requests. Please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 module.exports = {
     forgotPasswordLimiter,
     resetPasswordLimiter,
     changePasswordLimiter,
-    loginLimiter
+    loginLimiter,
+    uploadLimiter,
+    mediaSessionLimiter,
 };
