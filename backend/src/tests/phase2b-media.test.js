@@ -1144,4 +1144,68 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
             errSpy.mockRestore();
         }
     });
+
+    it("rejects mid-upload transferred courses and file/course controller DB failures", async () => {
+        const { user: inst1, token: inst1Token } = await createUserWithToken({ role: "instructor" });
+        const { user: inst2, token: inst2Token } = await createUserWithToken({ role: "instructor" });
+        const course = await Course.create({ title: "Transfer Upload", description: "d", instructor: inst1._id });
+
+        const origValidate = fileValidationService.validateUploadedFile;
+        const valSpy = jest.spyOn(fileValidationService, "validateUploadedFile").mockImplementationOnce(async (args) => {
+            const validated = await origValidate(args);
+            await Course.updateOne({ _id: course._id }, { $set: { instructor: inst2._id } });
+            return validated;
+        });
+        try {
+            expect((await uploadFileForCourse({ token: inst1Token, courseId: course._id, buffer: PNG_BYTES, filename: "xfer.png" })).statusCode).toBe(403);
+            expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(0);
+        } finally {
+            valSpy.mockRestore();
+        }
+
+        const missingId = new mongoose.Types.ObjectId().toString();
+        expect((await request(app).put(`/api/courses/${missingId}`).set("Authorization", `Bearer ${inst1Token}`).send({ title: "X" })).statusCode).toBe(404);
+        expect((await request(app).put(`/api/courses/${course._id}`).set("Authorization", `Bearer ${inst1Token}`).send({ title: "X" })).statusCode).toBe(403);
+
+        const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+        const courseSpy = jest.spyOn(Course, "findById").mockReturnValueOnce({ select: jest.fn().mockRejectedValueOnce(new Error("db fail")) });
+        const assetSpy = jest.spyOn(FileAsset, "findById").mockRejectedValueOnce(new Error("db fail"));
+        try {
+            expect((await request(app).post("/api/files/session").set("Authorization", `Bearer ${inst2Token}`).send({ courseId: course._id.toString() })).statusCode).toBe(500);
+            expect((await request(app).delete(`/api/files/${missingId}`).set("Authorization", `Bearer ${inst2Token}`)).statusCode).toBe(500);
+        } finally {
+            assetSpy.mockRestore();
+            courseSpy.mockRestore();
+            errSpy.mockRestore();
+        }
+    });
+
+    it("records reaper orphan-stat EACCES and interval cycle error logs", async () => {
+        await storageService.ensureUploadDirs();
+        await fs.writeFile(path.join(storageService.getFilesDir(), "stat-err.pdf"), PDF_BYTES);
+        const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+        const statSpy = jest.spyOn(storageService, "statFile").mockRejectedValueOnce(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+        try {
+            expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, orphanSwept: 0, failures: 1 });
+        } finally {
+            statSpy.mockRestore();
+        }
+
+        let capturedCb;
+        const intervalSpy = jest.spyOn(global, "setInterval").mockImplementationOnce((cb) => { capturedCb = cb; return { unref: jest.fn() }; });
+        const clearSpy = jest.spyOn(global, "clearInterval").mockImplementationOnce(() => {});
+        const lockSpy = jest.spyOn(GovernanceLock, "findOneAndUpdate").mockRejectedValueOnce(new Error("interval lock boom"));
+        try {
+            mediaReaperService.startMediaReaper();
+            await capturedCb();
+            await new Promise((resolve) => setImmediate(resolve));
+            expect(errSpy).toHaveBeenCalledWith("Media reaper cycle failed", expect.objectContaining({ error: "interval lock boom" }));
+            mediaReaperService.stopMediaReaper();
+        } finally {
+            lockSpy.mockRestore();
+            clearSpy.mockRestore();
+            intervalSpy.mockRestore();
+            errSpy.mockRestore();
+        }
+    });
 });

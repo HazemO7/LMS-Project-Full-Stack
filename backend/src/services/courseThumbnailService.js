@@ -4,6 +4,10 @@ const { stageAssetsForDeletion, assertActorOwnsPendingAsset } = require("./media
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const isValidObjectId = (id) => typeof id === "string" && OBJECT_ID_REGEX.test(id);
+const isDeletableAsset = (asset) => Boolean(asset && asset.status !== "deleting");
+const isThumbnailClearInput = (rawThumbnail) => rawThumbnail === null || rawThumbnail === "";
+const getAssetIdString = (asset) => (asset ? asset._id.toString() : null);
+const hasThumbnailChange = (validation) => Boolean(validation && validation.changed);
 
 const assertThumbnailAssetEligible = (asset, course) => {
     if (asset.course.toString() !== course._id.toString()) {
@@ -19,7 +23,7 @@ const loadAndCheckThumbnailAsset = async (rawThumbnail, course) => {
         throw new AppError("Invalid thumbnail file ID", 400);
     }
     const asset = await FileAsset.findById(rawThumbnail);
-    if (!asset || asset.status === "deleting") {
+    if (!isDeletableAsset(asset)) {
         throw new AppError("Thumbnail file not found", 404);
     }
     assertThumbnailAssetEligible(asset, course);
@@ -31,31 +35,41 @@ const isSameCourseThumbnail = (course, asset) => {
     return course.thumbnail.toString() === asset._id.toString();
 };
 
+const assertAttachablePendingThumbnail = (asset, actor, isAdmin) => {
+    if (asset.status !== "pending") {
+        throw new AppError("File is already attached to another resource", 409);
+    }
+    assertActorOwnsPendingAsset(asset, actor, isAdmin);
+};
+
+const validateNewThumbnailAsset = async ({ course, rawThumbnail, actor, isAdmin }) => {
+    const asset = await loadAndCheckThumbnailAsset(rawThumbnail, course);
+    if (!isSameCourseThumbnail(course, asset)) {
+        assertAttachablePendingThumbnail(asset, actor, isAdmin);
+    }
+    return { changed: true, targetAsset: asset };
+};
+
 /**
  * Validates a Course.thumbnail change before mutating the Course document.
  */
 const validateCourseThumbnailInput = async ({ course, rawThumbnail, actor, isAdmin }) => {
     if (rawThumbnail === undefined) return { changed: false };
-    if (rawThumbnail === null || rawThumbnail === "") {
+    if (isThumbnailClearInput(rawThumbnail)) {
         return { changed: true, targetAsset: null };
     }
-    const asset = await loadAndCheckThumbnailAsset(rawThumbnail, course);
-    if (isSameCourseThumbnail(course, asset)) {
-        return { changed: true, targetAsset: asset };
-    }
-    if (asset.status !== "pending") {
-        throw new AppError("File is already attached to another resource", 409);
-    }
-    assertActorOwnsPendingAsset(asset, actor, isAdmin);
-    return { changed: true, targetAsset: asset };
+    return validateNewThumbnailAsset({ course, rawThumbnail, actor, isAdmin });
 };
 
+const shouldKeepPreviousThumbnail = (previousThumbnailId, targetId) =>
+    !previousThumbnailId || previousThumbnailId.toString() === targetId;
+
 const stagePreviousThumbnailIfReplaced = async (previousThumbnailId, targetId) => {
-    if (!previousThumbnailId) return;
-    if (previousThumbnailId.toString() === targetId) return;
+    if (shouldKeepPreviousThumbnail(previousThumbnailId, targetId)) return;
     const previousAsset = await FileAsset.findById(previousThumbnailId).select("_id status storageKey");
-    if (!previousAsset || previousAsset.status === "deleting") return;
-    await stageAssetsForDeletion([previousAsset]);
+    if (isDeletableAsset(previousAsset)) {
+        await stageAssetsForDeletion([previousAsset]);
+    }
 };
 
 const markThumbnailAssetAttached = async (targetAsset) => {
@@ -73,12 +87,9 @@ const markThumbnailAssetAttached = async (targetAsset) => {
  * Commits thumbnail FileAsset status/visibility transitions and stages any replaced cover.
  */
 const applyCourseThumbnailChange = async ({ previousThumbnailId, validation }) => {
-    if (!validation?.changed) return;
-    const targetAsset = validation.targetAsset;
-    const targetId = targetAsset ? targetAsset._id.toString() : null;
-
-    await markThumbnailAssetAttached(targetAsset);
-    await stagePreviousThumbnailIfReplaced(previousThumbnailId, targetId);
+    if (!hasThumbnailChange(validation)) return;
+    await markThumbnailAssetAttached(validation.targetAsset);
+    await stagePreviousThumbnailIfReplaced(previousThumbnailId, getAssetIdString(validation.targetAsset));
 };
 
 module.exports = {
