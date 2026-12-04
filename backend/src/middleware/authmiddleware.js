@@ -117,6 +117,21 @@ const protect = async (req, res, next) => {
     }
 };
 
+// Optional authentication: attaches req.user when valid Bearer token is present, else proceeds anonymously
+const optionalProtect = async (req, res, next) => {
+    const token = extractBearerToken(req);
+    if (!token || !process.env.JWT_SECRET) return next();
+    try {
+        const { user, rejection } = await authenticateToken(token, req);
+        if (!rejection && user) {
+            req.user = user;
+        }
+    } catch {
+        // Ignore invalid/expired tokens on optional public routes.
+    }
+    return next();
+};
+
 // Authorize roles: e.g. authorize("super_admin", "admin", "instructor")
 const authorize = (...roles) => {
     return (req, res, next) => {
@@ -134,4 +149,4 @@ const authorize = (...roles) => {
     };
 };
 
-module.exports = { protect, authorize, isAdminRole };
+module.exports = { protect, optionalProtect, authorize, isAdminRole };

@@ -1,14 +1,15 @@
 # Backend
 
 ## Overview
-Express 5 REST API and MongoDB (Mongoose 9) server package for the LMS platform (`app.js`), composing security middleware, rate-limited authentication, 4-tier RBAC governance, curriculum and enrollment management, idempotent database seeding, and standalone CLI administration scripts.
+Express 5 REST API and MongoDB (Mongoose 9) server package for the LMS platform (`app.js`), composing security middleware, rate-limited authentication, 4-tier RBAC governance, curriculum and enrollment management, protected local media storage with HTTP 206 Range streaming (`/api/files`), background media reaping, idempotent database seeding, and standalone CLI administration scripts.
 
 ## Interface
 - `[app.js:module.exports]`: Exports the configured Express application instance (`app`).
 - `[app.js:parseTrustProxy]`: Parses `process.env.TRUST_PROXY` (`"false"` / `"0"` -> `false`, `"true"` -> `true`, positive integer string -> `Number`, Express proxy presets `loopback`/`linklocal`/`uniquelocal` -> preset string, unset -> `false`, invalid -> `false`) and attaches itself at `app.parseTrustProxy`.
-- `[app.js:courseRoutes]`, `[app.js:userRoutes]`, `[app.js:authRoutes]`, `[app.js:adminRoutes]`, `[app.js:moduleRoutes]`, `[app.js:lessonRoutes]`: Mounts `/api/courses`, `/api/users`, `/api/auth`, `/api/admin`, `/api/modules` (`./src/routes/moudleRoutes`), and `/api/lessons` routers.
+- `[app.js:courseRoutes]`, `[app.js:userRoutes]`, `[app.js:authRoutes]`, `[app.js:adminRoutes]`, `[app.js:fileRoutes]`, `[app.js:moduleRoutes]`, `[app.js:lessonRoutes]`: Mounts `/api/courses`, `/api/users`, `/api/auth`, `/api/admin`, `/api/files`, `/api/modules` (`./src/routes/moudleRoutes`), and `/api/lessons` routers.
 - `[app.js:app.get("/api/my-courses")]`, `[app.js:app.post("/api/lessons/:id/complete")]`, `[app.js:app.get("/api/courses/:id/progress")]`: Mounts student-authorized endpoints guarded by `protect` and `authorize("student")`, delegating to `enrollmentController.getMyCourses`, `progressController.completeLesson`, and `progressController.getCourseProgress`.
-- `[app.js:port]`, `[app.js:cors]`, `[app.js:DBconnected]`: Reads `PORT` (fallback `3000`), `CLIENT_URL`, `TRUST_PROXY`, `UPLOAD_ROOT`, `COOKIE_SECURE`, and `DB_URL` / `MONGO_URI`.
+- `[app.js:mediaReaperService]`: Starts the non-transactional background media reaper only when `DBconnected()` succeeds (`connected && mongoose.connection.readyState === 1`) and stops it on `SIGTERM`/`SIGINT` when `require.main === module`.
+- `[app.js:port]`, `[app.js:cors]`, `[app.js:DBconnected]`: Reads `PORT` (fallback `3000`), `CLIENT_URL`, `TRUST_PROXY`, `UPLOAD_ROOT`, `COOKIE_SECURE`, and `DB_URL` / `MONGO_URI`; `DBconnected()` returns `true` on connection + seeding success and `false` on error.
 - `[package.json:scripts]`, `[package.json:jest]`: Defines npm scripts `start` (`node app.js`), `dev` (`nodemon app.js`), `test` (`jest --runInBand --forceExit`), and `test:coverage` (`jest --runInBand --forceExit --coverage`), with Jest `collectCoverageFrom: ["app.js", "src/**/*.js", "!src/tests/**"]` and `coverageReporters: ["text", "lcov", "clover"]`.
 - `[Dockerfile]`: Creates non-root `node`-owned `/usr/src/app/logs`, `/usr/src/app/uploads/tmp`, and `/usr/src/app/uploads/files`, sets `ENV UPLOAD_ROOT=/usr/src/app/uploads`, and switches to `USER node`.
 - [scripts](./scripts/README.md): Standalone administrative CLI utility (`createAdmin.js`) to idempotently bootstrap or promote the initial `super_admin` user.
@@ -23,13 +24,14 @@ Express 5 REST API and MongoDB (Mongoose 9) server package for the LMS platform 
 - `[app.js:protect]`, `[app.js:authorize]`: Direct student routes (`/api/my-courses`, `/api/lessons/:id/complete`, `/api/courses/:id/progress`) enforce JWT authentication and `authorize("student")`.
 - `[app.js:globalErrorHandler]`: Global error-handling middleware is mounted last after all routes.
 - `[app.js:DBconnected]`: Requires `process.env.DB_URL || process.env.MONGO_URI` to be truthy, otherwise throws `Error("DB_URL is not configured")` internally before logging.
-- `[app.js:require.main]`: Database connection, `seedAll()`, and `app.listen()` run only when `app.js` is executed directly (`require.main === module`).
+- `[app.js:require.main]`: Database connection, `seedAll()`, `mediaReaperService.startMediaReaper()` (only if `DBconnected()` returns `true` and `mongoose.connection.readyState === 1`), and `app.listen()` run only when `app.js` is executed directly (`require.main === module`).
 
 ## Side Effects
 - `[app.js:dotenv.config]`: Loads environment variables from `.env` into `process.env` at module load time.
 - `[app.js:progressRoutes]`: Requires `./src/routes/progressRoutes` at module load time (stored in `progressRoutes` without mounting via `app.use`).
 - `[app.js:logger.info]`: Logs `"Registered routes successfully"` at module load time.
 - `[app.js:DBconnected]`, `[app.js:seedAll]`: When run directly, connects to MongoDB via `mongoose.connect(dbUrl)` and runs `seedAll()`, logging connection status or errors via `logger`.
+- `[app.js:mediaReaperService]`: When run directly and `DBconnected()` succeeds, calls `mediaReaperService.startMediaReaper()` (`15m` `.unref()` interval) and registers `process.once("SIGTERM", shutdown)` / `process.once("SIGINT", shutdown)` listeners.
 - `[app.js:app.listen]`: When run directly, binds an HTTP server on `port` and logs the listening port via `logger.info`.
 
 ## Verification

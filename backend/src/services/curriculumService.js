@@ -5,11 +5,21 @@ const Lesson = require("../models/Lesson");
 const Enrollment = require("../models/Enrollment");
 const Progress = require("../models/Progress");
 const User = require("../models/User");
+const FileAsset = require("../models/FileAsset");
 const { isAdminRole } = require("../middleware/authmiddleware");
 const {
     resolveCourseFromModule,
     resolveHolderCoursesForModule,
 } = require("../middleware/courseOwnershipGuard");
+const {
+    PUBLIC_FILE_ASSET_FIELDS,
+    stageCourseAssetsForDeletion,
+    stageLessonAssetsForDeletion,
+} = require("./mediaCleanupService");
+const {
+    validateCourseThumbnailInput,
+    applyCourseThumbnailChange,
+} = require("./courseThumbnailService");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const PUBLIC_INSTRUCTOR_FIELDS = "name specialty bio";
@@ -169,6 +179,15 @@ const syncCourseModules = async ({ courseId, updatedCourseId, uniqueModuleIds, p
     const previousParentCourseIds = await collectPreviousParentCourseIds(uniqueModuleIds, updatedCourseId);
     if (uniqueModuleIds.length > 0) {
         await Module.updateMany({ _id: { $in: uniqueModuleIds } }, { $set: { course: updatedCourseId } });
+        if (isAdmin) {
+            const movedLessonIds = await collectModuleLessonIds(uniqueModuleIds);
+            if (movedLessonIds.length > 0) {
+                await FileAsset.updateMany(
+                    { lesson: { $in: movedLessonIds }, status: { $ne: "deleting" } },
+                    { $set: { course: updatedCourseId } }
+                );
+            }
+        }
     }
     await detachRemovedModules(courseId, uniqueModuleIds, previousModuleIds);
     await unlinkModulesFromOtherCourses({ updatedCourseId, uniqueModuleIds, previousParentCourseIds, isAdmin });
@@ -180,34 +199,96 @@ const canModifyCourse = (course, user) => {
     return course.instructor.toString() === user._id.toString();
 };
 
+const loadAuthorizableCourse = async (courseId, actor) => {
+    const course = await Course.findById(courseId);
+    if (!course) {
+        return { error: { status: 404, body: { status: "fail", message: "Course not found" } } };
+    }
+    if (!canModifyCourse(course, actor)) {
+        return { error: { status: 403, body: { status: "fail", message: "Not authorized to update this course" } } };
+    }
+    return { course };
+};
+
+const applyValidatedCourseUpdate = async ({ req, course, updateFields, thumbnailValidation }) => {
+    const finalFields = { ...updateFields };
+    if (thumbnailValidation.changed) {
+        finalFields.thumbnail = thumbnailValidation.targetAsset ? thumbnailValidation.targetAsset._id : null;
+    }
+
+    const updatedCourse = await Course.findByIdAndUpdate(
+        req.params.id,
+        finalFields,
+        { returnDocument: "after", runValidators: true }
+    );
+
+    await applyCourseThumbnailChange({
+        previousThumbnailId: course.thumbnail || null,
+        validation: thumbnailValidation,
+    });
+
+    await updatedCourse.populate([
+        { path: "instructor", select: PUBLIC_INSTRUCTOR_FIELDS },
+        { path: "thumbnail", select: PUBLIC_FILE_ASSET_FIELDS },
+    ]);
+    return updatedCourse;
+};
+
+const assertRemovedModulesHaveNoMedia = async (uniqueModuleIds, previousModuleIds) => {
+    if (uniqueModuleIds === null) return null;
+    const retainedSet = new Set(uniqueModuleIds);
+    const removedModuleIds = previousModuleIds.filter((id) => !retainedSet.has(id));
+    if (removedModuleIds.length === 0) return null;
+
+    const removedLessonIds = await collectModuleLessonIds(removedModuleIds);
+    if (removedLessonIds.length === 0) return null;
+
+    const retainedLessonIds = await collectModuleLessonIds(uniqueModuleIds);
+    const retainedLessonSet = new Set(retainedLessonIds.map(String));
+    const detachedLessonIds = removedLessonIds.filter((id) => !retainedLessonSet.has(String(id)));
+    if (detachedLessonIds.length === 0) return null;
+
+    const hasMedia = await FileAsset.exists({ lesson: { $in: detachedLessonIds }, status: "attached" });
+    return hasMedia
+        ? { status: 409, body: { status: "fail", message: "Cannot detach modules containing lessons with attached media" } }
+        : null;
+};
+
 const executeCourseUpdate = async (req, updateFields, uniqueModuleIds) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
     if (actorError) return actorError;
 
-    const course = await Course.findById(req.params.id);
-    if (!course) {
-        return { status: 404, body: { status: "fail", message: "Course not found" } };
-    }
-    if (!canModifyCourse(course, actor)) {
-        return { status: 403, body: { status: "fail", message: "Not authorized to update this course" } };
-    }
+    const { course, error: courseError } = await loadAuthorizableCourse(req.params.id, actor);
+    if (courseError) return courseError;
 
     const previousModuleIds = (course.modules || []).map((id) => id.toString());
     const attachError = await assertCallerCanAttachModules(course, uniqueModuleIds, previousModuleIds, actor);
     if (attachError) return attachError;
 
-    const updatedCourse = await Course.findByIdAndUpdate(
-        req.params.id,
+    const detachError = await assertRemovedModulesHaveNoMedia(uniqueModuleIds, previousModuleIds);
+    if (detachError) return detachError;
+
+    const isAdmin = isAdminRole(actor.role);
+    const thumbnailValidation = await validateCourseThumbnailInput({
+        course,
+        rawThumbnail: req.body.thumbnail,
+        actor,
+        isAdmin,
+    });
+
+    const updatedCourse = await applyValidatedCourseUpdate({
+        req,
+        course,
         updateFields,
-        { returnDocument: "after" }
-    ).populate("instructor", PUBLIC_INSTRUCTOR_FIELDS);
+        thumbnailValidation,
+    });
 
     await syncCourseModules({
         courseId: course._id,
         updatedCourseId: updatedCourse._id,
         uniqueModuleIds,
         previousModuleIds,
-        isAdmin: isAdminRole(actor.role),
+        isAdmin,
     });
     return { status: 200, data: updatedCourse };
 };
@@ -275,6 +356,7 @@ const executeCourseDelete = async (req) => {
     await Enrollment.deleteMany({ course: course._id });
     await Progress.deleteMany({ course: course._id });
     await Course.findByIdAndDelete(course._id);
+    await stageCourseAssetsForDeletion(course._id);
     return { status: 200 };
 };
 
@@ -404,13 +486,19 @@ const clearRemovedLessonProgressForModule = async (existingModule, removedLesson
     }
 };
 
-const syncModuleLessons = async ({ existingModule, updatedModuleId, uniqueLessonIds, previousLessonIds }) => {
+const syncModuleLessons = async ({ existingModule, updatedModuleId, uniqueLessonIds, previousLessonIds, targetCourseId }) => {
     if (uniqueLessonIds === null) return;
     const newLessonSet = new Set(uniqueLessonIds);
     const removedLessonIds = previousLessonIds.filter((id) => !newLessonSet.has(id));
     if (uniqueLessonIds.length > 0) {
         await clearCrossCourseLessonProgress(existingModule, uniqueLessonIds);
         await Lesson.updateMany({ _id: { $in: uniqueLessonIds } }, { $set: { module: updatedModuleId } });
+        if (targetCourseId) {
+            await FileAsset.updateMany(
+                { lesson: { $in: uniqueLessonIds }, status: { $ne: "deleting" } },
+                { $set: { course: targetCourseId } }
+            );
+        }
         await Module.updateMany(
             { _id: { $ne: existingModule._id }, lesson: { $in: uniqueLessonIds } },
             { $pull: { lesson: { $in: uniqueLessonIds } } }
@@ -466,6 +554,39 @@ const executeModuleCreate = async (req) => {
     return { status: 201, module: moduleDoc };
 };
 
+const assertModuleCanHoldLessonMedia = async (existingModule, uniqueLessonIds) => {
+    const targetCourse = await resolveCourseFromModule(existingModule);
+    const targetCourseId = existingModule.course || targetCourse?._id || null;
+    if (targetCourseId || !uniqueLessonIds || uniqueLessonIds.length === 0) {
+        return { targetCourseId };
+    }
+    const hasAttachedMedia = await FileAsset.exists({
+        lesson: { $in: uniqueLessonIds },
+        status: "attached",
+    });
+    if (hasAttachedMedia) {
+        return {
+            error: {
+                status: 409,
+                body: { message: "Cannot move lessons with attached media into a module without a course" },
+            },
+        };
+    }
+    return { targetCourseId: null };
+};
+
+const assertRemovedLessonsHaveNoMedia = async (uniqueLessonIds, previousLessonIds) => {
+    if (uniqueLessonIds === null) return null;
+    const retainedSet = new Set(uniqueLessonIds);
+    const removedLessonIds = previousLessonIds.filter((id) => !retainedSet.has(id));
+    if (removedLessonIds.length === 0) return null;
+
+    const hasMedia = await FileAsset.exists({ lesson: { $in: removedLessonIds }, status: "attached" });
+    return hasMedia
+        ? { status: 409, body: { message: "Cannot detach lessons with attached media from a module" } }
+        : null;
+};
+
 const executeModuleUpdate = async (req, updateFields, uniqueLessonIds) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id);
     if (actorError) return actorError;
@@ -480,6 +601,12 @@ const executeModuleUpdate = async (req, updateFields, uniqueLessonIds) => {
     const attachmentError = await assertCallerCanAttachLessons(existingModule, uniqueLessonIds, previousLessonIds, actor);
     if (attachmentError) return attachmentError;
 
+    const detachError = await assertRemovedLessonsHaveNoMedia(uniqueLessonIds, previousLessonIds);
+    if (detachError) return detachError;
+
+    const { targetCourseId, error: mediaMoveError } = await assertModuleCanHoldLessonMedia(existingModule, uniqueLessonIds);
+    if (mediaMoveError) return mediaMoveError;
+
     const updatedModule = await Module.findByIdAndUpdate(req.params.id, updateFields, { returnDocument: "after" });
     if (!updatedModule) return { status: 404, body: { message: "Module not found" } };
 
@@ -488,6 +615,7 @@ const executeModuleUpdate = async (req, updateFields, uniqueLessonIds) => {
         updatedModuleId: updatedModule._id,
         uniqueLessonIds,
         previousLessonIds,
+        targetCourseId,
     });
     return { status: 200, module: updatedModule };
 };
@@ -501,8 +629,10 @@ const deleteModuleLessonsAndProgress = async (mod) => {
     const { ids, error } = await buildLessonDeleteCriteria([mod._id], mod.lesson || []);
     if (error) return error;
     if (ids.length > 0) {
+        const lessonsToDelete = await Lesson.find({ _id: { $in: ids } }).select("_id videoFile attachments");
         await Progress.deleteMany({ lesson: { $in: ids } });
         await Lesson.deleteMany({ _id: { $in: ids } });
+        await stageLessonAssetsForDeletion(ids, lessonsToDelete);
     }
     return null;
 };

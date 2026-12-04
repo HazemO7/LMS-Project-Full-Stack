@@ -23,8 +23,11 @@ const enrollmentGuard = async (req, res, next) => {
             return next();
         }
 
-        // For students, query enrollment checks
+        // For students, require published course status and enrollment
         if (req.user.role === 'student') {
+            if (course.status && course.status !== 'published') {
+                return res.status(403).json({ message: "Course is not currently available" });
+            }
             const enrollment = await Enrollment.findOne({ user: req.user._id, course: courseId });
             if (!enrollment) {
                 return res.status(403).json({ message: "You must be enrolled to access this course content" });

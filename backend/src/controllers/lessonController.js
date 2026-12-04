@@ -4,13 +4,29 @@ const Module = require('../models/Module');
 const Progress = require('../models/Progress');
 const { withSuperAdminLock } = require("../services/governanceLockService");
 const { resolveCurriculumActor } = require("../services/curriculumService");
-const { resolveCourseFromModule, resolveHolderCoursesForModule } = require("../middleware/courseOwnershipGuard");
+const {
+    PUBLIC_FILE_ASSET_FIELDS,
+    stageLessonAssetsForDeletion,
+} = require("../services/mediaCleanupService");
+const {
+    validateLessonMediaInput,
+    applyLessonMediaChanges,
+} = require("../services/lessonMediaService");
+const {
+    resolveCourseFromModule,
+    resolveHolderCoursesForModule,
+    resolveCourseFromLesson,
+} = require("../middleware/courseOwnershipGuard");
 const { isAdminRole } = require("../middleware/authmiddleware");
 const logger = require('../utils/logger');
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const REPARENT_ERROR_MSG = "Changing a lesson's parent module is not supported";
 const UNAUTHORIZED_MSG = "Not authorized to modify this course curriculum";
+const LESSON_MEDIA_POPULATE = [
+    { path: "videoFile", select: PUBLIC_FILE_ASSET_FIELDS },
+    { path: "attachments", select: PUBLIC_FILE_ASSET_FIELDS },
+];
 
 const isValidObjectId = (id) => {
     if (typeof id !== "string") return false;
@@ -28,13 +44,14 @@ const verifyModuleCourseOwnership = async (mod, user) => {
 
 const authorizeLessonParentModule = async (moduleId, user) => {
     if (!moduleId) {
-        return isAdminRole(user.role) ? null : { status: 403, message: UNAUTHORIZED_MSG };
+        return isAdminRole(user.role) ? { mod: null } : { error: { status: 403, message: UNAUTHORIZED_MSG } };
     }
-    if (!isValidObjectId(moduleId)) return { status: 400, message: "Invalid module ID" };
+    if (!isValidObjectId(moduleId)) return { error: { status: 400, message: "Invalid module ID" } };
 
     const mod = await Module.findById(moduleId);
-    if (!mod) return { status: 404, message: "Module not found" };
-    return verifyModuleCourseOwnership(mod, user);
+    if (!mod) return { error: { status: 404, message: "Module not found" } };
+    const ownershipErr = await verifyModuleCourseOwnership(mod, user);
+    return ownershipErr ? { error: ownershipErr } : { mod };
 };
 
 const handleLessonMutationError = (res, req, actionLabel, error) => {
@@ -55,22 +72,44 @@ const executeLessonCreate = async (req) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, false);
     if (actorError) return actorError;
 
-    const { module, title, description, content, videoUrl, order } = req.body;
-    const authErr = await authorizeLessonParentModule(module, actor);
+    const { module, title, description, content, videoUrl, externalLinks, order } = req.body;
+    const { mod, error: authErr } = await authorizeLessonParentModule(module, actor);
     if (authErr) return authErr;
 
+    const parentCourse = mod ? await resolveCourseFromModule(mod) : null;
+    const validatedMedia = await validateLessonMediaInput({
+        body: req.body,
+        existingLesson: null,
+        courseId: parentCourse?._id || null,
+        actor,
+        isAdmin: isAdminRole(actor.role),
+    });
+
     const parentModuleId = module || null;
-    const lesson = await Lesson.create({
+    const lessonPayload = {
         module: parentModuleId,
         title,
         description,
         content,
+        videoSourceType: validatedMedia.videoSourceType,
         videoUrl,
+        videoFile: validatedMedia.videoFileId,
+        attachments: validatedMedia.attachmentIds,
         order: order ?? 0,
-    });
+    };
+    if (externalLinks !== undefined) lessonPayload.externalLinks = externalLinks;
+
+    const lesson = await Lesson.create(lessonPayload);
     if (parentModuleId) {
         await Module.updateOne({ _id: parentModuleId }, { $addToSet: { lesson: lesson._id } });
     }
+    await applyLessonMediaChanges({
+        lessonId: lesson._id,
+        previousVideoFileId: null,
+        previousAttachmentIds: [],
+        validated: validatedMedia,
+    });
+    await lesson.populate(LESSON_MEDIA_POPULATE);
     return { status: 201, lesson };
 };
 
@@ -96,7 +135,7 @@ const createLesson = async (req, res) => {
 // Get All Lessons
 const getLessons = async (req, res) => {
     try {
-        const lessons = await Lesson.find();
+        const lessons = await Lesson.find().populate(LESSON_MEDIA_POPULATE);
         res.status(200).json(lessons);
     } catch (error) {
         logger.error("Get lessons error", { error: error.message, requestId: req.id });
@@ -107,7 +146,7 @@ const getLessons = async (req, res) => {
 // Get Lesson By ID
 const getLessonById = async (req, res) => {
     try {
-        const lesson = await Lesson.findById(req.params.id);
+        const lesson = await Lesson.findById(req.params.id).populate(LESSON_MEDIA_POPULATE);
         if (!lesson) {
             return res.status(404).json({ message: 'Lesson not found' });
         }
@@ -137,13 +176,17 @@ const validateLessonModuleUnchanged = (requestedModule, currentModuleId) => {
     return requestedObjectId.equals(currentModuleId) ? null : REPARENT_ERROR_MSG;
 };
 
-const buildLessonUpdateFields = ({ title, description, content, videoUrl, order }) => {
-    const updateFields = {};
-    if (title !== undefined) updateFields.title = title;
-    if (description !== undefined) updateFields.description = description;
-    if (content !== undefined) updateFields.content = content;
-    if (videoUrl !== undefined) updateFields.videoUrl = videoUrl;
-    if (order !== undefined) updateFields.order = order;
+const OPTIONAL_LESSON_FIELDS = ["title", "description", "content", "videoUrl", "externalLinks", "order"];
+
+const buildLessonUpdateFields = (body, validatedMedia) => {
+    const updateFields = {
+        videoSourceType: validatedMedia.videoSourceType,
+        videoFile: validatedMedia.videoFileId,
+        attachments: validatedMedia.attachmentIds,
+    };
+    for (const field of OPTIONAL_LESSON_FIELDS) {
+        if (body[field] !== undefined) updateFields[field] = body[field];
+    }
     return updateFields;
 };
 
@@ -185,12 +228,29 @@ const executeLessonUpdate = async (req) => {
     const moduleError = validateLessonModuleUnchanged(req.body.module, existingLesson.module || null);
     if (moduleError) return { status: 400, message: moduleError };
 
+    const parentCourse = await resolveCourseFromLesson(existingLesson);
+    const validatedMedia = await validateLessonMediaInput({
+        body: req.body,
+        existingLesson,
+        courseId: parentCourse?._id || null,
+        actor,
+        isAdmin: isAdminRole(actor.role),
+    });
+
     const lesson = await Lesson.findByIdAndUpdate(
         req.params.id,
-        buildLessonUpdateFields(req.body),
-        { returnDocument: "after" }
+        buildLessonUpdateFields(req.body, validatedMedia),
+        { returnDocument: "after", runValidators: true }
     );
     if (!lesson) return { status: 404, message: 'Lesson not found' };
+
+    await applyLessonMediaChanges({
+        lessonId: lesson._id,
+        previousVideoFileId: existingLesson.videoFile || null,
+        previousAttachmentIds: existingLesson.attachments || [],
+        validated: validatedMedia,
+    });
+    await lesson.populate(LESSON_MEDIA_POPULATE);
     return { status: 200, lesson };
 };
 
@@ -228,6 +288,7 @@ const executeLessonDelete = async (req) => {
     await Progress.deleteMany({ lesson: lesson._id });
     await Module.updateMany({ lesson: lesson._id }, { $pull: { lesson: lesson._id } });
     await Lesson.findByIdAndDelete(lesson._id);
+    await stageLessonAssetsForDeletion([lesson._id], [lesson]);
     return { status: 200 };
 };
 

@@ -37,6 +37,19 @@ const verifyLessonCourseMembership = async (lessonId, courseId) => {
     return null;
 };
 
+const verifyCourseAccessForCompletion = async (actor, courseId) => {
+    const course = await Course.findById(courseId).select('_id status');
+    if (!course) return { status: 404, message: 'Course not found' };
+    if (actor.role === 'student' && course.status && course.status !== 'published') {
+        return { status: 403, message: 'Course is not currently available' };
+    }
+    const enrollment = await Enrollment.findOne({ user: actor._id, course: courseId });
+    if (!enrollment && actor.role === 'student') {
+        return { status: 403, message: 'You must be enrolled to complete lessons' };
+    }
+    return null;
+};
+
 const executeLessonCompletion = async (req, lessonId, courseId) => {
     const actor = await User.findById(req.user._id).select('_id role isActive');
     if (!actor) return { status: 401, message: 'User no longer exists' };
@@ -44,13 +57,11 @@ const executeLessonCompletion = async (req, lessonId, courseId) => {
         return { status: 403, message: 'Your account has been suspended. Please contact administration.' };
     }
 
+    const accessErr = await verifyCourseAccessForCompletion(actor, courseId);
+    if (accessErr) return accessErr;
+
     const membershipErr = await verifyLessonCourseMembership(lessonId, courseId);
     if (membershipErr) return membershipErr;
-
-    const enrollment = await Enrollment.findOne({ user: actor._id, course: courseId });
-    if (!enrollment && actor.role === 'student') {
-        return { status: 403, message: 'You must be enrolled to complete lessons' };
-    }
 
     let progress = await Progress.findOne({ user: actor._id, lesson: lessonId });
     if (progress) {
@@ -108,6 +119,9 @@ const completeLesson = async (req, res) => {
 const getCourseProgress = async (req, res) => {
     try {
         const courseId = req.params.id;
+        if (!isValidObjectId(courseId)) {
+            return res.status(400).json({ message: "Invalid course ID" });
+        }
 
         const course = await Course.findById(courseId).populate({
             path: 'modules',
@@ -115,6 +129,16 @@ const getCourseProgress = async (req, res) => {
         });
 
         if (!course) return res.status(404).json({ message: "Course not found" });
+
+        if (req.user.role === 'student') {
+            if (course.status && course.status !== 'published') {
+                return res.status(403).json({ message: "Course is not currently available" });
+            }
+            const enrolled = await Enrollment.exists({ user: req.user._id, course: courseId });
+            if (!enrolled) {
+                return res.status(403).json({ message: "You must be enrolled to view course progress" });
+            }
+        }
 
         const currentLessonIds = course.modules.flatMap((m) =>
             Array.isArray(m.lesson) ? m.lesson.map((l) => l._id) : []
