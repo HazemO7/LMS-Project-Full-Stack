@@ -107,8 +107,8 @@ const sweepStalePendingAssets = async (pendingMaxAgeMs, counter) => {
         try {
             const pendingRecord = await claimPendingAssetAtomically(asset._id);
             if (!pendingRecord) continue;
-            await unlinkAndClearPending(pendingRecord);
-            swept += 1;
+            if (await unlinkAndClearPending(pendingRecord)) swept += 1;
+            else counter.failures += 1;
         } catch (err) {
             recordSweepFailure("pending", String(asset._id), err, counter);
         }
@@ -124,8 +124,8 @@ const retryPendingDeletions = async (counter) => {
     let retried = 0;
     for (const record of dueRecords) {
         try {
-            await unlinkAndClearPending(record);
-            retried += 1;
+            if (await unlinkAndClearPending(record)) retried += 1;
+            else counter.failures += 1;
         } catch (err) {
             recordSweepFailure("retry", String(record._id), err, counter);
         }

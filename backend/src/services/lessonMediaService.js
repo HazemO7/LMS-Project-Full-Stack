@@ -171,7 +171,10 @@ const validateLessonMediaInput = async ({ body, existingLesson, courseId, actor,
 const markLessonAssetsAttached = async (targetIds, lessonId) => {
     if (targetIds.length === 0) return;
     const updateRes = await FileAsset.updateMany(
-        { _id: { $in: targetIds }, status: { $ne: "deleting" } },
+        {
+            _id: { $in: targetIds },
+            $or: [{ status: "pending" }, { status: "attached", lesson: lessonId }],
+        },
         { $set: { status: "attached", visibility: "enrolled", lesson: lessonId } }
     );
     if (updateRes.matchedCount !== targetIds.length) {

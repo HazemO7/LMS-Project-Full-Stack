@@ -52,11 +52,20 @@ const runMulterMiddleware = (req, res, uploadMiddleware) =>
         });
     });
 
-const cleanupFailedUploadPaths = async ({ promoted, tmpPath, promotedPath }) => {
+const shouldUnlinkPromotedFile = async (storageKey) => {
+    if (!storageKey) return true;
+    try {
+        return !(await FileAsset.exists({ storageKey }));
+    } catch {
+        return false;
+    }
+};
+
+const cleanupFailedUploadPaths = async ({ promoted, tmpPath, promotedPath, storageKey }) => {
     if (!promoted && tmpPath) {
         await storageService.safeUnlink(tmpPath).catch(() => {});
     }
-    if (promotedPath) {
+    if (promotedPath && (await shouldUnlinkPromotedFile(storageKey))) {
         await storageService.safeUnlink(promotedPath).catch(() => {});
     }
 };
@@ -97,14 +106,17 @@ const isCourseUploadOwnerOrAdmin = (course, user) => {
 
 const persistValidatedAsset = (req, validated, storageKey) =>
     withSuperAdminLock(async () => {
+        const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
+        if (actorError) throw new AppError(actorError.body.message, actorError.status);
+
         const course = await Course.findById(req.uploadContext.course._id).select("_id instructor");
         if (!course) throw new AppError("Course not found", 404);
-        if (!isCourseUploadOwnerOrAdmin(course, req.user)) {
+        if (!isCourseUploadOwnerOrAdmin(course, actor)) {
             throw new AppError("Not authorized to upload media for this course", 403);
         }
         return FileAsset.create({
             course: course._id,
-            uploadedBy: req.user._id,
+            uploadedBy: actor._id,
             status: "pending",
             visibility: "enrolled",
             kind: validated.kind,
@@ -124,6 +136,7 @@ const finalizeValidatedUpload = async (req, state) => {
         settings: req.uploadContext.settings,
     });
     const storageKey = `${crypto.randomUUID()}${validated.ext}`;
+    state.storageKey = storageKey;
     state.promotedPath = await storageService.promoteTempFile(tmpPath, storageKey);
     state.promoted = true;
 
@@ -135,14 +148,14 @@ const finalizeValidatedUpload = async (req, state) => {
  * promotes atomically to UPLOAD_ROOT/files, and cleans up .tmp/orphan files on failure.
  */
 const uploadFile = async (req, res, next) => {
-    const state = { promoted: false, promotedPath: null };
+    const state = { promoted: false, promotedPath: null, storageKey: null };
     attachUploadAbortCleanup(req, res, state);
 
     try {
         const uploadMiddleware = createTempDiskUpload(req.uploadContext.globalCeilingBytes);
         await runMulterMiddleware(req, res, uploadMiddleware);
         if (!req.file) {
-            await cleanupFailedUploadPaths({ promoted: false, tmpPath: req.uploadTmpPath, promotedPath: null });
+            await cleanupFailedUploadPaths({ promoted: false, tmpPath: req.uploadTmpPath, promotedPath: null, storageKey: null });
             return res.status(400).json({ status: "fail", message: "No file uploaded" });
         }
 
@@ -153,6 +166,7 @@ const uploadFile = async (req, res, next) => {
             promoted: state.promoted,
             tmpPath: resolveUploadTmpPath(req),
             promotedPath: state.promotedPath,
+            storageKey: state.storageKey,
         });
         return next(mapUploadError(error));
     }

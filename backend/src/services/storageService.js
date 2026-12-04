@@ -2,7 +2,7 @@ const fs = require("fs/promises");
 const path = require("path");
 
 const DEFAULT_UPLOAD_ROOT = "/usr/src/app/uploads";
-const UNSAFE_SEGMENT_REGEX = /[/\\\0]|\.\./;
+const UNSAFE_SEGMENT_REGEX = /[/\\\0]/;
 
 const getUploadRoot = () => path.resolve(process.env.UPLOAD_ROOT || DEFAULT_UPLOAD_ROOT);
 const getTmpDir = () => path.join(getUploadRoot(), "tmp");
@@ -16,7 +16,7 @@ const buildInvalidKeyError = () => {
 
 const isSafeSingleSegment = (value) => {
     if (typeof value !== "string" || value.length === 0) return false;
-    if (value === ".") return false;
+    if (value === "." || value === "..") return false;
     return !UNSAFE_SEGMENT_REGEX.test(value);
 };
 

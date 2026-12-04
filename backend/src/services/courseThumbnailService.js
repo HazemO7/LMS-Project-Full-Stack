@@ -44,10 +44,11 @@ const assertAttachablePendingThumbnail = (asset, actor, isAdmin) => {
 
 const validateNewThumbnailAsset = async ({ course, rawThumbnail, actor, isAdmin }) => {
     const asset = await loadAndCheckThumbnailAsset(rawThumbnail, course);
-    if (!isSameCourseThumbnail(course, asset)) {
+    const isCurrentCover = isSameCourseThumbnail(course, asset);
+    if (!isCurrentCover) {
         assertAttachablePendingThumbnail(asset, actor, isAdmin);
     }
-    return { changed: true, targetAsset: asset };
+    return { changed: true, targetAsset: asset, isCurrentCover };
 };
 
 /**
@@ -56,7 +57,7 @@ const validateNewThumbnailAsset = async ({ course, rawThumbnail, actor, isAdmin 
 const validateCourseThumbnailInput = async ({ course, rawThumbnail, actor, isAdmin }) => {
     if (rawThumbnail === undefined) return { changed: false };
     if (isThumbnailClearInput(rawThumbnail)) {
-        return { changed: true, targetAsset: null };
+        return { changed: true, targetAsset: null, isCurrentCover: false };
     }
     return validateNewThumbnailAsset({ course, rawThumbnail, actor, isAdmin });
 };
@@ -72,10 +73,15 @@ const stagePreviousThumbnailIfReplaced = async (previousThumbnailId, targetId) =
     }
 };
 
-const markThumbnailAssetAttached = async (targetAsset) => {
+const buildThumbnailAttachFilter = (targetAsset, isCurrentCover) => ({
+    _id: targetAsset._id,
+    status: isCurrentCover ? { $ne: "deleting" } : "pending",
+});
+
+const markThumbnailAssetAttached = async (targetAsset, isCurrentCover) => {
     if (!targetAsset) return;
     const updateRes = await FileAsset.updateOne(
-        { _id: targetAsset._id, status: { $ne: "deleting" } },
+        buildThumbnailAttachFilter(targetAsset, isCurrentCover),
         { $set: { status: "attached", visibility: "public", lesson: null } }
     );
     if (updateRes.matchedCount !== 1) {
@@ -88,7 +94,7 @@ const markThumbnailAssetAttached = async (targetAsset) => {
  */
 const applyCourseThumbnailChange = async ({ previousThumbnailId, validation }) => {
     if (!hasThumbnailChange(validation)) return;
-    await markThumbnailAssetAttached(validation.targetAsset);
+    await markThumbnailAssetAttached(validation.targetAsset, Boolean(validation.isCurrentCover));
     await stagePreviousThumbnailIfReplaced(previousThumbnailId, getAssetIdString(validation.targetAsset));
 };
 

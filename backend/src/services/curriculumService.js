@@ -353,10 +353,10 @@ const executeCourseDelete = async (req) => {
 
     const conflict = await deleteCourseModulesAndLessons(course);
     if (conflict) return { ...conflict, body: { status: "fail", ...conflict.body } };
-    await stageCourseAssetsForDeletion(course._id);
     await Enrollment.deleteMany({ course: course._id });
     await Progress.deleteMany({ course: course._id });
     await Course.findByIdAndDelete(course._id);
+    await stageCourseAssetsForDeletion(course._id);
     return { status: 200 };
 };
 
@@ -629,9 +629,10 @@ const deleteModuleLessonsAndProgress = async (mod) => {
     const { ids, error } = await buildLessonDeleteCriteria([mod._id], mod.lesson || []);
     if (error) return error;
     if (ids.length > 0) {
-        await stageLessonAssetsForDeletion(ids);
+        const lessonsToDelete = await Lesson.find({ _id: { $in: ids } }).select("_id videoFile attachments");
         await Progress.deleteMany({ lesson: { $in: ids } });
         await Lesson.deleteMany({ _id: { $in: ids } });
+        await stageLessonAssetsForDeletion(ids, lessonsToDelete);
     }
     return null;
 };

@@ -896,7 +896,11 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
             await fs.writeFile(path.join(storageService.getFilesDir(), "healthy.png"), PNG_BYTES);
             const failPending = await createBackdatedFileAsset({ courseId: course._id, uploadedBy: inst._id, status: "pending", visibility: "enrolled", key: "reclaim.png", name: "reclaim.png", time: twoDaysAgo });
             const healthyPending = await createBackdatedFileAsset({ courseId: course._id, uploadedBy: inst._id, status: "pending", visibility: "enrolled", key: "healthy.png", name: "healthy.png", time: twoDaysAgo });
-            const pdCreateSpy = jest.spyOn(PendingDeletion, "create").mockRejectedValueOnce(new Error("PD create failed"));
+            const origPdCreate = PendingDeletion.create.bind(PendingDeletion);
+            const pdCreateSpy = jest.spyOn(PendingDeletion, "create").mockImplementation(async (docs, ...rest) => {
+                if (Array.isArray(docs) && docs[0]?.fileAssetId?.equals(failPending._id)) throw new Error("PD create failed");
+                return origPdCreate(docs, ...rest);
+            });
             try {
                 expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, pendingSwept: 1, failures: 1 });
                 expect((await FileAsset.findById(failPending._id)).status).toBe("pending");
@@ -1205,6 +1209,49 @@ describe("PR #2b: Lifecycle, ValidationError, Cross-Course Moves, Reaper & Main 
             lockSpy.mockRestore();
             clearSpy.mockRestore();
             intervalSpy.mockRestore();
+            errSpy.mockRestore();
+        }
+    });
+
+    it("rechecks suspended uploader, preserves files on ambiguous commit, allows embedded .. names, and counts failed reaper retries", async () => {
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        const course = await Course.create({ title: "Commit Guard", description: "d", instructor: inst._id });
+        const origValidate = fileValidationService.validateUploadedFile;
+        const valSpy = jest.spyOn(fileValidationService, "validateUploadedFile").mockImplementationOnce(async (args) => {
+            const out = await origValidate(args);
+            await User.updateOne({ _id: inst._id }, { $set: { isActive: false } });
+            return out;
+        });
+        try {
+            expect((await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PNG_BYTES, filename: "susp.png" })).statusCode).toBe(403);
+            expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(0);
+        } finally {
+            valSpy.mockRestore();
+        }
+
+        await User.updateOne({ _id: inst._id }, { $set: { isActive: true } });
+        const errSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+        const createSpy = jest.spyOn(FileAsset, "create").mockImplementationOnce(async (doc) => {
+            await new FileAsset(doc).save({ session: null });
+            throw new Error("Commit outcome unknown");
+        });
+        try {
+            expect((await uploadFileForCourse({ token: instToken, courseId: course._id, buffer: PNG_BYTES, filename: "ambig.png" })).statusCode).toBe(500);
+            expect(await storageService.listDirEntries(storageService.getFilesDir())).toHaveLength(1);
+        } finally {
+            createSpy.mockRestore();
+        }
+
+        const twoHoursAgo = new Date(Date.now() - 2 * 3600_000);
+        const dotDotPath = storageService.resolveSafeFilePath("notes..bak.pdf");
+        await fs.writeFile(dotDotPath, PDF_BYTES);
+        await fs.utimes(dotDotPath, twoHoursAgo, twoHoursAgo);
+        await PendingDeletion.create({ fileAssetId: null, storageKey: "locked.mp4", status: "pending", attempts: 0, nextRetryAt: new Date(Date.now() - 1000) });
+        const unlinkSpy = jest.spyOn(storageService, "safeUnlink").mockRejectedValueOnce(new Error("EPERM"));
+        try {
+            expect(await mediaReaperService.runReaperCycle()).toMatchObject({ skipped: false, orphanSwept: 1, pendingRetried: 0, failures: 1 });
+        } finally {
+            unlinkSpy.mockRestore();
             errSpy.mockRestore();
         }
     });

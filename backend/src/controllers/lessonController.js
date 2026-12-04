@@ -285,10 +285,10 @@ const executeLessonDelete = async (req) => {
         return { status: 403, message: UNAUTHORIZED_MSG };
     }
 
-    await stageLessonAssetsForDeletion([lesson._id], [lesson]);
     await Progress.deleteMany({ lesson: lesson._id });
     await Module.updateMany({ lesson: lesson._id }, { $pull: { lesson: lesson._id } });
     await Lesson.findByIdAndDelete(lesson._id);
+    await stageLessonAssetsForDeletion([lesson._id], [lesson]);
     return { status: 200 };
 };
 
