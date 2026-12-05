@@ -22,7 +22,7 @@ import {
 import { CoursesGrid } from '../components/course/CoursesCatalogGrid';
 
 export const Courses = () => {
-  const { userToken, currentUser } = useAuth();
+  const { userToken, currentUser, userLoading } = useAuth();
   const { t, formatCount, tServer } = useLanguage();
   const isStudent = currentUser?.role === 'student';
   const canCreate = canAuthorCourses(currentUser);
@@ -31,6 +31,8 @@ export const Courses = () => {
   const data = useCatalogData({
     userToken,
     isStudent,
+    userLoading,
+    includeManageable: canCreate,
     page: catalog.page,
     searchQuery: catalog.searchQuery,
   });

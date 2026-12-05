@@ -17,6 +17,7 @@ import { coursesAPI, lessonsAPI, modulesAPI, progressAPI } from '../services/api
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
+import { useMediaSession } from '../hooks/useMediaSession';
 import { canManageCourse } from '../utils/roleUtils';
 import { CreateModuleModal } from '../components/CreateModuleModal';
 import { CreateLessonModal } from '../components/CreateLessonModal';
@@ -26,6 +27,9 @@ import { EditLessonModal } from '../components/EditLessonModal';
 import { CourseHeader } from '../components/course/CourseHeader';
 import { CourseEnrollmentGate } from '../components/course/CourseEnrollmentGate';
 import { CourseSyllabusSidebar } from '../components/course/CourseSyllabusSidebar';
+import { VideoPlayer } from '../components/media/VideoPlayer';
+import { MarkdownRenderer } from '../components/media/MarkdownRenderer';
+import { LessonAttachmentsSection } from '../components/media/LessonAttachmentsSection';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { getYouTubeEmbedUrl, isDemoPlaceholderVideo } from '../utils/youtube';
@@ -216,7 +220,24 @@ const CourseDetailsSkeleton = () => (
   </div>
 );
 
-const LessonVideoTheater = ({ videoUrl, lessonTitle, t }) => {
+const LessonVideoTheater = ({ lesson, courseId, mediaSession, t }) => {
+  if (!lesson || lesson.videoSourceType === 'none') return null;
+
+  if (lesson.videoSourceType === 'uploaded_video') {
+    if (!lesson.videoFile) return null;
+    return (
+      <VideoPlayer
+        file={lesson.videoFile}
+        courseId={courseId}
+        title={lesson.title}
+        sessionReady={mediaSession.sessionReady}
+        mediaError={mediaSession.mediaError}
+        refreshNow={mediaSession.refreshNow}
+      />
+    );
+  }
+
+  const { videoUrl, title: lessonTitle } = lesson;
   if (!videoUrl) return null;
 
   if (isDemoPlaceholderVideo(videoUrl)) {
@@ -419,6 +440,8 @@ const LessonEmptySelection = ({ modulesEmpty, t }) => (
 );
 
 const CourseLessonPanel = ({
+  courseId,
+  mediaSession,
   focusMode,
   activeEntry,
   prevEntry,
@@ -446,8 +469,9 @@ const CourseLessonPanel = ({
       ) : (
         <div>
           <LessonVideoTheater
-            videoUrl={activeEntry.lesson.videoUrl}
-            lessonTitle={activeEntry.lesson.title}
+            lesson={activeEntry.lesson}
+            courseId={courseId}
+            mediaSession={mediaSession}
             t={t}
           />
           <LessonHeaderBar
@@ -457,12 +481,13 @@ const CourseLessonPanel = ({
             onDeleteLesson={onDeleteLesson}
             t={t}
           />
-          <div
-            dir="auto"
-            className="mt-6 max-w-[70ch] whitespace-pre-line text-start text-base leading-relaxed text-[#134E4A]"
-          >
-            {activeEntry.lesson.content}
-          </div>
+          <MarkdownRenderer content={activeEntry.lesson.content} className="mt-6" />
+          <LessonAttachmentsSection
+            attachments={activeEntry.lesson.attachments}
+            externalLinks={activeEntry.lesson.externalLinks}
+            sessionReady={mediaSession.sessionReady}
+            mediaError={mediaSession.mediaError}
+          />
           <LessonNavigationBar
             prevEntry={prevEntry}
             nextEntry={nextEntry}
@@ -510,6 +535,7 @@ const CourseModals = ({
       show={modals.showLesson}
       onHide={onCloseLesson}
       moduleId={modals.activeModuleId}
+      courseId={course._id || course.id}
       onLessonCreated={onLessonCreated}
     />
     <EditCourseModal
@@ -528,6 +554,7 @@ const CourseModals = ({
       show={Boolean(modals.editingLesson)}
       onHide={onCloseEditLesson}
       lessonData={modals.editingLesson}
+      courseId={course._id || course.id}
       onUpdate={onLessonUpdated}
     />
     <ConfirmDialog
@@ -561,6 +588,8 @@ export const CourseDetails = () => {
   const { addToast } = useToast();
 
   const data = useCourseData({ id, currentUserRole: currentUser?.role, userLoading });
+  const activeCourseId = data.accessDenied ? null : (data.course?._id || data.course?.id || null);
+  const mediaSession = useMediaSession(activeCourseId);
   const modules = useMemo(() => data.course?.modules || [], [data.course?.modules]);
   const flattenedLessons = useMemo(() => flattenCourseLessons(modules), [modules]);
   const nav = useLessonNavigation(flattenedLessons, data.progressData?.completedLessons);
@@ -725,6 +754,8 @@ export const CourseDetails = () => {
               />
 
               <CourseLessonPanel
+                courseId={data.course._id || data.course.id}
+                mediaSession={mediaSession}
                 focusMode={focusMode}
                 activeEntry={nav.activeEntry}
                 prevEntry={nav.prevEntry}
@@ -780,7 +811,13 @@ export const CourseDetails = () => {
           const newId = newLesson._id || newLesson.id;
           if (newId) nav.selectLesson(newId);
         }}
-        onCourseUpdated={(updated) => data.setCourse((prev) => ({ ...prev, ...updated }))}
+        onCourseUpdated={(updated) =>
+          data.setCourse((prev) => ({
+            ...prev,
+            ...updated,
+            modules: prev?.modules || updated.modules,
+          }))
+        }
         onModuleUpdated={(updatedMod) =>
           data.setCourse((prev) => updateModuleInCourse(prev, updatedMod))
         }

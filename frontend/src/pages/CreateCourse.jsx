@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { ArrowLeft, BookBookmark, Plus } from '@phosphor-icons/react';
-import { coursesAPI } from '../services/api';
+import { ArrowLeft, BookBookmark, Image as ImageIcon, Plus, Trash } from '@phosphor-icons/react';
+import { coursesAPI, filesAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+import { useToast } from '../context/ToastContext';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
@@ -63,6 +64,135 @@ const CourseFormField = ({ id, errorId, label, error, children }) => (
   </div>
 );
 
+const CoverPreviewCard = ({ previewUrl, fileName, loading, onRemove, t }) => (
+  <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-[#F0FDFA]">
+    <img
+      src={previewUrl}
+      alt={fileName || t('createCourse.coverPreviewAlt')}
+      className="h-44 w-full object-cover"
+    />
+    <div className="flex items-center justify-between gap-2 border-t border-[#CCFBF1] px-3 py-2">
+      <span className="truncate text-xs font-medium text-[#0D2E2F]">
+        <bdi>{fileName}</bdi>
+      </span>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={onRemove}
+        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-50"
+      >
+        <Trash size={14} aria-hidden="true" />
+        {t('createCourse.removeCover')}
+      </button>
+    </div>
+  </div>
+);
+
+const CoverDropZone = ({ inputId, inputRef, chooseBtnRef, loading, onSelectFile, t }) => (
+  <div className="rounded-xl border-2 border-dashed border-[#99F6E4] bg-[#F0FDFA]/40 p-4 text-center">
+    <input
+      ref={inputRef}
+      id={inputId}
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      disabled={loading}
+      onChange={(e) => onSelectFile(e.target.files?.[0] || null)}
+      className="sr-only"
+    />
+    <ImageIcon size={24} weight="duotone" aria-hidden="true" className="mx-auto text-[#0F766E]" />
+    <p className="mt-1 text-xs text-[#335C5D]">{t('createCourse.coverHint')}</p>
+    <button
+      ref={chooseBtnRef}
+      type="button"
+      disabled={loading}
+      onClick={() => inputRef.current?.click()}
+      className="mt-2.5 inline-flex min-h-[40px] items-center rounded-lg border border-[#99F6E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/60"
+    >
+      {t('createCourse.chooseCover')}
+    </button>
+  </div>
+);
+
+const CoverUploadProgress = ({ fileName, progress, t }) => (
+  <div className="mt-2.5 space-y-1.5" aria-live="polite">
+    <div className="flex items-center justify-between text-xs font-medium text-[#0F766E]">
+      <span>{t('media.uploadingPct', { pct: progress })}</span>
+    </div>
+    <div
+      role="progressbar"
+      aria-valuenow={progress}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={t('media.uploadProgressAria', { name: fileName })}
+      className="h-2 w-full overflow-hidden rounded-full bg-[#CCFBF1]"
+    >
+      <div
+        className="h-full rounded-full bg-[#0D9488] transition-all duration-150"
+        style={{ width: `${progress}%` }}
+      />
+    </div>
+  </div>
+);
+
+const CoverImagePicker = ({
+  coverFile,
+  previewUrl,
+  loading,
+  coverProgress,
+  onSelectFile,
+  onClearFile,
+  t,
+}) => {
+  const inputId = useId();
+  const inputRef = useRef(null);
+  const chooseBtnRef = useRef(null);
+  const restoreFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (previewUrl || !restoreFocusRef.current) return;
+    restoreFocusRef.current = false;
+    chooseBtnRef.current?.focus();
+  }, [previewUrl]);
+
+  const handleRemove = () => {
+    if (inputRef.current) inputRef.current.value = '';
+    restoreFocusRef.current = true;
+    onClearFile();
+  };
+
+  return (
+    <div>
+      <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        {t('createCourse.coverLabel')}{' '}
+        <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
+      </label>
+
+      {previewUrl ? (
+        <CoverPreviewCard
+          previewUrl={previewUrl}
+          fileName={coverFile?.name}
+          loading={loading}
+          onRemove={handleRemove}
+          t={t}
+        />
+      ) : (
+        <CoverDropZone
+          inputId={inputId}
+          inputRef={inputRef}
+          chooseBtnRef={chooseBtnRef}
+          loading={loading}
+          onSelectFile={onSelectFile}
+          t={t}
+        />
+      )}
+
+      {loading && coverFile && (
+        <CoverUploadProgress fileName={coverFile.name} progress={coverProgress} t={t} />
+      )}
+    </div>
+  );
+};
+
 const validateCourseTitle = (value, t) => {
   const trimmed = value.trim();
   if (!trimmed) return t('createCourse.titleRequired');
@@ -77,7 +207,22 @@ const validateCourseDescription = (value, t) => {
   return true;
 };
 
-const CreateCourseForm = ({ register, errors, loading, onSubmit, t }) => (
+const getSubmitButtonLabel = (status, loading, t) => {
+  if (status === 'draft') {
+    return loading ? t('createCourse.savingDraft') : t('createCourse.saveDraft');
+  }
+  return loading ? t('createCourse.submitting') : t('createCourse.submit');
+};
+
+const CreateCourseForm = ({
+  register,
+  errors,
+  loading,
+  selectedStatus,
+  coverState,
+  onSubmit,
+  t,
+}) => (
   <form onSubmit={onSubmit} noValidate className="mt-6 space-y-5">
     <CourseFormField
       id="course-title"
@@ -125,6 +270,33 @@ const CreateCourseForm = ({ register, errors, loading, onSubmit, t }) => (
       />
     </CourseFormField>
 
+    <CourseFormField
+      id="course-status"
+      errorId="course-status-error"
+      label={t('createCourse.statusLabel')}
+      error={errors.status}
+    >
+      <select
+        id="course-status"
+        disabled={loading}
+        {...register('status')}
+        className={getCourseInputClass(false, 'min-h-[44px]')}
+      >
+        <option value="published">{t('courseStatus.published')}</option>
+        <option value="draft">{t('courseStatus.draft')}</option>
+      </select>
+    </CourseFormField>
+
+    <CoverImagePicker
+      coverFile={coverState.coverFile}
+      previewUrl={coverState.previewUrl}
+      loading={loading}
+      coverProgress={coverState.coverProgress}
+      onSelectFile={coverState.setCoverFile}
+      onClearFile={() => coverState.setCoverFile(null)}
+      t={t}
+    />
+
     <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#CCFBF1] pt-5">
       <Link
         to="/courses"
@@ -138,37 +310,115 @@ const CreateCourseForm = ({ register, errors, loading, onSubmit, t }) => (
         className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 disabled:opacity-60"
       >
         <Plus size={16} weight="bold" aria-hidden="true" />
-        {loading ? t('createCourse.submitting') : t('createCourse.submit')}
+        {getSubmitButtonLabel(selectedStatus, loading, t)}
       </button>
     </div>
   </form>
 );
 
+const uploadCourseCover = async ({ coverFile, courseId, onProgress, coverAbortRef, mountedRef }) => {
+  if (!coverFile) return true;
+  if (!courseId) return true;
+  if (!mountedRef.current) return true;
+
+  const controller = new AbortController();
+  coverAbortRef.current = controller;
+  try {
+    const uploadRes = await filesAPI.upload(coverFile, courseId, onProgress, {
+      signal: controller.signal,
+    });
+    if (!mountedRef.current) return true;
+    const uploadedId = uploadRes.data?._id || uploadRes._id;
+    if (uploadedId) {
+      await coursesAPI.update(courseId, { thumbnail: uploadedId });
+    }
+    return true;
+  } catch {
+    return !mountedRef.current;
+  } finally {
+    if (coverAbortRef.current === controller) coverAbortRef.current = null;
+  }
+};
+
+const buildCourseCreatePayload = (data) => ({
+  title: data.title.trim(),
+  description: data.description.trim(),
+  status: data.status || 'published',
+});
+
 export const CreateCourse = () => {
   const { t, tServer } = useLanguage();
+  const { addToast } = useToast();
   const navigate = useNavigate();
   const {
     register,
+    watch,
     handleSubmit,
     formState: { errors, submitCount },
-  } = useForm({ shouldFocusError: false });
+  } = useForm({
+    shouldFocusError: false,
+    defaultValues: { title: '', description: '', status: 'published' },
+  });
+  const selectedStatus = watch('status', 'published');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [coverFile, setCoverFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [coverProgress, setCoverProgress] = useState(0);
+  const mountedRef = useRef(true);
+  const coverAbortRef = useRef(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (coverAbortRef.current) {
+        coverAbortRef.current.abort();
+        coverAbortRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!coverFile) {
+      setPreviewUrl('');
+      return undefined;
+    }
+    const objectUrl = URL.createObjectURL(coverFile);
+    setPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [coverFile]);
+
+  const attachCoverThumbnail = async (courseId) => {
+    const ok = await uploadCourseCover({
+      coverFile,
+      courseId,
+      onProgress: setCoverProgress,
+      coverAbortRef,
+      mountedRef,
+    });
+    if (!ok) addToast(t('createCourse.coverUploadFailedWarning'), 'warning');
+  };
+
+  const finalizeCourseCreate = async (data) => {
+    const response = await coursesAPI.create(buildCourseCreatePayload(data));
+    if (!mountedRef.current) return;
+    const newCourseId = response.data?._id || response._id;
+    await attachCoverThumbnail(newCourseId);
+    if (!mountedRef.current) return;
+    navigate(newCourseId ? `/course/${newCourseId}` : '/courses', { replace: true });
+  };
 
   const onSubmit = async (data) => {
     setError('');
     setLoading(true);
+    setCoverProgress(0);
     try {
-      const response = await coursesAPI.create({
-        title: data.title.trim(),
-        description: data.description.trim(),
-      });
-      const newCourseId = response.data?._id || response._id;
-      navigate(newCourseId ? `/course/${newCourseId}` : '/courses');
+      await finalizeCourseCreate(data);
     } catch (err) {
-      setError(err.message || 'Failed to create course');
+      if (mountedRef.current) setError(err.message || 'Failed to create course');
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   };
 
@@ -201,6 +451,8 @@ export const CreateCourse = () => {
             register={register}
             errors={errors}
             loading={loading}
+            selectedStatus={selectedStatus}
+            coverState={{ coverFile, previewUrl, coverProgress, setCoverFile }}
             onSubmit={handleSubmit(onSubmit)}
             t={t}
           />

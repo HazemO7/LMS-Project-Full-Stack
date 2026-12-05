@@ -8,11 +8,12 @@ Application entry point, root React provider hierarchy, and client-side router s
 - `[App.jsx:App]`: Default-exported root React component wrapping `AppShell` in `ThemeProvider` -> `LanguageProvider` -> `ToastProvider` -> `AuthProvider` -> `BrowserRouter` (`Router`).
 - `[App.jsx:AppShell]`: Root layout and React Router `<Routes>` tree rendering skip link (`#main-content`), `<Navbar />`, `<main id="main-content" tabIndex={-1}>`, and `<Footer />`, mounting public routes (`/`, `/courses`, `/about`, `/contact`, `/login`, `/register`, `/forgot-password`, `/reset-password/:token`, `*`) and `ProtectedRoute`-guarded routes (`/course/new`, `/admin`, `/course/:id`, `/profile`).
 - Subdirectories:
-  - [components](./components/README.md) — Shared layout, navigation, route guard, workspace preview, curriculum modals, plus `./admin`, `./course`, `./profile`, and `./ui` subpackages.
+  - [components](./components/README.md) — Shared layout, navigation, route guard, workspace preview, curriculum modals, plus `./admin`, `./course`, `./media`, `./profile`, and `./ui` subpackages.
   - [context](./context/README.md) — `AuthContext`/`AuthProvider`, `LanguageContext`/`LanguageProvider`, `ThemeContext`/`ThemeProvider`, and `ToastContext`/`ToastProvider` state providers and hooks.
+  - [hooks](./hooks/README.md) — Custom React hooks (`useMediaSession`) managing course-scoped media cookie sessions and proactive refreshes.
   - [i18n](./i18n/README.md) — Bilingual (`en`/`ar`) `TRANSLATIONS`, `formatPluralCount`, and `translateServerError` helpers.
   - [pages](./pages/README.md) — Route-level page components (`Home`, `About`, `Contact`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Courses`, `CourseDetails`, `CreateCourse`, `Profile`, `AdminDashboard`).
-  - [services](./services/README.md) — Centralized `fetch` HTTP client wrappers (`authAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `progressAPI`, `usersAPI`, `adminAPI`).
+  - [services](./services/README.md) — Centralized HTTP client wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `progressAPI`, `usersAPI`, `adminAPI`).
   - [utils](./utils/README.md) — Pure helpers for password validation rules, role-based access predicates/badges, and YouTube URL parsing.
 
 ## Invariants
