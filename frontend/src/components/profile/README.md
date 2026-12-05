@@ -16,7 +16,7 @@ Form section components under `frontend/src/components/profile` for updating the
 ## Side Effects
 - `[ProfileIdentitySection.jsx:ProfileIdentitySection]`: Syncs local `profileForm` state via `setProfileForm(toProfileFormState(currentUser))` whenever `currentUser` changes in `useEffect`.
 - `[ProfileIdentitySection.jsx:handleProfileSubmit]`: Calls `usersAPI.updateMe(...)`, awaits `refreshUser()`, sets `profileSuccess` or `profileError`, and triggers `addToast(t('profile.updated'), 'success')` on success.
-- `[ProfilePasswordSection.jsx:handlePasswordSubmit]`: Calls `authAPI.changePassword({ currentPassword, newPassword })`; on success sets `passwordSuccess`, resets the form via `resetPasswordForm()`, and schedules a `1500ms` `setTimeout` calling `logoutUser()` and `navigate('/login', { replace: true, state: { passwordChanged: true } })`.
+- `[ProfilePasswordSection.jsx:handlePasswordSubmit]`: Calls `authAPI.changePassword({ currentPassword, newPassword })`; on success sets `passwordSuccess`, resets the form via `resetPasswordForm()`, and schedules a `1500ms` `setTimeout` calling `logoutUser({ skipApi: true })` and `navigate('/login', { replace: true, state: { passwordChanged: true } })`.
 
 ## Verification
 - Run: `npm run lint && npm run build` (from `frontend/`)

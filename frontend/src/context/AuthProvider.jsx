@@ -68,13 +68,34 @@ export const AuthProvider = ({ children }) => {
   const loginUser = useCallback((token) => {
     localStorage.setItem('token', token);
     setUserToken(token);
+    setCurrentUser(null);
+    setUserLoading(true);
   }, []);
 
-  const logoutUser = useCallback(() => {
-    authAPI.logout().catch(() => {});
-    localStorage.removeItem('token');
-    setUserToken(null);
-    setCurrentUser(null);
+  const logoutUser = useCallback((options = {}) => {
+    const tokenSnapshot = localStorage.getItem('token');
+    try {
+      if (!options?.skipApi) {
+        authAPI.logout(tokenSnapshot).catch(() => {});
+      }
+    } finally {
+      localStorage.removeItem('token');
+      setUserToken(null);
+      setCurrentUser(null);
+      setUserLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleStorage = (event) => {
+      if (event.key !== 'token' && event.key !== null) return;
+      const nextToken = event.key === null ? null : event.newValue;
+      setUserToken(nextToken || null);
+      setCurrentUser(null);
+      setUserLoading(Boolean(nextToken));
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
   return (

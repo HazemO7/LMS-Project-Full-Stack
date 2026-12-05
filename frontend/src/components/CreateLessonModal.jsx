@@ -1,48 +1,110 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
-import { lessonsAPI } from '../services/api';
+import { LessonResourcesEditor, MarkdownNotesField } from './media/LessonResourcesEditor';
+import { buildLessonMediaPayload, getAssetId, validateLessonResources } from './media/mediaFormatters';
+import { filesAPI, lessonsAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+
+const EMPTY_CREATE_LESSON = {
+  title: '',
+  description: '',
+  content: '',
+  videoSourceType: 'external_url',
+  videoUrl: '',
+  videoFile: null,
+  attachments: [],
+  externalLinks: [],
+};
+
+const INPUT_CLASS =
+  'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
+
+const cleanupUnattachedPending = (pendingIds, keptIds = new Set()) => {
+  pendingIds.forEach((id) => {
+    if (id && !keptIds.has(id)) {
+      filesAPI.deleteFile(id).catch(() => {});
+    }
+  });
+};
 
 export const CreateLessonModal = ({
   show,
   onHide,
   moduleId,
+  courseId,
   onLessonCreated,
 }) => {
   const { t, tServer } = useLanguage();
-  const [lessonData, setLessonData] = useState({
-    title: '',
-    description: '',
-    content: '',
-    videoUrl: '',
-  });
+  const [lessonData, setLessonData] = useState(EMPTY_CREATE_LESSON);
+  const [notesTab, setNotesTab] = useState('write');
   const [loading, setLoading] = useState(false);
+  const [activeUploads, setActiveUploads] = useState({});
   const [error, setError] = useState('');
+  const pendingIdsRef = useRef([]);
+  const errorRef = useRef(null);
+  const isUploading = Object.values(activeUploads).some(Boolean);
 
   useEffect(() => {
     if (!show) {
-      setLessonData({ title: '', description: '', content: '', videoUrl: '' });
+      setLessonData(EMPTY_CREATE_LESSON);
+      setNotesTab('write');
+      setActiveUploads({});
       setError('');
+      pendingIdsRef.current = [];
     }
   }, [show]);
 
-  const handleChange = (e) => {
-    setLessonData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  useEffect(() => {
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [error]);
+
+  const handleUploadingChange = useCallback((id, busy) => {
+    setActiveUploads((prev) => (prev[id] === busy ? prev : { ...prev, [id]: busy }));
+  }, []);
+
+  const handleClose = () => {
+    if (loading || isUploading) return;
+    cleanupUnattachedPending(pendingIdsRef.current);
+    pendingIdsRef.current = [];
+    onHide();
+  };
+
+  const handleFieldChange = (field, valueOrUpdater) => {
+    setLessonData((prev) => ({
+      ...prev,
+      [field]: typeof valueOrUpdater === 'function' ? valueOrUpdater(prev[field]) : valueOrUpdater,
+    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isUploading) {
+      setError(t('media.waitForUpload'));
+      return;
+    }
+    const resourceError = validateLessonResources({ ...lessonData, t });
+    if (resourceError) {
+      if (!lessonData.content.trim()) setNotesTab('write');
+      setError(resourceError);
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
-      const payload = { ...lessonData, module: moduleId };
-      const newLessonRes = await lessonsAPI.create(payload);
+      const mediaPayload = buildLessonMediaPayload(lessonData);
+      const newLessonRes = await lessonsAPI.create({ ...mediaPayload, module: moduleId });
       const newLesson = newLessonRes.data || newLessonRes;
+      const keptIds = new Set([mediaPayload.videoFile, ...mediaPayload.attachments].filter(Boolean));
+      cleanupUnattachedPending(pendingIdsRef.current, keptIds);
+      pendingIdsRef.current = [];
 
       onLessonCreated(newLesson, moduleId);
       onHide();
-      setLessonData({ title: '', description: '', content: '', videoUrl: '' });
+      setLessonData(EMPTY_CREATE_LESSON);
     } catch (err) {
       setError(err.message || 'Failed to create lesson');
     } finally {
@@ -53,12 +115,15 @@ export const CreateLessonModal = ({
   return (
     <Modal
       open={show}
-      onClose={onHide}
+      onClose={handleClose}
       title={t('modal.addLessonTitle')}
       description={t('modal.addLessonDesc')}
+      maxWidthClass="max-w-2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error && <AlertBanner variant="error">{tServer(error)}</AlertBanner>}
+        <div ref={errorRef}>
+          {error && <AlertBanner variant="error">{tServer(error)}</AlertBanner>}
+        </div>
 
         <div>
           <label htmlFor="create-lesson-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
@@ -67,12 +132,13 @@ export const CreateLessonModal = ({
           <input
             id="create-lesson-title"
             type="text"
-            name="title"
+            dir="auto"
             required
+            disabled={loading}
             value={lessonData.title}
-            onChange={handleChange}
+            onChange={(e) => handleFieldChange('title', e.target.value)}
             placeholder={t('modal.lessonTitlePh')}
-            className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
+            className={`min-h-[44px] ${INPUT_CLASS}`}
           />
         </div>
 
@@ -83,61 +149,56 @@ export const CreateLessonModal = ({
           <input
             id="create-lesson-desc"
             type="text"
-            name="description"
+            dir="auto"
             required
+            disabled={loading}
             value={lessonData.description}
-            onChange={handleChange}
+            onChange={(e) => handleFieldChange('description', e.target.value)}
             placeholder={t('modal.lessonDescPh')}
-            className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
+            className={`min-h-[44px] ${INPUT_CLASS}`}
           />
         </div>
 
-        <div>
-          <label htmlFor="create-lesson-content" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
-            {t('modal.lessonNotesLabel')}
-          </label>
-          <textarea
-            id="create-lesson-content"
-            name="content"
-            rows={4}
-            required
-            value={lessonData.content}
-            onChange={handleChange}
-            placeholder={t('modal.lessonNotesPh')}
-            className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
-          />
-        </div>
+        <MarkdownNotesField
+          id="create-lesson-content"
+          value={lessonData.content}
+          onChange={(val) => handleFieldChange('content', val)}
+          notesTab={notesTab}
+          onTabChange={setNotesTab}
+          disabled={loading}
+          t={t}
+        />
 
-        <div>
-          <label htmlFor="create-lesson-video" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
-            {t('modal.lessonVideoLabel')}{' '}
-            <span className="font-normal text-[#52797A]">{t('modal.optional')}</span>
-          </label>
-          <input
-            id="create-lesson-video"
-            type="url"
-            dir="ltr"
-            name="videoUrl"
-            value={lessonData.videoUrl}
-            onChange={handleChange}
-            placeholder="https://www.youtube.com/watch?v=..."
-            className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
-          />
-        </div>
+        <LessonResourcesEditor
+          courseId={courseId}
+          videoSourceType={lessonData.videoSourceType}
+          videoUrl={lessonData.videoUrl}
+          videoFile={lessonData.videoFile}
+          attachments={lessonData.attachments}
+          externalLinks={lessonData.externalLinks}
+          onFieldChange={handleFieldChange}
+          onTrackPending={(asset) => {
+            const id = getAssetId(asset);
+            if (id) pendingIdsRef.current.push(id);
+          }}
+          onUploadingChange={handleUploadingChange}
+          disabled={loading}
+          t={t}
+        />
 
         <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
           <button
             type="button"
-            onClick={onHide}
-            disabled={loading}
-            className="rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA]"
+            onClick={handleClose}
+            disabled={loading || isUploading}
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA] disabled:opacity-60"
           >
             {t('common.cancel')}
           </button>
           <button
             type="submit"
-            disabled={loading}
-            className="rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:opacity-60"
+            disabled={loading || isUploading}
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:opacity-60"
           >
             {loading ? t('common.saving') : t('modal.saveLesson')}
           </button>

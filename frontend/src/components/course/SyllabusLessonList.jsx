@@ -43,6 +43,10 @@ const LessonListItem = ({ lessonObj, selectedLessonId, isLessonCompleted, onSele
   const lId = lessonObj._id || lessonObj.id;
   const active = lId === selectedLessonId;
   const done = isLessonCompleted(lId);
+  const hasVideo =
+    lessonObj.videoSourceType === 'uploaded_video'
+      ? Boolean(lessonObj.videoFile)
+      : Boolean(lessonObj.videoUrl);
   const buttonStyle = active
     ? 'border-s-4 border-s-[#0F766E] bg-[#CCFBF1]/60 text-[#0B3B3C]'
     : 'bg-white text-[#335C5D] hover:bg-[#F0FDFA]';
@@ -59,7 +63,7 @@ const LessonListItem = ({ lessonObj, selectedLessonId, isLessonCompleted, onSele
           <p className={`text-sm leading-snug ${active ? 'font-semibold text-[#0B3B3C]' : 'font-medium'}`}>
             <bdi>{lessonObj.title}</bdi>
           </p>
-          {lessonObj.videoUrl && (
+          {hasVideo && (
             <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#4A6F70]">
               <FilmSlate size={12} aria-hidden="true" className="text-[#0D9488]" />
               {t('player.videoIncluded')}

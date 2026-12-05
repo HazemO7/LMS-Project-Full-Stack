@@ -1,7 +1,7 @@
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
-const getHeaders = () => {
-  const token = localStorage.getItem('token');
+const getHeaders = (tokenOverride) => {
+  const token = tokenOverride !== undefined ? tokenOverride : localStorage.getItem('token');
   return {
     'Content-Type': 'application/json',
     ...(token && { Authorization: `Bearer ${token}` }),
@@ -40,6 +40,7 @@ export const authAPI = {
     const res = await customFetch(`${BASE_URL}/auth/login`, {
       method: 'POST',
       headers: getHeaders(),
+      credentials: 'include',
       body: JSON.stringify(credentials),
     });
     if (!res.ok) throw await parseError(res, 'Login failed');
@@ -54,10 +55,11 @@ export const authAPI = {
     if (!res.ok) throw await parseError(res, 'Registration failed');
     return res.json();
   },
-  logout: async () => {
+  logout: async (tokenOverride) => {
     const res = await customFetch(`${BASE_URL}/auth/logout`, {
       method: 'POST',
-      headers: getHeaders(),
+      headers: getHeaders(tokenOverride),
+      credentials: 'include',
     });
     if (!res.ok) return {};
     return res.json().catch(() => ({}));
@@ -75,6 +77,7 @@ export const authAPI = {
     const res = await customFetch(`${BASE_URL}/auth/reset-password/${token}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ password }),
     });
     if (!res.ok) {
@@ -86,6 +89,7 @@ export const authAPI = {
     const res = await customFetch(`${BASE_URL}/auth/change-password`, {
       method: 'PUT',
       headers: getHeaders(),
+      credentials: 'include',
       body: JSON.stringify({ currentPassword, newPassword }),
     });
     if (!res.ok) throw await parseError(res, 'Failed to change password');
@@ -93,10 +97,151 @@ export const authAPI = {
   },
 };
 
+const parseXhrJson = (text) => {
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+};
+
+const createUploadError = (data, status) => {
+  const err = new Error(data?.message || data?.msg || 'Failed to upload file');
+  err.status = status;
+  return err;
+};
+
+const makeUploadAbortError = (timedOut) => {
+  const err = new Error(
+    timedOut
+      ? 'Upload timed out. Please check your connection and try again.'
+      : 'Upload cancelled'
+  );
+  err.code = timedOut ? 'TIMEOUT' : 'ABORTED';
+  return err;
+};
+
+const createStallWatchdog = (xhr, stallMs) => {
+  let timerId = null;
+  let timedOut = false;
+
+  const clear = () => {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const arm = () => {
+    clear();
+    if (!Number.isFinite(stallMs) || stallMs <= 0) return;
+    timerId = window.setTimeout(() => {
+      timedOut = true;
+      xhr.abort();
+    }, stallMs);
+  };
+
+  return { arm, clear, didTimeout: () => timedOut };
+};
+
+export const filesAPI = {
+  getFileUrl: (fileId, options = {}) => {
+    const id = typeof fileId === 'object' ? (fileId?._id || fileId?.id || '') : (fileId || '');
+    if (!id) return '';
+    const suffix = options?.download ? '?download=1' : '';
+    return `${BASE_URL}/files/${encodeURIComponent(id)}${suffix}`;
+  },
+  createSession: async (courseId) => {
+    const res = await customFetch(`${BASE_URL}/files/session`, {
+      method: 'POST',
+      headers: getHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ courseId }),
+    });
+    if (!res.ok) throw await parseError(res, 'Failed to establish media session');
+    return res.json();
+  },
+  deleteFile: async (fileId) => {
+    const res = await customFetch(`${BASE_URL}/files/${encodeURIComponent(fileId)}`, {
+      method: 'DELETE',
+      headers: getHeaders(),
+      credentials: 'include',
+    });
+    if (!res.ok) throw await parseError(res, 'Failed to delete file');
+    return res.json().catch(() => ({}));
+  },
+  upload: (file, courseId, onProgress, options = {}) =>
+    new Promise((resolve, reject) => {
+      const { signal, stallTimeoutMs = 120_000 } = options;
+      if (signal?.aborted) {
+        reject(makeUploadAbortError(false));
+        return;
+      }
+
+      const xhr = new XMLHttpRequest();
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const watchdog = createStallWatchdog(xhr, stallTimeoutMs);
+      const handleAbort = () => xhr.abort();
+      const cleanup = () => {
+        watchdog.clear();
+        if (signal) signal.removeEventListener('abort', handleAbort);
+      };
+      if (signal) signal.addEventListener('abort', handleAbort, { once: true });
+
+      xhr.open('POST', `${BASE_URL}/files/upload?courseId=${encodeURIComponent(courseId)}`);
+      xhr.withCredentials = true;
+      const token = localStorage.getItem('token');
+      if (token) {
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      }
+
+      xhr.upload.onprogress = (e) => {
+        watchdog.arm();
+        if (e.lengthComputable && typeof onProgress === 'function') {
+          onProgress(Math.round((e.loaded / e.total) * 100));
+        }
+      };
+
+      xhr.onload = () => {
+        cleanup();
+        const data = parseXhrJson(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data);
+        } else {
+          reject(createUploadError(data, xhr.status));
+        }
+      };
+
+      xhr.onerror = () => {
+        cleanup();
+        reject(new Error('Network error: Cannot connect to the server. Make sure the backend API is running.'));
+      };
+
+      xhr.onabort = () => {
+        cleanup();
+        reject(makeUploadAbortError(watchdog.didTimeout()));
+      };
+
+      xhr.send(formData);
+      watchdog.arm();
+    }),
+};
+
 export const coursesAPI = {
-  getAll: async (page = 1, limit = 10, search = '') => {
+  getAll: async (page = 1, limit = 10, search = '', options = {}) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+      search,
+    });
+    if (options?.includeManageable) {
+      params.set('includeManageable', 'true');
+    }
     const res = await customFetch(
-      `${BASE_URL}/courses?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`,
+      `${BASE_URL}/courses?${params.toString()}`,
       { headers: getHeaders() }
     );
     if (!res.ok) throw await parseError(res, 'Failed to fetch courses');

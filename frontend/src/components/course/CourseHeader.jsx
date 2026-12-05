@@ -1,6 +1,7 @@
 import React from 'react';
 import { CornersIn, CornersOut, PencilSimple, Plus, SealCheck } from '@phosphor-icons/react';
 import { Breadcrumb } from '../ui/Breadcrumb';
+import { getCourseStatusMeta } from '../media/mediaFormatters';
 
 const InstructorByline = ({ instructor, t }) => {
   if (!instructor?.name) return null;
@@ -82,6 +83,13 @@ export const CourseHeader = ({
 
       <div className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-end">
         <div className="text-start lg:col-span-8">
+          {canManage && course.status && (
+            <span
+              className={`mb-2 inline-block rounded-md px-2.5 py-0.5 text-xs font-semibold ${getCourseStatusMeta(course.status).badgeClass}`}
+            >
+              {t(getCourseStatusMeta(course.status).key)}
+            </span>
+          )}
           <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
             <bdi>{course.title}</bdi>
           </h1>

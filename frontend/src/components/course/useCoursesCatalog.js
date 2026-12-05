@@ -29,7 +29,7 @@ const useDebouncedSearchSync = ({ activeTab, searchInput, searchQuery, onCommit 
   }, [activeTab, searchInput, searchQuery, onCommit]);
 };
 
-const useCatalogList = (page, searchQuery) => {
+const useCatalogList = (page, searchQuery, includeManageable, userLoading) => {
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -43,7 +43,7 @@ const useCatalogList = (page, searchQuery) => {
     setLoading(true);
     setError('');
     try {
-      const data = await coursesAPI.getAll(page, 6, searchQuery);
+      const data = await coursesAPI.getAll(page, 6, searchQuery, { includeManageable });
       if (!isLatest()) return;
       const parsed = normalizeCatalogResponse(data);
       setCourses(parsed.list);
@@ -54,11 +54,13 @@ const useCatalogList = (page, searchQuery) => {
     } finally {
       if (isLatest()) setLoading(false);
     }
-  }, [page, searchQuery]);
+  }, [page, searchQuery, includeManageable]);
 
   useEffect(() => {
-    fetchCatalog();
-  }, [fetchCatalog]);
+    if (!userLoading) {
+      fetchCatalog();
+    }
+  }, [userLoading, fetchCatalog]);
 
   return { courses, setCourses, loading, error, setError, totalPages, totalCourses, setTotalCourses };
 };
@@ -160,8 +162,15 @@ export const useCatalogState = (isStudent) => {
   };
 };
 
-export const useCatalogData = ({ userToken, isStudent, page, searchQuery }) => {
-  const listState = useCatalogList(page, searchQuery);
+export const useCatalogData = ({
+  userToken,
+  isStudent,
+  userLoading = false,
+  includeManageable = false,
+  page,
+  searchQuery,
+}) => {
+  const listState = useCatalogList(page, searchQuery, includeManageable, userLoading);
   const enrolledState = useEnrolledCourses(userToken, isStudent);
 
   const removeCourseFromState = (id) => {
