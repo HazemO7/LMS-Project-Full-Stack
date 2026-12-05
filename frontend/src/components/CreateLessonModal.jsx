@@ -2,7 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
 import { LessonResourcesEditor, MarkdownNotesField } from './media/LessonResourcesEditor';
-import { buildLessonMediaPayload, getAssetId, validateLessonResources } from './media/mediaFormatters';
+import {
+  buildLessonMediaPayload,
+  cleanupUnattachedPending,
+  validateLessonResources,
+} from './media/lessonFormHelpers';
+import { getAssetId } from './media/mediaFormatters';
 import { filesAPI, lessonsAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -19,14 +24,6 @@ const EMPTY_CREATE_LESSON = {
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
-
-const cleanupUnattachedPending = (pendingIds, keptIds = new Set()) => {
-  pendingIds.forEach((id) => {
-    if (id && !keptIds.has(id)) {
-      filesAPI.deleteFile(id).catch(() => {});
-    }
-  });
-};
 
 export const CreateLessonModal = ({
   show,
@@ -67,7 +64,7 @@ export const CreateLessonModal = ({
 
   const handleClose = () => {
     if (loading || isUploading) return;
-    cleanupUnattachedPending(pendingIdsRef.current);
+    cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile);
     pendingIdsRef.current = [];
     onHide();
   };
@@ -99,7 +96,7 @@ export const CreateLessonModal = ({
       const newLessonRes = await lessonsAPI.create({ ...mediaPayload, module: moduleId });
       const newLesson = newLessonRes.data || newLessonRes;
       const keptIds = new Set([mediaPayload.videoFile, ...mediaPayload.attachments].filter(Boolean));
-      cleanupUnattachedPending(pendingIdsRef.current, keptIds);
+      cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile, keptIds);
       pendingIdsRef.current = [];
 
       onLessonCreated(newLesson, moduleId);

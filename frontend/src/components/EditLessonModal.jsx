@@ -3,62 +3,19 @@ import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
 import { LessonResourcesEditor, MarkdownNotesField } from './media/LessonResourcesEditor';
 import {
-  buildLessonMediaPayload,
-  getAssetId,
-  normalizeExternalLinks,
-  validateLessonResources,
-} from './media/mediaFormatters';
+  buildLessonForm,
+  cleanupUnattachedPending,
+  EMPTY_LESSON_FORM,
+  submitLessonUpdate,
+  trackPendingAsset,
+  validateBeforeSubmit,
+} from './media/lessonFormHelpers';
+import { getAssetId } from './media/mediaFormatters';
 import { filesAPI, lessonsAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
-const EMPTY_LESSON_FORM = {
-  title: '',
-  description: '',
-  content: '',
-  videoSourceType: 'none',
-  videoUrl: '',
-  videoFile: null,
-  attachments: [],
-  externalLinks: [],
-};
-
-const resolveInitialSourceType = (lessonData) => {
-  if (lessonData?.videoSourceType) return lessonData.videoSourceType;
-  if (lessonData?.videoFile) return 'uploaded_video';
-  return lessonData?.videoUrl ? 'external_url' : 'none';
-};
-
-const pickLessonText = (lessonData) => ({
-  title: lessonData?.title || '',
-  description: lessonData?.description || '',
-  content: lessonData?.content || '',
-});
-
-const pickLessonMedia = (lessonData) => ({
-  videoSourceType: resolveInitialSourceType(lessonData),
-  videoUrl: lessonData?.videoUrl || '',
-  videoFile: lessonData?.videoFile || null,
-  attachments: Array.isArray(lessonData?.attachments) ? lessonData.attachments : [],
-  externalLinks: normalizeExternalLinks(lessonData?.externalLinks),
-});
-
-const buildLessonForm = (lessonData) => ({
-  ...pickLessonText(lessonData),
-  ...pickLessonMedia(lessonData),
-});
-
-const extractUpdatedLesson = (res) => res.lesson || res.data || res;
-
 const INPUT_CLASS =
   'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
-
-const cleanupUnattachedPending = (pendingIds, keptIds = new Set()) => {
-  pendingIds.forEach((id) => {
-    if (id && !keptIds.has(id)) {
-      filesAPI.deleteFile(id).catch(() => {});
-    }
-  });
-};
 
 const ModalFormFooter = ({ onHide, loading, disabled = false, submitLabel, t }) => (
   <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
@@ -78,6 +35,42 @@ const ModalFormFooter = ({ onHide, loading, disabled = false, submitLabel, t }) 
       {loading ? t('common.saving') : submitLabel}
     </button>
   </div>
+);
+
+const EditLessonBasicFields = ({ formData, loading, onFieldChange, t }) => (
+  <>
+    <div>
+      <label htmlFor="edit-lesson-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        {t('modal.lessonTitleLabel')}
+      </label>
+      <input
+        id="edit-lesson-title"
+        type="text"
+        dir="auto"
+        required
+        disabled={loading}
+        value={formData.title}
+        onChange={(e) => onFieldChange('title', e.target.value)}
+        className={`min-h-[44px] ${INPUT_CLASS}`}
+      />
+    </div>
+
+    <div>
+      <label htmlFor="edit-lesson-desc" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        {t('modal.lessonDescLabel')}
+      </label>
+      <input
+        id="edit-lesson-desc"
+        type="text"
+        dir="auto"
+        required
+        disabled={loading}
+        value={formData.description}
+        onChange={(e) => onFieldChange('description', e.target.value)}
+        className={`min-h-[44px] ${INPUT_CLASS}`}
+      />
+    </div>
+  </>
 );
 
 export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }) => {
@@ -112,7 +105,7 @@ export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }
 
   const handleClose = () => {
     if (loading || isUploading) return;
-    cleanupUnattachedPending(pendingIdsRef.current);
+    cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile);
     pendingIdsRef.current = [];
     onHide();
   };
@@ -125,27 +118,19 @@ export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isUploading) {
-      setError(t('media.waitForUpload'));
-      return;
-    }
-    const resourceError = validateLessonResources({ ...formData, t });
-    if (resourceError) {
-      if (!formData.content.trim()) setNotesTab('write');
-      setError(resourceError);
-      return;
-    }
+    if (!validateBeforeSubmit({ isUploading, formData, setNotesTab, setError, t })) return;
 
     setLoading(true);
     setError('');
     try {
-      const lId = lessonData._id || lessonData.id;
-      const payload = buildLessonMediaPayload(formData);
-      const res = await lessonsAPI.update(lId, payload);
-      const keptIds = new Set([payload.videoFile, ...payload.attachments].filter(Boolean));
-      cleanupUnattachedPending(pendingIdsRef.current, keptIds);
-      pendingIdsRef.current = [];
-      onUpdate(extractUpdatedLesson(res));
+      const updated = await submitLessonUpdate({
+        lessonId: getAssetId(lessonData),
+        formData,
+        pendingIdsRef,
+        updateLesson: lessonsAPI.update,
+        deleteFile: filesAPI.deleteFile,
+      });
+      onUpdate(updated);
       onHide();
     } catch (err) {
       setError(err.message || 'Failed to update lesson');
@@ -161,37 +146,12 @@ export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }
           {error && <AlertBanner variant="error">{tServer(error)}</AlertBanner>}
         </div>
 
-        <div>
-          <label htmlFor="edit-lesson-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
-            {t('modal.lessonTitleLabel')}
-          </label>
-          <input
-            id="edit-lesson-title"
-            type="text"
-            dir="auto"
-            required
-            disabled={loading}
-            value={formData.title}
-            onChange={(e) => handleFieldChange('title', e.target.value)}
-            className={`min-h-[44px] ${INPUT_CLASS}`}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="edit-lesson-desc" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
-            {t('modal.lessonDescLabel')}
-          </label>
-          <input
-            id="edit-lesson-desc"
-            type="text"
-            dir="auto"
-            required
-            disabled={loading}
-            value={formData.description}
-            onChange={(e) => handleFieldChange('description', e.target.value)}
-            className={`min-h-[44px] ${INPUT_CLASS}`}
-          />
-        </div>
+        <EditLessonBasicFields
+          formData={formData}
+          loading={loading}
+          onFieldChange={handleFieldChange}
+          t={t}
+        />
 
         <MarkdownNotesField
           id="edit-lesson-content"
@@ -204,7 +164,7 @@ export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }
         />
 
         <LessonResourcesEditor
-          key={lessonData?._id || lessonData?.id || 'empty'}
+          key={getAssetId(lessonData) || 'empty'}
           courseId={courseId}
           videoSourceType={formData.videoSourceType}
           videoUrl={formData.videoUrl}
@@ -212,10 +172,7 @@ export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }
           attachments={formData.attachments}
           externalLinks={formData.externalLinks}
           onFieldChange={handleFieldChange}
-          onTrackPending={(asset) => {
-            const id = getAssetId(asset);
-            if (id) pendingIdsRef.current.push(id);
-          }}
+          onTrackPending={(asset) => trackPendingAsset(pendingIdsRef, asset)}
           onUploadingChange={handleUploadingChange}
           disabled={loading}
           t={t}

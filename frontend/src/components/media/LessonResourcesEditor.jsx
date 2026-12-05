@@ -2,7 +2,8 @@ import React from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { FileUploader } from './FileUploader';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { createExternalLinkRow, getAssetId } from './mediaFormatters';
+import { createExternalLinkRow } from './lessonFormHelpers';
+import { getAssetId } from './mediaFormatters';
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';

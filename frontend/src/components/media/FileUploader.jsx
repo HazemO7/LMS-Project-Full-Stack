@@ -1,10 +1,11 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId } from 'react';
 import { CloudArrowUp, File as FileIcon, FilmSlate, Trash, X } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 import { useMediaSession } from '../../hooks/useMediaSession';
 import { AlertBanner } from '../ui/AlertBanner';
 import { formatFileSize, getAssetId } from './mediaFormatters';
+import { useFileUploader } from './useFileUploader';
 
 const UploadProgressBar = ({ fileName, progress, onCancel, t }) => (
   <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-3" aria-live="polite">
@@ -65,36 +66,6 @@ const AssetRowThumbnail = ({ asset, sessionReady }) => {
   );
 };
 
-const extractUploadBatch = (fileList, multiple) => {
-  const files = Array.from(fileList || []);
-  if (files.length === 0) return [];
-  return multiple ? files : [files[0]];
-};
-
-const shouldReportUploadError = (err, isMounted) => {
-  if (!isMounted) return false;
-  return err?.code !== 'ABORTED';
-};
-
-const finalizeUploadedAsset = ({ asset, mountedRef, onUploadedRef }) => {
-  const assetId = getAssetId(asset);
-  if (!mountedRef.current) {
-    if (assetId) filesAPI.deleteFile(assetId).catch(() => {});
-    return;
-  }
-  if (asset) onUploadedRef.current?.(asset);
-};
-
-const deletePendingAssetOnServer = async (assetId) => {
-  try {
-    await filesAPI.deleteFile(assetId);
-    return { ok: true, message: '' };
-  } catch (err) {
-    if (err.status === 404) return { ok: true, message: '' };
-    return { ok: false, message: err.message || '' };
-  }
-};
-
 const UploadedAssetRow = ({
   asset,
   sessionReady,
@@ -139,6 +110,84 @@ const UploadedAssetRow = ({
   );
 };
 
+const UploadDropZone = ({
+  inputId,
+  fileInputRef,
+  accept,
+  multiple,
+  disabled,
+  dragActive,
+  onDragChange,
+  onFilesSelected,
+  helperText,
+  t,
+}) => {
+  const borderClass = dragActive
+    ? 'border-[#0D9488] bg-[#CCFBF1]/40'
+    : 'border-[#99F6E4] bg-[#F0FDFA]/50 hover:border-[#0D9488]';
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    if (!disabled) onDragChange(true);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    onDragChange(false);
+    if (!disabled) onFilesSelected(e.dataTransfer?.files);
+  };
+
+  return (
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={() => onDragChange(false)}
+      onDrop={handleDrop}
+      className={`rounded-xl border-2 border-dashed p-4 text-center transition-colors ${borderClass}`}
+    >
+      <input
+        ref={fileInputRef}
+        id={inputId}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        disabled={disabled}
+        onChange={(e) => onFilesSelected(e.target.files)}
+        className="sr-only"
+      />
+      <CloudArrowUp size={26} weight="duotone" aria-hidden="true" className="mx-auto text-[#0F766E]" />
+      <p className="mt-1.5 text-xs font-medium text-[#0D2E2F]">{t('media.dropOrChoose')}</p>
+      {helperText && <p className="mt-1 text-[11px] text-[#4A6F70]">{helperText}</p>}
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => fileInputRef.current?.click()}
+        className="mt-3 inline-flex min-h-[40px] items-center rounded-lg border border-[#99F6E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/60 disabled:opacity-50"
+      >
+        {multiple ? t('media.chooseFiles') : t('media.chooseFile')}
+      </button>
+    </div>
+  );
+};
+
+const UploadedFilesList = ({ files, sessionReady, removingId, disabled, onRemoveClick, t }) => {
+  if (files.length === 0) return null;
+  return (
+    <ul className="space-y-2">
+      {files.map((asset) => (
+        <UploadedAssetRow
+          key={getAssetId(asset)}
+          asset={asset}
+          sessionReady={sessionReady}
+          removingId={removingId}
+          disabled={disabled}
+          onRemoveClick={onRemoveClick}
+          t={t}
+        />
+      ))}
+    </ul>
+  );
+};
+
 export const FileUploader = ({
   courseId,
   accept,
@@ -153,116 +202,19 @@ export const FileUploader = ({
 }) => {
   const { t, tServer } = useLanguage();
   const inputId = useId();
-  const fileInputRef = useRef(null);
-  const abortControllerRef = useRef(null);
-  const mountedRef = useRef(true);
-  const onUploadedRef = useRef(onUploaded);
-  const onRemoveRef = useRef(onRemove);
-  const onUploadingChangeRef = useRef(onUploadingChange);
   const { sessionReady } = useMediaSession(courseId || null);
+  const uploader = useFileUploader({
+    courseId,
+    multiple,
+    disabled,
+    onUploaded,
+    onRemove,
+    onUploadingChange,
+    t,
+  });
 
-  const [uploadingFile, setUploadingFile] = useState('');
-  const [progress, setProgress] = useState(0);
-  const [dragActive, setDragActive] = useState(false);
-  const [error, setError] = useState('');
-  const [removingId, setRemovingId] = useState('');
-
-  useEffect(() => {
-    onUploadedRef.current = onUploaded;
-    onRemoveRef.current = onRemove;
-    onUploadingChangeRef.current = onUploadingChange;
-  }, [onUploaded, onRemove, onUploadingChange]);
-
-  useEffect(() => {
-    onUploadingChangeRef.current?.(Boolean(uploadingFile));
-  }, [uploadingFile]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      onUploadingChangeRef.current?.(false);
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-        abortControllerRef.current = null;
-      }
-    };
-  }, []);
-
-  const uploadSingleFile = async (file) => {
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setUploadingFile(file.name);
-    setProgress(0);
-    try {
-      const res = await filesAPI.upload(file, courseId, setProgress, { signal: controller.signal });
-      finalizeUploadedAsset({ asset: res?.data || res, mountedRef, onUploadedRef });
-    } finally {
-      if (abortControllerRef.current === controller) abortControllerRef.current = null;
-    }
-  };
-
-  const resetUploadProgress = () => {
-    if (!mountedRef.current) return;
-    setUploadingFile('');
-    setProgress(0);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const uploadBatchFiles = async (batch) => {
-    for (const file of batch) {
-      if (!mountedRef.current) break;
-      await uploadSingleFile(file);
-    }
-  };
-
-  const handleFilesSelected = async (fileList) => {
-    if (!courseId || disabled) return;
-    const batch = extractUploadBatch(fileList, multiple);
-    if (batch.length === 0) return;
-
-    setError('');
-    try {
-      await uploadBatchFiles(batch);
-    } catch (err) {
-      if (shouldReportUploadError(err, mountedRef.current)) {
-        setError(err.message || t('media.uploadFailed'));
-      }
-    } finally {
-      resetUploadProgress();
-    }
-  };
-
-  const handleCancelUpload = () => {
-    abortControllerRef.current?.abort();
-  };
-
-  const handleRemovePendingAsset = async (assetId) => {
-    setRemovingId(assetId);
-    const result = await deletePendingAssetOnServer(assetId);
-    if (!mountedRef.current) return false;
-    setRemovingId('');
-    if (!result.ok) {
-      setError(result.message || t('media.deleteFailed'));
-      return false;
-    }
-    return true;
-  };
-
-  const handleRemoveAsset = async (asset) => {
-    const assetId = getAssetId(asset);
-    if (!assetId || !onRemoveRef.current) return;
-
-    setError('');
-    if (asset.status === 'pending') {
-      const deleted = await handleRemovePendingAsset(assetId);
-      if (!deleted) return;
-    }
-    if (mountedRef.current) onRemoveRef.current?.(asset);
-  };
-
-  const normalizedFiles = (Array.isArray(existingFiles) ? existingFiles : []).filter(Boolean);
-  const isBusy = disabled || Boolean(uploadingFile);
+  const normalizedFiles = Array.isArray(existingFiles) ? existingFiles.filter(Boolean) : [];
+  const isBusy = disabled || Boolean(uploader.uploadingFile);
 
   return (
     <div className="space-y-3">
@@ -272,81 +224,42 @@ export const FileUploader = ({
         </label>
       )}
 
-      {error && (
-        <AlertBanner variant="error" onDismiss={() => setError('')}>
-          {tServer(error)}
+      {uploader.error && (
+        <AlertBanner variant="error" onDismiss={() => uploader.setError('')}>
+          {tServer(uploader.error)}
         </AlertBanner>
       )}
 
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (!isBusy) setDragActive(true);
-        }}
-        onDragLeave={() => setDragActive(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragActive(false);
-          if (!isBusy) handleFilesSelected(e.dataTransfer?.files);
-        }}
-        className={`rounded-xl border-2 border-dashed p-4 text-center transition-colors ${
-          dragActive
-            ? 'border-[#0D9488] bg-[#CCFBF1]/40'
-            : 'border-[#99F6E4] bg-[#F0FDFA]/50 hover:border-[#0D9488]'
-        }`}
-      >
-        <input
-          ref={fileInputRef}
-          id={inputId}
-          type="file"
-          accept={accept}
-          multiple={multiple}
-          disabled={isBusy || !courseId}
-          onChange={(e) => handleFilesSelected(e.target.files)}
-          className="sr-only"
-        />
-        <CloudArrowUp size={26} weight="duotone" aria-hidden="true" className="mx-auto text-[#0F766E]" />
-        <p className="mt-1.5 text-xs font-medium text-[#0D2E2F]">
-          {t('media.dropOrChoose')}
-        </p>
-        {helperText && <p className="mt-1 text-[11px] text-[#4A6F70]">{helperText}</p>}
-        <button
-          type="button"
-          disabled={isBusy || !courseId}
-          onClick={() => fileInputRef.current?.click()}
-          className="mt-3 inline-flex min-h-[40px] items-center rounded-lg border border-[#99F6E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/60 disabled:opacity-50"
-        >
-          {multiple ? t('media.chooseFiles') : t('media.chooseFile')}
-        </button>
-      </div>
+      <UploadDropZone
+        inputId={inputId}
+        fileInputRef={uploader.fileInputRef}
+        accept={accept}
+        multiple={multiple}
+        disabled={isBusy || !courseId}
+        dragActive={uploader.dragActive}
+        onDragChange={uploader.setDragActive}
+        onFilesSelected={uploader.handleFilesSelected}
+        helperText={helperText}
+        t={t}
+      />
 
-      {uploadingFile && (
+      {uploader.uploadingFile && (
         <UploadProgressBar
-          fileName={uploadingFile}
-          progress={progress}
-          onCancel={handleCancelUpload}
+          fileName={uploader.uploadingFile}
+          progress={uploader.progress}
+          onCancel={uploader.handleCancelUpload}
           t={t}
         />
       )}
 
-      {normalizedFiles.length > 0 && (
-        <ul className="space-y-2">
-          {normalizedFiles.map((asset) => {
-            const key = getAssetId(asset);
-            return (
-              <UploadedAssetRow
-                key={key}
-                asset={asset}
-                sessionReady={sessionReady}
-                removingId={removingId}
-                disabled={isBusy}
-                onRemoveClick={onRemove ? handleRemoveAsset : null}
-                t={t}
-              />
-            );
-          })}
-        </ul>
-      )}
+      <UploadedFilesList
+        files={normalizedFiles}
+        sessionReady={sessionReady}
+        removingId={uploader.removingId}
+        disabled={isBusy}
+        onRemoveClick={onRemove ? uploader.handleRemoveAsset : null}
+        t={t}
+      />
     </div>
   );
 };
