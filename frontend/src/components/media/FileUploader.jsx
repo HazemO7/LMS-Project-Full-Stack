@@ -42,23 +42,57 @@ const UploadProgressBar = ({ fileName, progress, onCancel, t }) => (
   </div>
 );
 
-const AssetRowThumbnail = ({ asset, sessionReady }) => {
-  const assetId = getAssetId(asset);
-  if (asset.kind === 'image' && sessionReady && assetId) {
-    return (
-      <img
-        src={filesAPI.getFileUrl(assetId)}
-        alt={asset.originalName || 'Preview'}
-        className="h-10 w-10 shrink-0 rounded-lg border border-[#99F6E4] object-cover"
-      />
-    );
-  }
-  const Icon = asset.kind === 'video' ? FilmSlate : FileIcon;
+const AssetIconBox = ({ kind }) => {
+  const Icon = kind === 'video' ? FilmSlate : FileIcon;
   return (
     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#CCFBF1] text-[#0F766E]">
       <Icon size={18} aria-hidden="true" />
     </div>
   );
+};
+
+const AssetRowThumbnail = ({ asset, sessionReady }) => {
+  const assetId = getAssetId(asset);
+  if (asset.kind !== 'image') return <AssetIconBox kind={asset.kind} />;
+  if (!sessionReady) return <AssetIconBox kind={asset.kind} />;
+  if (!assetId) return <AssetIconBox kind={asset.kind} />;
+  return (
+    <img
+      src={filesAPI.getFileUrl(assetId)}
+      alt={asset.originalName || 'Preview'}
+      className="h-10 w-10 shrink-0 rounded-lg border border-[#99F6E4] object-cover"
+    />
+  );
+};
+
+const extractUploadBatch = (fileList, multiple) => {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return [];
+  return multiple ? files : [files[0]];
+};
+
+const shouldReportUploadError = (err, isMounted) => {
+  if (!isMounted) return false;
+  return err?.code !== 'ABORTED';
+};
+
+const finalizeUploadedAsset = ({ asset, mountedRef, onUploadedRef }) => {
+  const assetId = getAssetId(asset);
+  if (!mountedRef.current) {
+    if (assetId) filesAPI.deleteFile(assetId).catch(() => {});
+    return;
+  }
+  if (asset) onUploadedRef.current?.(asset);
+};
+
+const deletePendingAssetOnServer = async (assetId) => {
+  try {
+    await filesAPI.deleteFile(assetId);
+    return { ok: true, message: '' };
+  } catch (err) {
+    if (err.status === 404) return { ok: true, message: '' };
+    return { ok: false, message: err.message || '' };
+  }
 };
 
 const UploadedAssetRow = ({
@@ -162,54 +196,57 @@ export const FileUploader = ({
     setProgress(0);
     try {
       const res = await filesAPI.upload(file, courseId, setProgress, { signal: controller.signal });
-      const asset = res?.data || res;
-      const assetId = getAssetId(asset);
-      if (!mountedRef.current) {
-        if (assetId) {
-          filesAPI.deleteFile(assetId).catch(() => {});
-        }
-        return;
-      }
-      if (asset) {
-        onUploadedRef.current?.(asset);
-      }
+      finalizeUploadedAsset({ asset: res?.data || res, mountedRef, onUploadedRef });
     } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
+    }
+  };
+
+  const resetUploadProgress = () => {
+    if (!mountedRef.current) return;
+    setUploadingFile('');
+    setProgress(0);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const uploadBatchFiles = async (batch) => {
+    for (const file of batch) {
+      if (!mountedRef.current) break;
+      await uploadSingleFile(file);
     }
   };
 
   const handleFilesSelected = async (fileList) => {
-    const files = Array.from(fileList || []);
-    if (files.length === 0 || !courseId || disabled) return;
+    if (!courseId || disabled) return;
+    const batch = extractUploadBatch(fileList, multiple);
+    if (batch.length === 0) return;
 
     setError('');
-    const batch = multiple ? files : [files[0]];
     try {
-      for (const file of batch) {
-        if (!mountedRef.current) break;
-        await uploadSingleFile(file);
-      }
+      await uploadBatchFiles(batch);
     } catch (err) {
-      if (mountedRef.current && err?.code !== 'ABORTED') {
+      if (shouldReportUploadError(err, mountedRef.current)) {
         setError(err.message || t('media.uploadFailed'));
       }
     } finally {
-      if (mountedRef.current) {
-        setUploadingFile('');
-        setProgress(0);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
-      }
+      resetUploadProgress();
     }
   };
 
   const handleCancelUpload = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
+    abortControllerRef.current?.abort();
+  };
+
+  const handleRemovePendingAsset = async (assetId) => {
+    setRemovingId(assetId);
+    const result = await deletePendingAssetOnServer(assetId);
+    if (!mountedRef.current) return false;
+    setRemovingId('');
+    if (!result.ok) {
+      setError(result.message || t('media.deleteFailed'));
+      return false;
     }
+    return true;
   };
 
   const handleRemoveAsset = async (asset) => {
@@ -218,22 +255,10 @@ export const FileUploader = ({
 
     setError('');
     if (asset.status === 'pending') {
-      setRemovingId(assetId);
-      try {
-        await filesAPI.deleteFile(assetId);
-      } catch (err) {
-        if (mountedRef.current && err.status !== 404) {
-          setError(err.message || t('media.deleteFailed'));
-          setRemovingId('');
-          return;
-        }
-        if (!mountedRef.current) return;
-      }
-      if (mountedRef.current) setRemovingId('');
+      const deleted = await handleRemovePendingAsset(assetId);
+      if (!deleted) return;
     }
-    if (mountedRef.current) {
-      onRemoveRef.current?.(asset);
-    }
+    if (mountedRef.current) onRemoveRef.current?.(asset);
   };
 
   const normalizedFiles = (Array.isArray(existingFiles) ? existingFiles : []).filter(Boolean);

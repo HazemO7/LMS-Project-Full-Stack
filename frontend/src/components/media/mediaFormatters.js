@@ -88,13 +88,15 @@ export const createExternalLinkRow = (link = {}) => ({
 export const normalizeExternalLinks = (links) =>
   Array.isArray(links) ? links.map(createExternalLinkRow) : [];
 
-const hasInvalidExternalLink = (links) =>
-  (links || []).some((link) => {
-    const title = (link?.title || '').trim();
-    const url = (link?.url || '').trim();
-    if (!title && !url) return false;
-    return !title || !isSafeExternalUrl(url);
-  });
+const isInvalidLinkEntry = (link) => {
+  const title = (link?.title || '').trim();
+  const url = (link?.url || '').trim();
+  if (!title && !url) return false;
+  if (!title) return true;
+  return !isSafeExternalUrl(url);
+};
+
+const hasInvalidExternalLink = (links) => (links || []).some(isInvalidLinkEntry);
 
 export const validateLessonResources = ({ content, videoSourceType, videoFile, externalLinks, t }) => {
   if (content !== undefined && !String(content).trim()) {
@@ -109,21 +111,35 @@ export const validateLessonResources = ({ content, videoSourceType, videoFile, e
   return '';
 };
 
+const hasPopulatedLinkText = (link) =>
+  Boolean((link?.title || '').trim() || (link?.url || '').trim());
+
+const cleanExternalLinks = (links) =>
+  (links || [])
+    .filter(hasPopulatedLinkText)
+    .map((link) => ({ title: (link.title || '').trim(), url: (link.url || '').trim() }));
+
+const resolveVideoUrl = (videoSourceType, rawUrl) => {
+  if (videoSourceType !== 'external_url') return '';
+  return (rawUrl || '').trim();
+};
+
+const resolveVideoFileId = (videoSourceType, rawVideoFile) => {
+  if (videoSourceType !== 'uploaded_video') return null;
+  return getAssetId(rawVideoFile) || null;
+};
+
 export const buildLessonMediaPayload = (formData) => {
   const videoSourceType = formData.videoSourceType || 'none';
-  const cleanedLinks = (formData.externalLinks || [])
-    .filter((link) => (link?.title || '').trim() || (link?.url || '').trim())
-    .map((link) => ({ title: link.title.trim(), url: link.url.trim() }));
-
   return {
     title: formData.title,
     description: formData.description,
     content: formData.content,
     videoSourceType,
-    videoUrl: videoSourceType === 'external_url' ? (formData.videoUrl || '').trim() : '',
-    videoFile: videoSourceType === 'uploaded_video' ? getAssetId(formData.videoFile) || null : null,
+    videoUrl: resolveVideoUrl(videoSourceType, formData.videoUrl),
+    videoFile: resolveVideoFileId(videoSourceType, formData.videoFile),
     attachments: (formData.attachments || []).map(getAssetId).filter(Boolean),
-    externalLinks: cleanedLinks,
+    externalLinks: cleanExternalLinks(formData.externalLinks),
   };
 };
 

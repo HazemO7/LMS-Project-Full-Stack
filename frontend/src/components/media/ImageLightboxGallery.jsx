@@ -17,6 +17,34 @@ const focusFirstElement = (panel) => {
   }
 };
 
+const shouldWrapToLast = (e, first, panel) => {
+  if (!e.shiftKey) return false;
+  if (document.activeElement === first) return true;
+  return document.activeElement === panel;
+};
+
+const shouldWrapToFirst = (e, last) => {
+  if (e.shiftKey) return false;
+  return document.activeElement === last;
+};
+
+const focusBoundaryElement = ({ e, first, last, panel }) => {
+  if (!panel.contains(document.activeElement)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+    return;
+  }
+  if (shouldWrapToLast(e, first, panel)) {
+    e.preventDefault();
+    last.focus();
+    return;
+  }
+  if (shouldWrapToFirst(e, last)) {
+    e.preventDefault();
+    first.focus();
+  }
+};
+
 const trapTabNavigation = (e, panel) => {
   if (!panel) return;
   const focusable = Array.from(panel.querySelectorAll(FOCUSABLE_SELECTOR));
@@ -25,21 +53,63 @@ const trapTabNavigation = (e, panel) => {
     panel.focus();
     return;
   }
+  focusBoundaryElement({ e, first: focusable[0], last: focusable[focusable.length - 1], panel });
+};
 
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (!panel.contains(document.activeElement)) {
-    e.preventDefault();
-    (e.shiftKey ? last : first).focus();
-    return;
-  }
-  if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
-    e.preventDefault();
-    last.focus();
-  } else if (!e.shiftKey && document.activeElement === last) {
-    e.preventDefault();
-    first.focus();
-  }
+const isConnectedFocusable = (el) => {
+  if (!el) return false;
+  if (!el.isConnected) return false;
+  return typeof el.focus === 'function';
+};
+
+const resolveArrowDelta = (key, isRtl) => {
+  if (key === 'ArrowRight') return isRtl ? -1 : 1;
+  if (key === 'ArrowLeft') return isRtl ? 1 : -1;
+  return 0;
+};
+
+const useLightboxFocusLock = (panelRef) => {
+  useEffect(() => {
+    const previouslyFocused = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusTimer = window.setTimeout(() => {
+      if (panelRef.current) focusFirstElement(panelRef.current);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
+      if (isConnectedFocusable(previouslyFocused)) {
+        previouslyFocused.focus();
+      }
+    };
+  }, [panelRef]);
+};
+
+const useLightboxKeyNav = ({ panelRef, count, activeIndex, onClose, onChangeIndex }) => {
+  const { isRtl } = useLanguage();
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        trapTabNavigation(e, panelRef.current);
+        return;
+      }
+      if (count <= 1) return;
+      const delta = resolveArrowDelta(e.key, isRtl);
+      if (!delta) return;
+      e.preventDefault();
+      onChangeIndex((activeIndex + delta + count) % count);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeIndex, count, isRtl, onChangeIndex, onClose, panelRef]);
 };
 
 const ImageErrorFallback = ({ label, dark = false }) => (
@@ -53,6 +123,82 @@ const ImageErrorFallback = ({ label, dark = false }) => (
   </span>
 );
 
+const LightboxHeader = ({ active, activeIndex, count, downloadUrl, onClose, t }) => (
+  <div className="flex items-center justify-between gap-3 border-b border-[#1E6466] px-4 py-3 text-white">
+    <div className="min-w-0 flex-1 text-start">
+      <p className="truncate text-sm font-semibold">
+        <bdi>{active.originalName || t('media.imageAttachment')}</bdi>
+      </p>
+      <p className="font-mono-tabular text-xs text-[#99F6E4]">
+        {activeIndex + 1} / {count} · {formatFileSize(active.size)}
+      </p>
+    </div>
+    <div className="flex items-center gap-2">
+      <a
+        href={downloadUrl}
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0D9488] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+      >
+        <DownloadSimple size={14} aria-hidden="true" />
+        {t('media.downloadFile')}
+      </a>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t('common.closeModal')}
+        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#CCFBF1] hover:bg-[#114B4D] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+      >
+        <X size={18} aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+);
+
+const LightboxStage = ({
+  active,
+  fileId,
+  hasMultiple,
+  isFailed,
+  onPrev,
+  onNext,
+  onImageError,
+  t,
+}) => (
+  <div className="relative flex flex-1 items-center justify-center bg-black/50 p-4">
+    {hasMultiple && (
+      <button
+        type="button"
+        onClick={onPrev}
+        aria-label={t('media.prevImage')}
+        className="absolute start-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-[#0B3B3C]/90 text-white hover:bg-[#0D9488] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+      >
+        <CaretLeft size={20} aria-hidden="true" className="rtl:rotate-180" />
+      </button>
+    )}
+
+    {isFailed ? (
+      <ImageErrorFallback label={t('media.imageLoadFailed')} dark />
+    ) : (
+      <img
+        src={filesAPI.getFileUrl(fileId)}
+        alt={active.originalName || t('media.imageAttachment')}
+        onError={() => onImageError(fileId)}
+        className="max-h-[70vh] max-w-full rounded-lg object-contain"
+      />
+    )}
+
+    {hasMultiple && (
+      <button
+        type="button"
+        onClick={onNext}
+        aria-label={t('media.nextImage')}
+        className="absolute end-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-[#0B3B3C]/90 text-white hover:bg-[#0D9488] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+      >
+        <CaretRight size={20} aria-hidden="true" className="rtl:rotate-180" />
+      </button>
+    )}
+  </div>
+);
+
 const LightboxDialog = ({
   images,
   activeIndex,
@@ -62,63 +208,14 @@ const LightboxDialog = ({
   onChangeIndex,
   t,
 }) => {
-  const { isRtl } = useLanguage();
   const panelRef = useRef(null);
   const active = images[activeIndex];
   const fileId = getAssetId(active);
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const focusTimer = window.setTimeout(() => {
-      if (panelRef.current) focusFirstElement(panelRef.current);
-    }, 0);
-
-    return () => {
-      window.clearTimeout(focusTimer);
-      document.body.style.overflow = prevOverflow;
-      if (
-        previouslyFocused &&
-        previouslyFocused.isConnected &&
-        typeof previouslyFocused.focus === 'function'
-      ) {
-        previouslyFocused.focus();
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (e.key === 'Tab') {
-        trapTabNavigation(e, panelRef.current);
-        return;
-      }
-      if (images.length <= 1) return;
-      if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        const delta = isRtl ? -1 : 1;
-        onChangeIndex((activeIndex + delta + images.length) % images.length);
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        const delta = isRtl ? 1 : -1;
-        onChangeIndex((activeIndex + delta + images.length) % images.length);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeIndex, images.length, isRtl, onChangeIndex, onClose]);
+  useLightboxFocusLock(panelRef);
+  useLightboxKeyNav({ panelRef, count: images.length, activeIndex, onClose, onChangeIndex });
 
   if (!active || !fileId) return null;
-
-  const fullUrl = filesAPI.getFileUrl(fileId);
-  const downloadUrl = filesAPI.getFileUrl(fileId, { download: true });
 
   return (
     <div
@@ -135,68 +232,24 @@ const LightboxDialog = ({
         tabIndex={-1}
         className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#1E6466] bg-[#0B3B3C] shadow-2xl outline-none"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-[#1E6466] px-4 py-3 text-white">
-          <div className="min-w-0 flex-1 text-start">
-            <p className="truncate text-sm font-semibold">
-              <bdi>{active.originalName || t('media.imageAttachment')}</bdi>
-            </p>
-            <p className="font-mono-tabular text-xs text-[#99F6E4]">
-              {activeIndex + 1} / {images.length} · {formatFileSize(active.size)}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <a
-              href={downloadUrl}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0D9488] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
-            >
-              <DownloadSimple size={14} aria-hidden="true" />
-              {t('media.downloadFile')}
-            </a>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('common.closeModal')}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#CCFBF1] hover:bg-[#114B4D] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className="relative flex flex-1 items-center justify-center bg-black/50 p-4">
-          {images.length > 1 && (
-            <button
-              type="button"
-              onClick={() => onChangeIndex((activeIndex - 1 + images.length) % images.length)}
-              aria-label={t('media.prevImage')}
-              className="absolute start-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-[#0B3B3C]/90 text-white hover:bg-[#0D9488] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
-            >
-              <CaretLeft size={20} aria-hidden="true" className="rtl:rotate-180" />
-            </button>
-          )}
-
-          {failedIds[fileId] ? (
-            <ImageErrorFallback label={t('media.imageLoadFailed')} dark />
-          ) : (
-            <img
-              src={fullUrl}
-              alt={active.originalName || t('media.imageAttachment')}
-              onError={() => onImageError(fileId)}
-              className="max-h-[70vh] max-w-full rounded-lg object-contain"
-            />
-          )}
-
-          {images.length > 1 && (
-            <button
-              type="button"
-              onClick={() => onChangeIndex((activeIndex + 1) % images.length)}
-              aria-label={t('media.nextImage')}
-              className="absolute end-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-[#0B3B3C]/90 text-white hover:bg-[#0D9488] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
-            >
-              <CaretRight size={20} aria-hidden="true" className="rtl:rotate-180" />
-            </button>
-          )}
-        </div>
+        <LightboxHeader
+          active={active}
+          activeIndex={activeIndex}
+          count={images.length}
+          downloadUrl={filesAPI.getFileUrl(fileId, { download: true })}
+          onClose={onClose}
+          t={t}
+        />
+        <LightboxStage
+          active={active}
+          fileId={fileId}
+          hasMultiple={images.length > 1}
+          isFailed={Boolean(failedIds[fileId])}
+          onPrev={() => onChangeIndex((activeIndex - 1 + images.length) % images.length)}
+          onNext={() => onChangeIndex((activeIndex + 1) % images.length)}
+          onImageError={onImageError}
+          t={t}
+        />
       </div>
     </div>
   );

@@ -27,12 +27,13 @@ const releaseSessionKey = (key) => {
 
 const isSessionKeyActive = (key) => Boolean(key && activeSessionKeys.has(key));
 
+const createSupersededError = () =>
+  Object.assign(new Error('Media session request superseded'), { code: 'SUPERSEDED' });
+
 const enqueueMediaSession = (courseId, sessionKey) => {
   const run = () => {
     if (!isSessionKeyActive(sessionKey)) {
-      return Promise.reject(
-        Object.assign(new Error('Media session request superseded'), { code: 'SUPERSEDED' })
-      );
+      return Promise.reject(createSupersededError());
     }
     return filesAPI.createSession(courseId);
   };
@@ -70,36 +71,81 @@ const resolveExpiresAt = (res) => {
 
 const isTerminalSessionStatus = (status) => status === 403 || status === 404;
 
+const isRefreshDue = (expiresAtMs) => {
+  if (!expiresAtMs) return true;
+  return Date.now() >= expiresAtMs - REFRESH_LEAD_MS;
+};
+
+const shouldFireScheduledRefresh = (stoppedRef, activeKeyRef, currentKey) => {
+  if (stoppedRef.current) return false;
+  if (!currentKey) return true;
+  return activeKeyRef.current === currentKey;
+};
+
+const buildTransientErrorState = (prev, currentKey, nextError) => ({
+  readyKey: prev.readyKey === currentKey ? prev.readyKey : null,
+  errorKey: currentKey,
+  error: nextError,
+});
+
+const useSessionTimer = () => {
+  const timerRef = useRef(null);
+
+  const clearRefreshTimer = useCallback(() => {
+    if (timerRef.current === null) return;
+    window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }, []);
+
+  const scheduleTimeout = useCallback(
+    (delay, callback) => {
+      clearRefreshTimer();
+      timerRef.current = window.setTimeout(callback, delay);
+    },
+    [clearRefreshTimer]
+  );
+
+  return { clearRefreshTimer, scheduleTimeout };
+};
+
+const useVisibilitySessionRefresh = ({ sessionKey, stoppedRef, expiresAtRef, refreshNow }) => {
+  useEffect(() => {
+    if (!sessionKey) return undefined;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (stoppedRef.current) return;
+      if (isRefreshDue(expiresAtRef.current)) refreshNow();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [expiresAtRef, refreshNow, sessionKey, stoppedRef]);
+};
+
 export const useMediaSession = (courseId) => {
   const { userToken, logoutUser } = useAuth();
   const sessionKey = courseId && userToken ? `${userToken}:${courseId}` : null;
 
   const [state, setState] = useState({ readyKey: null, errorKey: null, error: null });
   const expiresAtRef = useRef(0);
-  const timerRef = useRef(null);
   const stoppedRef = useRef(false);
   const activeKeyRef = useRef(null);
   const refreshRef = useRef(null);
   const transientRetryRef = useRef(0);
+  const { clearRefreshTimer, scheduleTimeout } = useSessionTimer();
 
-  const clearRefreshTimer = useCallback(() => {
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
+  const triggerScheduledRefresh = useCallback(
+    (expectedKey) => {
+      if (!shouldFireScheduledRefresh(stoppedRef, activeKeyRef, expectedKey)) return;
+      refreshRef.current?.();
+    },
+    []
+  );
 
   const scheduleNextRefresh = useCallback(
     (expiresAtMs) => {
-      clearRefreshTimer();
-      const delay = computeRefreshDelay(expiresAtMs);
-      timerRef.current = window.setTimeout(() => {
-        if (!stoppedRef.current && refreshRef.current) {
-          refreshRef.current();
-        }
-      }, delay);
+      scheduleTimeout(computeRefreshDelay(expiresAtMs), () => triggerScheduledRefresh(''));
     },
-    [clearRefreshTimer]
+    [scheduleTimeout, triggerScheduledRefresh]
   );
 
   const scheduleTransientRetry = useCallback(
@@ -107,14 +153,9 @@ export const useMediaSession = (courseId) => {
       if (transientRetryRef.current >= MAX_TRANSIENT_RETRIES) return;
       const delay = computeTransientRetryDelay(transientRetryRef.current);
       transientRetryRef.current += 1;
-      clearRefreshTimer();
-      timerRef.current = window.setTimeout(() => {
-        if (!stoppedRef.current && activeKeyRef.current === currentKey && refreshRef.current) {
-          refreshRef.current();
-        }
-      }, delay);
+      scheduleTimeout(delay, () => triggerScheduledRefresh(currentKey));
     },
-    [clearRefreshTimer]
+    [scheduleTimeout, triggerScheduledRefresh]
   );
 
   const handleSessionError = useCallback(
@@ -134,11 +175,7 @@ export const useMediaSession = (courseId) => {
         setState({ readyKey: null, errorKey: currentKey, error: nextError });
         return;
       }
-      setState((prev) => ({
-        readyKey: prev.readyKey === currentKey ? prev.readyKey : null,
-        errorKey: currentKey,
-        error: nextError,
-      }));
+      setState((prev) => buildTransientErrorState(prev, currentKey, nextError));
       scheduleTransientRetry(currentKey);
     },
     [clearRefreshTimer, logoutUser, scheduleTransientRetry]
@@ -161,7 +198,6 @@ export const useMediaSession = (courseId) => {
   const refreshNow = useCallback(async () => {
     clearRefreshTimer();
     if (!courseId || !sessionKey) return false;
-
     try {
       const res = await requestMediaSession(courseId, sessionKey);
       return applySessionSuccess(res, sessionKey);
@@ -196,18 +232,7 @@ export const useMediaSession = (courseId) => {
     };
   }, [applySessionSuccess, clearRefreshTimer, courseId, handleSessionError, sessionKey]);
 
-  useEffect(() => {
-    if (!sessionKey) return undefined;
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible' || stoppedRef.current) return;
-      const needsRefresh = !expiresAtRef.current || Date.now() >= expiresAtRef.current - REFRESH_LEAD_MS;
-      if (needsRefresh) {
-        refreshNow();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [refreshNow, sessionKey]);
+  useVisibilitySessionRefresh({ sessionKey, stoppedRef, expiresAtRef, refreshNow });
 
   const sessionReady = Boolean(sessionKey && state.readyKey === sessionKey);
   const mediaError = sessionKey && state.errorKey === sessionKey ? state.error : null;

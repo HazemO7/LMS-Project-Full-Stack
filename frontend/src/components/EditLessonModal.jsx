@@ -28,15 +28,23 @@ const resolveInitialSourceType = (lessonData) => {
   return lessonData?.videoUrl ? 'external_url' : 'none';
 };
 
-const buildLessonForm = (lessonData) => ({
+const pickLessonText = (lessonData) => ({
   title: lessonData?.title || '',
   description: lessonData?.description || '',
   content: lessonData?.content || '',
+});
+
+const pickLessonMedia = (lessonData) => ({
   videoSourceType: resolveInitialSourceType(lessonData),
   videoUrl: lessonData?.videoUrl || '',
   videoFile: lessonData?.videoFile || null,
   attachments: Array.isArray(lessonData?.attachments) ? lessonData.attachments : [],
   externalLinks: normalizeExternalLinks(lessonData?.externalLinks),
+});
+
+const buildLessonForm = (lessonData) => ({
+  ...pickLessonText(lessonData),
+  ...pickLessonMedia(lessonData),
 });
 
 const extractUpdatedLesson = (res) => res.lesson || res.data || res;
