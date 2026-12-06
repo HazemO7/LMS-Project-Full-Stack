@@ -1,7 +1,7 @@
 # Controllers
 
 ## Overview
-Implements Express HTTP request handlers for admin governance, authentication, course management, student enrollment, protected media upload/session/Range delivery/deletion (`fileController`), curriculum modules and lessons, lesson progress tracking, and user profile/password updates.
+Implements Express HTTP request handlers for admin governance, authentication, course management, student enrollment, protected media upload/session/Range delivery/deletion (`fileController`), curriculum modules and lessons, lesson progress tracking, auto-graded quizzes (`quizController`), and user profile/password updates.
 
 ## Interface
 - `[adminController.js:module.exports]` — Exports `getStats`, `getUsers`, `createStaffUser`, `updateUserRole`, `updateUserStatus`, `deleteUser`, `getAdminCourses`, `transferCourseOwnership`, `getCourseEnrollments`, `manualEnrollUser`, `manualUnenrollUser`, `getPlatformSettings`, `updatePlatformSettings`, `getAuditLogs`.
@@ -12,6 +12,7 @@ Implements Express HTTP request handlers for admin governance, authentication, c
 - `[lessonController.js:module.exports]` — Exports `createLesson`, `getLessons`, `getLessonById`, `updateLesson`, `deleteLesson`.
 - `[moduleController.js:module.exports]` — Exports `createModule`, `getModules`, `getModuleById`, `updateModule`, `deleteModule`.
 - `[progressController.js:module.exports]` — Exports `completeLesson`, `getCourseProgress`.
+- `[quizController.js:module.exports]` — Exports `listCourseQuizzes`, `createQuiz`, `getQuizById`, `updateQuiz`, `deleteQuiz`, `startAttempt`, `getAttempt`, `submitAttempt`.
 - `[userController.js:module.exports]` — Exports `getMe`, `updateMe`, `updateRole` (re-exported from `[adminController.js:updateUserRole]`).
 - Subdirectory: [validation](./validation/README.md) — Legacy/local Joi validation schemas (`registerSchema`, `loginSchema`).
 
@@ -29,6 +30,7 @@ Implements Express HTTP request handlers for admin governance, authentication, c
 - `[lessonController.js:createLesson]`, `[lessonController.js:updateLesson]`, `[lessonController.js:deleteLesson]`, `[lessonController.js:getLessons]`, `[lessonController.js:getLessonById]` — Run mutations inside `withSuperAdminLock` with `runValidators: true`, require `isAdminRole` to create detached lessons (`module: null`), infer `videoSourceType`, auto-clear/stage `videoFile` on source switch, reject media on detached lessons (`400`), validate all `FileAsset`s before mutating, delete `Progress`/`Module` refs/`Lesson` before calling `stageLessonAssetsForDeletion` in `executeLessonDelete`, populate `videoFile` + `attachments` (`PUBLIC_FILE_ASSET_FIELDS`) while keeping bare-document envelopes, and forbid reparenting `lesson.module` (`400`).
 - `[moduleController.js:createModule]`, `[moduleController.js:getModuleById]`, `[moduleController.js:updateModule]`, `[moduleController.js:deleteModule]` — Run module mutations inside `withSuperAdminLock` via `curriculumService`; `getModuleById`, `updateModule`, and `deleteModule` validate `req.params.id` via `isValidObjectId` (`400`), and `updateModule` validates `req.body.lesson` via `parseIdList` (`createModule` reads `title`, `description`, `content`, `course`, `order` without `req.params.id` or `parseIdList`; `deleteModule` does not call `parseIdList`).
 - `[progressController.js:completeLesson]` & `[progressController.js:getCourseProgress]` — `completeLesson` requires valid 24-hex ObjectIds (`400`), blocks `draft`/`archived` courses for students (`403`), verifies lesson membership (`400`), and requires `Enrollment` for `'student'` actors (`403`); `getCourseProgress` validates `req.params.id` (`400`), blocks `draft`/`archived` or unenrolled students (`403`), restricts completed progress counts to lessons currently in `course.modules`, and computes percentage (`0` or rounded).
+- `[quizController.js:*]` — Thin `catchAsync`-wrapped handlers delegating quiz CRUD, course quiz listing, attempt start/resume, attempt fetch, and submission to `quizService`.
 - `[userController.js:updateMe]` — Trims non-empty `name`/`email`, ignores `specialty`/`bio` for `'student'` accounts, enforces unique email (`400`), verifies `currentPassword` (`401`) and password policy/72-byte cap (`400`) on password changes, and enforces optimistic concurrency on `tokenVersion` (`409`).
 
 ## Side Effects
@@ -37,6 +39,7 @@ Implements Express HTTP request handlers for admin governance, authentication, c
 - `[courseController.js:*]`, `[moduleController.js:*]`, `[lessonController.js:*]` — Mutate/delete `Course`, `Module`, `Lesson`, `FileAsset`, `PendingDeletion`, `Enrollment`, and `Progress` documents under `withSuperAdminLock` and log via `logger`.
 - `[fileController.js:*]` — Sets `req.uploadTmpPath` and attaches a `res.on("close")` cleanup listener in `uploadFile`, writes/promotes/unlinks media files under `UPLOAD_ROOT`, creates/deletes `FileAsset` and `PendingDeletion` documents, sets the `lms_media` cookie, mutates `req.user = { id: decoded.userId }` for audit attribution in `getFile`, streams files via `res.sendFile()`, and logs unexpected stream errors via `logger.error`.
 - `[enrollmentController.js:enrollCourse]` & `[progressController.js:completeLesson]` — Insert `Enrollment` or insert/update `Progress` documents under `withSuperAdminLock` and log via `logger`.
+- `[quizController.js:*]` — Delegates to `quizService`, returning `201` on `createQuiz`, `201`/`200` on `startAttempt` (new vs idempotent resume), and `200` on reads/update/delete/submit with `{ status: "success", data }` (or `{ status: "success", message }` on delete).
 - `[userController.js:getMe]` & `[userController.js:updateMe]` — Queries/updates `User` in MongoDB (`updateMe`), hashes passwords with `bcrypt` (cost `10`), and logs errors via `logger.error` (both `getMe` and `updateMe`).
 
 ## Verification
