@@ -13,47 +13,54 @@ export const EMPTY_LESSON_FORM = {
   externalLinks: [],
 };
 
-export const createExternalLinkRow = (link = {}) => ({
-  _key: `link-${++linkRowCounter}`,
-  title: link?.title || '',
-  url: link?.url || '',
-});
+const asString = (value) => value || '';
 
-export const normalizeExternalLinks = (links) =>
-  Array.isArray(links) ? links.map(createExternalLinkRow) : [];
+const trimmed = (value) => asString(value).trim();
+
+const asArray = (value) => (Array.isArray(value) ? value : []);
+
+const normalizeLinkEntry = (link) => {
+  const item = link || {};
+  return { title: trimmed(item.title), url: trimmed(item.url) };
+};
+
+export const createExternalLinkRow = (link = {}) => {
+  const item = link || {};
+  return {
+    _key: `link-${++linkRowCounter}`,
+    title: asString(item.title),
+    url: asString(item.url),
+  };
+};
+
+export const normalizeExternalLinks = (links) => asArray(links).map(createExternalLinkRow);
 
 const isInvalidLinkEntry = (link) => {
-  const title = (link?.title || '').trim();
-  const url = (link?.url || '').trim();
-  if (!title && !url) return false;
-  if (!title) return true;
+  const { title, url } = normalizeLinkEntry(link);
+  if (!title) return Boolean(url);
   return !isSafeExternalUrl(url);
 };
 
+const isBlankNotes = (content) => content !== undefined && !String(content).trim();
+
+const isMissingUploadedVideo = (videoSourceType, videoFile) =>
+  videoSourceType === 'uploaded_video' && !getAssetId(videoFile);
+
 export const validateLessonResources = ({ content, videoSourceType, videoFile, externalLinks, t }) => {
-  if (content !== undefined && !String(content).trim()) {
-    return t('modal.lessonNotesRequired');
-  }
-  if (videoSourceType === 'uploaded_video' && !getAssetId(videoFile)) {
-    return t('modal.videoFileRequired');
-  }
-  if ((externalLinks || []).some(isInvalidLinkEntry)) {
-    return t('modal.externalLinkInvalid');
-  }
+  if (isBlankNotes(content)) return t('modal.lessonNotesRequired');
+  if (isMissingUploadedVideo(videoSourceType, videoFile)) return t('modal.videoFileRequired');
+  if (asArray(externalLinks).some(isInvalidLinkEntry)) return t('modal.externalLinkInvalid');
   return '';
 };
 
-const hasPopulatedLinkText = (link) =>
-  Boolean((link?.title || '').trim() || (link?.url || '').trim());
+const hasPopulatedLinkText = (link) => Boolean(link.title || link.url);
 
 const cleanExternalLinks = (links) =>
-  (links || [])
-    .filter(hasPopulatedLinkText)
-    .map((link) => ({ title: (link.title || '').trim(), url: (link.url || '').trim() }));
+  asArray(links).map(normalizeLinkEntry).filter(hasPopulatedLinkText);
 
 const resolveVideoUrl = (videoSourceType, rawUrl) => {
   if (videoSourceType !== 'external_url') return '';
-  return (rawUrl || '').trim();
+  return trimmed(rawUrl);
 };
 
 const resolveVideoFileId = (videoSourceType, rawVideoFile) => {
@@ -70,34 +77,39 @@ export const buildLessonMediaPayload = (formData) => {
     videoSourceType,
     videoUrl: resolveVideoUrl(videoSourceType, formData.videoUrl),
     videoFile: resolveVideoFileId(videoSourceType, formData.videoFile),
-    attachments: (formData.attachments || []).map(getAssetId).filter(Boolean),
+    attachments: asArray(formData.attachments).map(getAssetId).filter(Boolean),
     externalLinks: cleanExternalLinks(formData.externalLinks),
   };
 };
 
-const resolveInitialSourceType = (lessonData) => {
-  if (lessonData?.videoSourceType) return lessonData.videoSourceType;
-  if (lessonData?.videoFile) return 'uploaded_video';
-  return lessonData?.videoUrl ? 'external_url' : 'none';
+const resolveInitialSourceType = (src) => {
+  if (src.videoSourceType) return src.videoSourceType;
+  if (src.videoFile) return 'uploaded_video';
+  return src.videoUrl ? 'external_url' : 'none';
 };
 
-export const buildLessonForm = (lessonData) => ({
-  title: lessonData?.title || '',
-  description: lessonData?.description || '',
-  content: lessonData?.content || '',
-  videoSourceType: resolveInitialSourceType(lessonData),
-  videoUrl: lessonData?.videoUrl || '',
-  videoFile: lessonData?.videoFile || null,
-  attachments: Array.isArray(lessonData?.attachments) ? lessonData.attachments : [],
-  externalLinks: normalizeExternalLinks(lessonData?.externalLinks),
-});
+export const buildLessonForm = (lessonData) => {
+  const src = lessonData || {};
+  return {
+    title: asString(src.title),
+    description: asString(src.description),
+    content: asString(src.content),
+    videoSourceType: resolveInitialSourceType(src),
+    videoUrl: asString(src.videoUrl),
+    videoFile: src.videoFile || null,
+    attachments: asArray(src.attachments),
+    externalLinks: normalizeExternalLinks(src.externalLinks),
+  };
+};
+
+const deleteIfUnattached = (id, keptIds, deleteFile) => {
+  if (id && !keptIds.has(id)) {
+    deleteFile(id).catch(() => {});
+  }
+};
 
 export const cleanupUnattachedPending = (pendingIds, deleteFile, keptIds = new Set()) => {
-  pendingIds.forEach((id) => {
-    if (id && !keptIds.has(id)) {
-      deleteFile(id).catch(() => {});
-    }
-  });
+  pendingIds.forEach((id) => deleteIfUnattached(id, keptIds, deleteFile));
 };
 
 export const trackPendingAsset = (pendingIdsRef, asset) => {
@@ -117,6 +129,8 @@ export const validateBeforeSubmit = ({ isUploading, formData, setNotesTab, setEr
   return false;
 };
 
+const extractLessonResponse = (res) => res.lesson || res.data || res;
+
 export const submitLessonUpdate = async ({
   lessonId,
   formData,
@@ -129,5 +143,5 @@ export const submitLessonUpdate = async ({
   const keptIds = new Set([payload.videoFile, ...payload.attachments].filter(Boolean));
   cleanupUnattachedPending(pendingIdsRef.current, deleteFile, keptIds);
   pendingIdsRef.current = [];
-  return res.lesson || res.data || res;
+  return extractLessonResponse(res);
 };

@@ -1,18 +1,60 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
+  buildSessionKey,
   buildTransientErrorState,
   computeRefreshDelay,
   computeTransientRetryDelay,
+  deriveSessionView,
+  isIgnoredSessionError,
   isRefreshDue,
   isTerminalSessionStatus,
   MAX_TRANSIENT_RETRIES,
+  normalizeSessionError,
   releaseSessionKey,
   requestMediaSession,
   resolveExpiresAt,
   retainSessionKey,
   shouldFireScheduledRefresh,
 } from './mediaSessionQueue';
+
+const stopSessionOnTerminalError = ({
+  clearRefreshTimer,
+  stoppedRef,
+  setState,
+  currentKey,
+  nextError,
+}) => {
+  clearRefreshTimer();
+  stoppedRef.current = true;
+  setState({ readyKey: null, errorKey: currentKey, error: nextError });
+};
+
+const handleSessionFailure = ({
+  err,
+  currentKey,
+  clearRefreshTimer,
+  activeKeyRef,
+  stoppedRef,
+  logoutUser,
+  setState,
+  scheduleTransientRetry,
+}) => {
+  if (isIgnoredSessionError(err, activeKeyRef.current, currentKey)) return;
+  const nextError = normalizeSessionError(err);
+  if (nextError.status === 401) {
+    clearRefreshTimer();
+    stoppedRef.current = true;
+    logoutUser();
+    return;
+  }
+  if (isTerminalSessionStatus(nextError.status)) {
+    stopSessionOnTerminalError({ clearRefreshTimer, stoppedRef, setState, currentKey, nextError });
+    return;
+  }
+  setState((prev) => buildTransientErrorState(prev, currentKey, nextError));
+  scheduleTransientRetry(currentKey);
+};
 
 const useSessionTimer = () => {
   const timerRef = useRef(null);
@@ -78,27 +120,60 @@ const useSessionErrorHandler = ({
   scheduleTransientRetry,
 }) =>
   useCallback(
-    (err, currentKey) => {
-      if (err?.code === 'SUPERSEDED') return;
-      if (activeKeyRef.current !== currentKey) return;
-      if (err?.status === 401) {
-        clearRefreshTimer();
-        stoppedRef.current = true;
-        logoutUser();
-        return;
-      }
-      const nextError = { status: err?.status || 0, message: err?.message || 'Media session failed' };
-      if (isTerminalSessionStatus(err?.status)) {
-        clearRefreshTimer();
-        stoppedRef.current = true;
-        setState({ readyKey: null, errorKey: currentKey, error: nextError });
-        return;
-      }
-      setState((prev) => buildTransientErrorState(prev, currentKey, nextError));
-      scheduleTransientRetry(currentKey);
-    },
+    (err, currentKey) =>
+      handleSessionFailure({
+        err,
+        currentKey,
+        clearRefreshTimer,
+        activeKeyRef,
+        stoppedRef,
+        logoutUser,
+        setState,
+        scheduleTransientRetry,
+      }),
     [activeKeyRef, clearRefreshTimer, logoutUser, scheduleTransientRetry, setState, stoppedRef]
   );
+
+const useSessionSuccess = ({
+  activeKeyRef,
+  expiresAtRef,
+  stoppedRef,
+  transientRetryRef,
+  setState,
+  scheduleNextRefresh,
+}) =>
+  useCallback(
+    (res, currentKey) => {
+      if (activeKeyRef.current !== currentKey) return false;
+      const expiresAt = resolveExpiresAt(res);
+      expiresAtRef.current = expiresAt;
+      stoppedRef.current = false;
+      transientRetryRef.current = 0;
+      setState({ readyKey: currentKey, errorKey: null, error: null });
+      scheduleNextRefresh(expiresAt);
+      return true;
+    },
+    [activeKeyRef, expiresAtRef, scheduleNextRefresh, setState, stoppedRef, transientRetryRef]
+  );
+
+const useSessionRefresh = ({
+  courseId,
+  sessionKey,
+  clearRefreshTimer,
+  applySessionSuccess,
+  handleSessionError,
+}) =>
+  useCallback(async () => {
+    clearRefreshTimer();
+    if (!sessionKey) return false;
+    try {
+      const res = await requestMediaSession(courseId, sessionKey);
+      return applySessionSuccess(res, sessionKey);
+    } catch (err) {
+      handleSessionError(err, sessionKey);
+      return false;
+    }
+  }, [applySessionSuccess, clearRefreshTimer, courseId, handleSessionError, sessionKey]);
 
 const useVisibilitySessionRefresh = ({ sessionKey, stoppedRef, expiresAtRef, refreshNow }) => {
   useEffect(() => {
@@ -165,7 +240,7 @@ const useSessionLifecycle = ({
 
 export const useMediaSession = (courseId) => {
   const { userToken, logoutUser } = useAuth();
-  const sessionKey = courseId && userToken ? `${userToken}:${courseId}` : null;
+  const sessionKey = buildSessionKey(courseId, userToken);
 
   const [state, setState] = useState({ readyKey: null, errorKey: null, error: null });
   const expiresAtRef = useRef(0);
@@ -192,31 +267,22 @@ export const useMediaSession = (courseId) => {
     scheduleTransientRetry,
   });
 
-  const applySessionSuccess = useCallback(
-    (res, currentKey) => {
-      if (activeKeyRef.current !== currentKey) return false;
-      const expiresAt = resolveExpiresAt(res);
-      expiresAtRef.current = expiresAt;
-      stoppedRef.current = false;
-      transientRetryRef.current = 0;
-      setState({ readyKey: currentKey, errorKey: null, error: null });
-      scheduleNextRefresh(expiresAt);
-      return true;
-    },
-    [scheduleNextRefresh]
-  );
+  const applySessionSuccess = useSessionSuccess({
+    activeKeyRef,
+    expiresAtRef,
+    stoppedRef,
+    transientRetryRef,
+    setState,
+    scheduleNextRefresh,
+  });
 
-  const refreshNow = useCallback(async () => {
-    clearRefreshTimer();
-    if (!courseId || !sessionKey) return false;
-    try {
-      const res = await requestMediaSession(courseId, sessionKey);
-      return applySessionSuccess(res, sessionKey);
-    } catch (err) {
-      handleSessionError(err, sessionKey);
-      return false;
-    }
-  }, [applySessionSuccess, clearRefreshTimer, courseId, handleSessionError, sessionKey]);
+  const refreshNow = useSessionRefresh({
+    courseId,
+    sessionKey,
+    clearRefreshTimer,
+    applySessionSuccess,
+    handleSessionError,
+  });
 
   useSessionLifecycle({
     courseId,
@@ -232,8 +298,6 @@ export const useMediaSession = (courseId) => {
     clearRefreshTimer,
   });
 
-  const sessionReady = Boolean(sessionKey && state.readyKey === sessionKey);
-  const mediaError = sessionKey && state.errorKey === sessionKey ? state.error : null;
-
+  const { sessionReady, mediaError } = deriveSessionView(sessionKey, state);
   return { sessionReady, mediaError, refreshNow };
 };

@@ -86,3 +86,29 @@ export const buildTransientErrorState = (prev, currentKey, nextError) => ({
   errorKey: currentKey,
   error: nextError,
 });
+
+export const buildSessionKey = (courseId, userToken) => {
+  if (!courseId || !userToken) return null;
+  return `${userToken}:${courseId}`;
+};
+
+export const isIgnoredSessionError = (err, activeKey, currentKey) => {
+  if (err && err.code === 'SUPERSEDED') return true;
+  return activeKey !== currentKey;
+};
+
+export const normalizeSessionError = (err) => {
+  const source = err || {};
+  return {
+    status: source.status || 0,
+    message: source.message || 'Media session failed',
+  };
+};
+
+export const deriveSessionView = (sessionKey, state) => {
+  if (!sessionKey) return { sessionReady: false, mediaError: null };
+  return {
+    sessionReady: state.readyKey === sessionKey,
+    mediaError: state.errorKey === sessionKey ? state.error : null,
+  };
+};

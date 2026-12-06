@@ -5,7 +5,7 @@ Reusable React hooks under `frontend/src/hooks` coordinating client media cookie
 
 ## Interface
 - `[useMediaSession.js:useMediaSession]`: Exported React hook `(courseId)` returning `{ sessionReady, mediaError, refreshNow }`.
-- `[mediaSessionQueue.js]`: Pure request queue, refcounted active session registry, and TTL/backoff timing helpers (`requestMediaSession`, `retainSessionKey`, `releaseSessionKey`, `computeRefreshDelay`, `computeTransientRetryDelay`, `resolveExpiresAt`, `isTerminalSessionStatus`, `isRefreshDue`, `shouldFireScheduledRefresh`, `buildTransientErrorState`).
+- `[mediaSessionQueue.js]`: Pure request queue, refcounted active session registry, key/view derivation, and TTL/backoff timing helpers (`requestMediaSession`, `retainSessionKey`, `releaseSessionKey`, `buildSessionKey`, `isIgnoredSessionError`, `normalizeSessionError`, `deriveSessionView`, `computeRefreshDelay`, `computeTransientRetryDelay`, `resolveExpiresAt`, `isTerminalSessionStatus`, `isRefreshDue`, `shouldFireScheduledRefresh`, `buildTransientErrorState`).
 
 ## Invariants
 - `[mediaSessionQueue.js:requestMediaSession]`, `[mediaSessionQueue.js:retainSessionKey]`, & `[mediaSessionQueue.js:releaseSessionKey]`: Deduplicates concurrent `filesAPI.createSession(courseId)` calls for the same `${userToken}:${courseId}` via `inFlightSessions`, tracks mounted keys via refcounted `activeSessionKeys`, and serializes session calls per tab via `sessionQueueTail`, skipping obsolete queued requests whose key was released (`code: 'SUPERSEDED'`) so an earlier course response cannot overwrite a newer course's shared `lms_media` cookie grant.

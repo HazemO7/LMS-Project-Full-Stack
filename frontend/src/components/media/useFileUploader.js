@@ -1,53 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { filesAPI } from '../../services/api';
-import { getAssetId } from './mediaFormatters';
-
-const extractUploadBatch = (fileList, multiple) => {
-  const files = Array.from(fileList || []);
-  if (files.length === 0) return [];
-  return multiple ? files : [files[0]];
-};
-
-const shouldReportUploadError = (err, isMounted) => {
-  if (!isMounted) return false;
-  return err?.code !== 'ABORTED';
-};
-
-const finalizeUploadedAsset = ({ asset, mountedRef, onUploadedRef }) => {
-  const assetId = getAssetId(asset);
-  if (!mountedRef.current) {
-    if (assetId) filesAPI.deleteFile(assetId).catch(() => {});
-    return;
-  }
-  if (asset) onUploadedRef.current?.(asset);
-};
-
-const deletePendingAssetOnServer = async (assetId) => {
-  try {
-    await filesAPI.deleteFile(assetId);
-    return { ok: true, message: '' };
-  } catch (err) {
-    if (err.status === 404) return { ok: true, message: '' };
-    return { ok: false, message: err.message || '' };
-  }
-};
-
-const runSingleUpload = async ({ file, courseId, refs, onProgress }) => {
-  const controller = new AbortController();
-  refs.abortControllerRef.current = controller;
-  try {
-    const res = await filesAPI.upload(file, courseId, onProgress, { signal: controller.signal });
-    finalizeUploadedAsset({
-      asset: res?.data || res,
-      mountedRef: refs.mountedRef,
-      onUploadedRef: refs.onUploadedRef,
-    });
-  } finally {
-    if (refs.abortControllerRef.current === controller) {
-      refs.abortControllerRef.current = null;
-    }
-  }
-};
+import {
+  abortActiveUpload,
+  normalizeExistingFiles,
+  notifyUploadingState,
+  performAssetRemoval,
+  performBatchUpload,
+} from './fileUploaderActions';
 
 const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange }) => {
   const fileInputRef = useRef(null);
@@ -67,8 +25,8 @@ const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange }) => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      onUploadingChangeRef.current?.(false);
-      abortControllerRef.current?.abort();
+      notifyUploadingState(onUploadingChangeRef, false);
+      abortActiveUpload(abortControllerRef);
       abortControllerRef.current = null;
     };
   }, []);
@@ -86,73 +44,35 @@ const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange }) => {
 const useUploadBatch = ({ courseId, multiple, disabled, refs, setError, t }) => {
   const [uploadingFile, setUploadingFile] = useState('');
   const [progress, setProgress] = useState(0);
-  const { onUploadingChangeRef, mountedRef, fileInputRef, abortControllerRef } = refs;
+  const { onUploadingChangeRef, abortControllerRef } = refs;
 
   useEffect(() => {
-    onUploadingChangeRef.current?.(Boolean(uploadingFile));
+    notifyUploadingState(onUploadingChangeRef, Boolean(uploadingFile));
   }, [onUploadingChangeRef, uploadingFile]);
 
-  const resetUploadProgress = () => {
-    if (!mountedRef.current) return;
-    setUploadingFile('');
-    setProgress(0);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
+  const handleFilesSelected = (fileList) =>
+    performBatchUpload({
+      fileList,
+      courseId,
+      multiple,
+      disabled,
+      refs,
+      setUploadingFile,
+      setProgress,
+      setError,
+      t,
+    });
 
-  const handleFilesSelected = async (fileList) => {
-    if (!courseId || disabled) return;
-    const batch = extractUploadBatch(fileList, multiple);
-    if (batch.length === 0) return;
-
-    setError('');
-    try {
-      for (const file of batch) {
-        if (!mountedRef.current) break;
-        setUploadingFile(file.name);
-        setProgress(0);
-        await runSingleUpload({ file, courseId, refs, onProgress: setProgress });
-      }
-    } catch (err) {
-      if (shouldReportUploadError(err, mountedRef.current)) {
-        setError(err.message || t('media.uploadFailed'));
-      }
-    } finally {
-      resetUploadProgress();
-    }
-  };
-
-  const handleCancelUpload = () => {
-    abortControllerRef.current?.abort();
-  };
+  const handleCancelUpload = () => abortActiveUpload(abortControllerRef);
 
   return { uploadingFile, progress, handleFilesSelected, handleCancelUpload };
 };
 
 const useAssetRemoval = ({ refs, setError, t }) => {
   const [removingId, setRemovingId] = useState('');
-  const { mountedRef, onRemoveRef } = refs;
 
-  const removePendingAsset = async (assetId) => {
-    setRemovingId(assetId);
-    const result = await deletePendingAssetOnServer(assetId);
-    if (!mountedRef.current) return false;
-    setRemovingId('');
-    if (result.ok) return true;
-    setError(result.message || t('media.deleteFailed'));
-    return false;
-  };
-
-  const handleRemoveAsset = async (asset) => {
-    const assetId = getAssetId(asset);
-    if (!assetId || !onRemoveRef.current) return;
-
-    setError('');
-    if (asset.status === 'pending') {
-      const deleted = await removePendingAsset(assetId);
-      if (!deleted) return;
-    }
-    if (mountedRef.current) onRemoveRef.current?.(asset);
-  };
+  const handleRemoveAsset = (asset) =>
+    performAssetRemoval({ asset, refs, setRemovingId, setError, t });
 
   return { removingId, handleRemoveAsset };
 };
@@ -161,6 +81,7 @@ export const useFileUploader = ({
   courseId,
   multiple,
   disabled,
+  existingFiles,
   onUploaded,
   onRemove,
   onUploadingChange,
@@ -171,6 +92,8 @@ export const useFileUploader = ({
   const refs = useUploaderRefs({ onUploaded, onRemove, onUploadingChange });
   const upload = useUploadBatch({ courseId, multiple, disabled, refs, setError, t });
   const removal = useAssetRemoval({ refs, setError, t });
+  const normalizedFiles = normalizeExistingFiles(existingFiles);
+  const isBusy = disabled || Boolean(upload.uploadingFile);
 
   return {
     fileInputRef: refs.fileInputRef,
@@ -178,6 +101,10 @@ export const useFileUploader = ({
     setDragActive,
     error,
     setError,
+    normalizedFiles,
+    isBusy,
+    isDropDisabled: isBusy || !courseId,
+    onRemoveAsset: onRemove ? removal.handleRemoveAsset : null,
     ...upload,
     ...removal,
   };
