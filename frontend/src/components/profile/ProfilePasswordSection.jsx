@@ -104,7 +104,7 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
       setPasswordSuccess(t('profile.pwUpdatedMsg'));
       resetPasswordForm();
       setTimeout(() => {
-        logoutUser();
+        logoutUser({ skipApi: true });
         navigate('/login', { replace: true, state: { passwordChanged: true } });
       }, 1500);
     } catch (err) {

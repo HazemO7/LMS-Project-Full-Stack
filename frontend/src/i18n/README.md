@@ -4,7 +4,7 @@
 Bilingual English (`en`) and Arabic (`ar`) translation dictionaries, pluralization formatters, and backend error-message translation helpers under `frontend/src/i18n`.
 
 ## Interface
-- `[translations.js:TRANSLATIONS]`: Exported dictionary object containing `'en'` and `'ar'` UI translation maps covering `nav.*` (including `nav.themeDarkAria`, `nav.themeLightAria`, `nav.breadcrumbAria`, `nav.switchToArabic`, `nav.switchToEnglish`, `nav.switchAria`), `role.*`, `footer.*`, `common.*`, `form.errorSummaryTitle`, `notFound.*`, `home.*`, `preview.*`, `about.*`, `contact.*`, `auth.*`, `pw.*`, `login.*`, `register.*`, `forgot.*`, `reset.*`, `courses.*`, `createCourse.*`, `player.*`, `profile.*`, `admin.*`, and `modal.*` keys.
+- `[translations.js:TRANSLATIONS]`: Exported dictionary object containing `'en'` and `'ar'` UI translation maps covering `nav.*` (including `nav.themeDarkAria`, `nav.themeLightAria`, `nav.breadcrumbAria`, `nav.switchToArabic`, `nav.switchToEnglish`, `nav.switchAria`), `role.*`, `footer.*`, `common.*`, `form.errorSummaryTitle`, `notFound.*`, `home.*`, `preview.*`, `about.*`, `contact.*`, `auth.*`, `pw.*`, `login.*`, `register.*`, `forgot.*`, `reset.*`, `courses.*`, `createCourse.*`, `courseStatus.*`, `player.*`, `profile.*`, `admin.*`, `modal.*`, and `media.*` keys with 100% EN/AR parity.
 - `[translations.js:formatPluralCount]`: Exported function `(count, noun, lang)` formatting localized singular and plural counts for `'course'`, `'module'`, and `'lesson'`.
 - `[translations.js:translateServerError]`: Exported function `(message, lang, fallbackKey)` mapping backend error messages and `'Network error:'` prefixes to Arabic via `SERVER_MESSAGE_AR` or resolving fallback keys from `TRANSLATIONS`.
 

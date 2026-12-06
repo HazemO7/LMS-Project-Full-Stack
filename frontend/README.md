@@ -21,7 +21,7 @@ If you are developing a production application, we recommend using TypeScript wi
 ## Interface
 - `[eslint.config.js:default]`: Exports the ESLint flat configuration array created via `defineConfig([...])`.
 - `[vite.config.js:default]`: Exports the Vite configuration object created via `defineConfig({...})`.
-- [src](./src/README.md): React 19 entry point (`main.jsx`, `App.jsx`), router shell, and 6 application subpackages (`components`, `context`, `i18n`, `pages`, `services`, `utils`).
+- [src](./src/README.md): React 19 entry point (`main.jsx`, `App.jsx`), router shell, and 7 application subpackages (`components`, `context`, `hooks`, `i18n`, `pages`, `services`, `utils`).
 
 ## Invariants
 - `[eslint.config.js:globalIgnores]`: Globally ignores the `dist` directory via `globalIgnores(['dist'])`.
@@ -30,6 +30,7 @@ If you are developing a production application, we recommend using TypeScript wi
 - `[eslint.config.js:languageOptions]`: Sets `ecmaVersion: 2020`, `globals: globals.browser`, and `parserOptions` (`ecmaVersion: 'latest'`, `ecmaFeatures: { jsx: true }`, `sourceType: 'module'`).
 - `[eslint.config.js:rules]`: Enforces `'no-unused-vars'` at `'error'` severity with `varsIgnorePattern: '^[A-Z_]'`.
 - `[vite.config.js:plugins]`: Registers `[react(), tailwindcss()]` from `@vitejs/plugin-react` and `@tailwindcss/vite`.
+- `[vite.config.js:server.proxy]`: Proxies `'/api'` requests to `'http://localhost:8000'` with `changeOrigin: true` so local Vite dev runs same-origin with `/api/files` cookies and PDF embeds.
 
 ## Side Effects
 - None (build and lint configuration modules only; runtime browser side effects are isolated under `./src/README.md`).

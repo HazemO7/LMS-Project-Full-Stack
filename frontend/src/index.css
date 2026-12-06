@@ -240,3 +240,8 @@ html.dark textarea:focus-visible {
   outline: 2px solid #2dd4bf;
   outline-offset: 2px;
 }
+
+html.dark .pdf-badge-icon {
+  background-color: rgba(220, 38, 38, 0.22);
+  color: #fca5a5;
+}

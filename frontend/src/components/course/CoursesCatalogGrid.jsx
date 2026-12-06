@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, CheckCircle, Plus, Trash } from '@phosphor-icons/react';
+import { filesAPI } from '../../services/api';
+import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
 
 const CARD_ACCENTS = [
   { topBar: 'bg-[#0D9488]', pill: 'bg-[#CCFBF1] text-[#0F766E]' },
@@ -84,6 +86,27 @@ const CoursesEmptyState = ({ content, onBrowseAll, onClearSearch, t }) => (
   </div>
 );
 
+const CourseCardCover = ({ course, thumbId, failedThumbId, onThumbError }) => {
+  if (!thumbId || failedThumbId === thumbId) {
+    return (
+      <div className="flex h-36 w-full items-center justify-center border-b border-[#CCFBF1] bg-[#E6F7F5] text-[#0F766E]">
+        <BookOpen size={30} weight="duotone" aria-hidden="true" />
+      </div>
+    );
+  }
+  return (
+    <div className="h-36 w-full overflow-hidden border-b border-[#CCFBF1] bg-[#E6F7F5]">
+      <img
+        src={filesAPI.getFileUrl(thumbId)}
+        alt={course.title}
+        loading="lazy"
+        onError={() => onThumbError(thumbId)}
+        className="h-full w-full object-cover"
+      />
+    </div>
+  );
+};
+
 const CourseCatalogCard = ({
   course,
   idx,
@@ -94,27 +117,43 @@ const CourseCatalogCard = ({
   formatCount,
   t,
 }) => {
+  const [failedThumbId, setFailedThumbId] = useState('');
   const id = course._id || course.id;
+  const thumbId = getAssetId(course.thumbnail);
   const moduleCount = Array.isArray(course.modules) ? course.modules.length : 0;
   const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
   const ctaLabel = getCourseCtaLabel({ userToken, isEnrolled, manageable, t });
+  const statusMeta = manageable && course.status ? getCourseStatusMeta(course.status) : null;
 
   return (
     <article className="flex flex-col justify-between overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#0D9488] hover:shadow-md">
       <div>
         <div className={`h-1.5 w-full ${accent.topBar}`} />
+        <CourseCardCover
+          course={course}
+          thumbId={thumbId}
+          failedThumbId={failedThumbId}
+          onThumbError={setFailedThumbId}
+        />
         <div className="p-6">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`rounded-md px-2.5 py-1 font-mono-tabular text-xs font-semibold ${accent.pill}`}>
               {formatCount(moduleCount, 'module')}
             </span>
 
-            {isEnrolled && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#D1FAE5] px-2.5 py-1 text-xs font-semibold text-[#065F46] ring-1 ring-[#A7F3D0]">
-                <CheckCircle size={13} weight="fill" aria-hidden="true" />
-                {t('courses.enrolledBadge')}
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {statusMeta && (
+                <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}>
+                  {t(statusMeta.key)}
+                </span>
+              )}
+              {isEnrolled && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-[#D1FAE5] px-2.5 py-1 text-xs font-semibold text-[#065F46] ring-1 ring-[#A7F3D0]">
+                  <CheckCircle size={13} weight="fill" aria-hidden="true" />
+                  {t('courses.enrolledBadge')}
+                </span>
+              )}
+            </div>
           </div>
 
           <h2 className="mt-3 line-clamp-2 text-start font-display text-lg font-semibold leading-snug text-[#0D2E2F]">
