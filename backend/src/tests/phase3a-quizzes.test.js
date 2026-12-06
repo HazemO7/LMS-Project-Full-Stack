@@ -3,10 +3,17 @@ const mongoose = require("mongoose");
 const app = require("../../app");
 const Course = require("../models/Course");
 const Module = require("../models/Module");
+const User = require("../models/User");
 const Quiz = require("../models/Quiz");
 const QuizAttempt = require("../models/QuizAttempt");
 const Enrollment = require("../models/Enrollment");
 const GovernanceLock = require("../models/GovernanceLock");
+const quizService = require("../services/quizService");
+const {
+    validateQuizQuestions,
+    stripQuestionsForStudent,
+    gradeAttemptAnswers,
+} = require("../services/quizGradingService");
 const {
     createUserWithToken,
     registerQuizTestLifecycle,
@@ -320,5 +327,100 @@ describe("PR #3a: Backend Quizzes, Auto-Grading, Lazy Expiry & Lock TTL", () => 
         const a2 = (await startAttemptViaApi(stuAuth.token, created.body.data._id)).body.data.attempt._id;
         const tooManyOpts = Array.from({ length: 21 }, () => String(new mongoose.Types.ObjectId()));
         expect((await submitAttemptViaApi(stuAuth.token, a2, [{ questionId: q0._id, selectedOptionIds: tooManyOpts }])).statusCode).toBe(400);
+    });
+
+    it("covers quizGradingService edge validations, default order stripping, and duplicate questionId", async () => {
+        const { instAuth, course } = await setupQuizCourseFixture();
+        const quiz = (await createQuizViaApi(instAuth.token, course._id)).body.data;
+
+        expect(() => validateQuizQuestions(null)).toThrow("between 1 and 100");
+        expect(() => validateQuizQuestions([])).toThrow("between 1 and 100");
+        expect(() => validateQuizQuestions([{ type: "essay", prompt: "P", options: [] }])).toThrow("unsupported");
+        expect(() => validateQuizQuestions([{ type: "single_choice", prompt: "P", points: 1.5, options: [{ text: "A", isCorrect: true }, { text: "B" }] }])).toThrow("integer");
+        expect(() => validateQuizQuestions([{ type: "single_choice", prompt: "P", points: 0, options: [{ text: "A", isCorrect: true }, { text: "B" }] }])).toThrow("integer");
+
+        const stripped = stripQuestionsForStudent(quiz.questions);
+        expect(stripped.map((q) => String(q._id))).toEqual(quiz.questions.map((q) => String(q._id)));
+
+        const qId = String(quiz.questions[0]._id);
+        expect(() => gradeAttemptAnswers(quiz, [{ questionId: qId, selectedOptionIds: [] }, { questionId: qId, selectedOptionIds: [] }], 70)).toThrow("Duplicate questionId");
+    });
+
+    it("covers invalid IDs, ownership/module/status errors, active attempt GET, and past-grace submit", async () => {
+        const { instAuth, otherInstAuth, stuAuth, outsiderAuth, course } = await setupQuizCourseFixture();
+        expect((await request(app).get("/api/quizzes/bad-id").set("Authorization", `Bearer ${stuAuth.token}`)).statusCode).toBe(400);
+        expect((await createQuizViaApi(otherInstAuth.token, course._id)).statusCode).toBe(403);
+        expect((await createQuizViaApi(instAuth.token, course._id, { module: String(new mongoose.Types.ObjectId()) })).statusCode).toBe(400);
+
+        const quiz = (await createQuizViaApi(instAuth.token, course._id, { timeLimitMinutes: 5 })).body.data;
+        expect((await request(app).get(`/api/quizzes/${quiz._id}`).set("Authorization", `Bearer ${otherInstAuth.token}`)).statusCode).toBe(403);
+
+        const attId = (await startAttemptViaApi(stuAuth.token, quiz._id)).body.data.attempt._id;
+        expect((await request(app).get(`/api/quizzes/attempts/${attId}`).set("Authorization", `Bearer ${stuAuth.token}`)).statusCode).toBe(200);
+        expect((await request(app).get(`/api/quizzes/attempts/${attId}`).set("Authorization", `Bearer ${outsiderAuth.token}`)).statusCode).toBe(403);
+        expect((await submitAttemptViaApi(outsiderAuth.token, attId, [])).statusCode).toBe(403);
+
+        await QuizAttempt.updateOne({ _id: attId }, { $set: { expiresAt: new Date(Date.now() - 45_000) } });
+        const expSub = await submitAttemptViaApi(stuAuth.token, attId, buildCorrectAnswersForQuiz(quiz));
+        expect(expSub.body.data.attempt.status).toBe("expired");
+        expect((await request(app).get(`/api/quizzes/${quiz._id}`).set("Authorization", `Bearer ${stuAuth.token}`)).body.data.attempts).toHaveLength(1);
+
+        await Course.updateOne({ _id: course._id }, { $set: { status: "draft" } });
+        expect((await request(app).get(`/api/quizzes/${quiz._id}`).set("Authorization", `Bearer ${stuAuth.token}`)).statusCode).toBe(403);
+    });
+
+    it("enforces suspended and role actor guards across quizService entrypoints", async () => {
+        const { instAuth, otherInstAuth, course } = await setupQuizCourseFixture();
+        const quiz = (await createQuizViaApi(instAuth.token, course._id)).body.data;
+
+        await expect(quizService.listCourseQuizzes(course._id, otherInstAuth.user)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(quizService.getQuizDetail(quiz._id, otherInstAuth.user)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(quizService.startQuizAttempt(quiz._id, instAuth.user._id)).rejects.toMatchObject({ statusCode: 403 });
+
+        await User.updateOne({ _id: instAuth.user._id }, { $set: { isActive: false } });
+        await expect(quizService.createQuiz({ course: String(course._id), title: "X", questions: buildSampleQuestions() }, instAuth.user._id)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(quizService.listCourseQuizzes(course._id, instAuth.user)).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("recovers standalone hasAttempts and cleans up orphan attempts under concurrent races", async () => {
+        const { instAuth, stuAuth, course } = await setupQuizCourseFixture();
+        const quiz = (await createQuizViaApi(instAuth.token, course._id, { maxAttempts: 2 })).body.data;
+
+        jest.spyOn(QuizAttempt, "create").mockRejectedValueOnce(new Error("insert boom"));
+        await expect(quizService.startQuizAttempt(quiz._id, stuAuth.user._id)).rejects.toThrow("insert boom");
+        expect((await Quiz.findById(quiz._id)).hasAttempts).toBe(false);
+
+        jest.spyOn(Enrollment, "exists").mockResolvedValueOnce(true).mockResolvedValueOnce(null);
+        await expect(quizService.startQuizAttempt(quiz._id, stuAuth.user._id)).rejects.toMatchObject({ statusCode: 403 });
+        expect(await QuizAttempt.countDocuments({ quiz: quiz._id })).toBe(0);
+        expect((await Quiz.findById(quiz._id)).hasAttempts).toBe(false);
+
+        const att = (await startAttemptViaApi(stuAuth.token, quiz._id)).body.data.attempt;
+        await submitAttemptViaApi(stuAuth.token, att._id, buildWrongAnswersForQuiz(quiz));
+        jest.spyOn(Quiz, "findOneAndUpdate").mockResolvedValueOnce({ ...quiz, _id: new mongoose.Types.ObjectId(quiz._id), maxAttempts: 1 });
+        await expect(quizService.startQuizAttempt(quiz._id, stuAuth.user._id)).rejects.toMatchObject({ statusCode: 403 });
+
+        const att2 = (await startAttemptViaApi(stuAuth.token, quiz._id)).body.data.attempt;
+        jest.spyOn(QuizAttempt, "findOneAndUpdate").mockResolvedValueOnce(null);
+        await expect(quizService.submitQuizAttempt(att2._id, [], stuAuth.user._id)).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    it("handles concurrent quiz unpublish and deletion during updateQuiz and startQuizAttempt", async () => {
+        const { instAuth, stuAuth, course } = await setupQuizCourseFixture();
+        const quiz = (await createQuizViaApi(instAuth.token, course._id)).body.data;
+
+        jest.spyOn(Quiz, "findOneAndUpdate").mockResolvedValueOnce(null);
+        await expect(quizService.updateQuiz(quiz._id, { title: "Gone" }, instAuth.user._id)).rejects.toMatchObject({ statusCode: 404 });
+
+        jest.spyOn(Quiz, "findOneAndUpdate").mockResolvedValueOnce(null);
+        await expect(quizService.startQuizAttempt(quiz._id, stuAuth.user._id)).rejects.toMatchObject({ statusCode: 403 });
+
+        jest.spyOn(Quiz, "findOneAndUpdate").mockResolvedValueOnce(null);
+        jest.spyOn(Quiz, "exists").mockResolvedValueOnce(null);
+        await expect(quizService.startQuizAttempt(quiz._id, stuAuth.user._id)).rejects.toMatchObject({ statusCode: 404 });
+
+        jest.spyOn(Quiz, "exists").mockResolvedValueOnce(null);
+        await expect(quizService.startQuizAttempt(quiz._id, stuAuth.user._id)).rejects.toMatchObject({ statusCode: 404 });
+        expect(await QuizAttempt.countDocuments({ quiz: quiz._id })).toBe(0);
     });
 });

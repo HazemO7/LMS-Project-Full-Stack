@@ -63,6 +63,10 @@ const registerQuizTestLifecycle = () => {
     beforeEach(async () => {
         await clearQuizCollections();
     });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
 };
 
 const buildSampleQuestions = () => [
