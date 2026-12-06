@@ -84,6 +84,19 @@ const assertCourseOwnership = (course, actor) => {
     }
 };
 
+const assertQuizPublished = (quiz) => {
+    if (!quiz.isPublished) {
+        throw new AppError("Quiz is not currently available", 403);
+    }
+};
+
+const assertUnderAttemptCap = (maxAttempts, finalizedCount) => {
+    if (maxAttempts <= 0) return;
+    if (finalizedCount >= maxAttempts) {
+        throw new AppError("Maximum quiz attempts reached", 403);
+    }
+};
+
 const assertStudentCourseAccess = async (studentId, course) => {
     if (!isPublishedOrUnsetCourse(course)) {
         throw new AppError("Course is not currently available", 403);
@@ -130,29 +143,38 @@ const buildExpiredAttemptUpdate = (expiresAt) => ({
     gradedItems: [],
 });
 
+const buildOverdueAttemptFilter = ({ courseId, studentId, quizId }) => {
+    const filter = {
+        student: studentId,
+        status: "in_progress",
+        expiresAt: { $ne: null, $lt: new Date(Date.now() - GRACE_WINDOW_MS) },
+    };
+    if (courseId) filter.course = courseId;
+    if (quizId) filter.quiz = quizId;
+    return filter;
+};
+
+const expireSingleOverdueAttempt = async (item) => {
+    const updated = await QuizAttempt.findOneAndUpdate(
+        { _id: item._id, status: "in_progress" },
+        { $set: buildExpiredAttemptUpdate(item.expiresAt) },
+        { returnDocument: "after" }
+    );
+    return updated ? 1 : 0;
+};
+
 /**
  * Lazily expires overdue in_progress attempts past expiresAt + 30s grace window.
  */
 const expireOverdueAttemptsForStudent = async ({ courseId, studentId, quizId } = {}) => {
     if (!studentId) return 0;
-    const cutoff = new Date(Date.now() - GRACE_WINDOW_MS);
-    const filter = {
-        student: studentId,
-        status: "in_progress",
-        expiresAt: { $ne: null, $lt: cutoff },
-    };
-    if (courseId) filter.course = courseId;
-    if (quizId) filter.quiz = quizId;
+    const overdue = await QuizAttempt.find(
+        buildOverdueAttemptFilter({ courseId, studentId, quizId })
+    ).select("_id expiresAt");
 
-    const overdue = await QuizAttempt.find(filter).select("_id expiresAt");
     let expiredCount = 0;
     for (const item of overdue) {
-        const updated = await QuizAttempt.findOneAndUpdate(
-            { _id: item._id, status: "in_progress" },
-            { $set: buildExpiredAttemptUpdate(item.expiresAt) },
-            { returnDocument: "after" }
-        );
-        if (updated) expiredCount += 1;
+        expiredCount += await expireSingleOverdueAttempt(item);
     }
     return expiredCount;
 };
@@ -281,9 +303,7 @@ const buildCompactAttemptSummary = (attempt) => ({
 
 const getQuizDetailForStudent = async (quiz, course, studentId) => {
     await assertStudentCourseAccess(studentId, course);
-    if (!quiz.isPublished) {
-        throw new AppError("Quiz is not currently available", 403);
-    }
+    assertQuizPublished(quiz);
     await expireOverdueAttemptsForStudent({ courseId: course._id, studentId, quizId: quiz._id });
 
     const attempts = await QuizAttempt.find({ quiz: quiz._id, student: studentId }).sort({ attemptNumber: -1 });
@@ -458,19 +478,34 @@ const insertAttemptWithRecovery = async ({ lockedQuiz, courseId, studentId, atte
     }
 };
 
+const resolveIntegrityError = ({ quizExists, activeUserExists, enrolled }) => {
+    if (!quizExists) return new AppError("Quiz not found", 404);
+    if (!activeUserExists) return new AppError("User account is no longer active", 401);
+    if (!enrolled) return new AppError("You must be enrolled to access this course content", 403);
+    return null;
+};
+
 const verifyPostInsertIntegrity = async ({ attempt, quizId, courseId, studentId, wasUnlocked }) => {
     const [quizExists, activeUserExists, enrolled] = await Promise.all([
         Quiz.exists({ _id: quizId }),
         User.exists({ _id: studentId, isActive: { $ne: false } }),
         Enrollment.exists({ user: studentId, course: courseId }),
     ]);
-    if (quizExists && activeUserExists && enrolled) return;
+    const integrityError = resolveIntegrityError({ quizExists, activeUserExists, enrolled });
+    if (!integrityError) return;
 
     await QuizAttempt.deleteOne({ _id: attempt._id }).catch(() => {});
     if (quizExists) await releaseUnusedAttemptLock(quizId, wasUnlocked);
-    if (!quizExists) throw new AppError("Quiz not found", 404);
-    if (!activeUserExists) throw new AppError("User account is no longer active", 401);
-    throw new AppError("You must be enrolled to access this course content", 403);
+    throw integrityError;
+};
+
+const assertClaimedQuizCap = async (lockedQuiz, finalizedCount, wasUnlocked) => {
+    try {
+        assertUnderAttemptCap(lockedQuiz.maxAttempts, finalizedCount);
+    } catch (error) {
+        await releaseUnusedAttemptLock(lockedQuiz._id, wasUnlocked);
+        throw error;
+    }
 };
 
 const createNewStudentAttempt = async (quiz, courseId, studentId) => {
@@ -479,16 +514,11 @@ const createNewStudentAttempt = async (quiz, courseId, studentId) => {
         student: studentId,
         status: { $in: ["submitted", "expired"] },
     });
-    if (quiz.maxAttempts > 0 && finalizedCount >= quiz.maxAttempts) {
-        throw new AppError("Maximum quiz attempts reached", 403);
-    }
+    assertUnderAttemptCap(quiz.maxAttempts, finalizedCount);
 
     const wasUnlocked = !quiz.hasAttempts;
     const lockedQuiz = await claimQuizForAttempt(quiz._id);
-    if (lockedQuiz.maxAttempts > 0 && finalizedCount >= lockedQuiz.maxAttempts) {
-        await releaseUnusedAttemptLock(lockedQuiz._id, wasUnlocked);
-        throw new AppError("Maximum quiz attempts reached", 403);
-    }
+    await assertClaimedQuizCap(lockedQuiz, finalizedCount, wasUnlocked);
 
     const attemptNumber = await computeNextAttemptNumber(lockedQuiz._id, studentId);
     const attempt = await insertAttemptWithRecovery({
@@ -516,9 +546,7 @@ const startQuizAttempt = (quizId, userId) => {
         const quiz = await loadQuizOrFail(quizId);
         const course = await loadCourseOrFail(quiz.course);
         await assertStudentCourseAccess(actor._id, course);
-        if (!quiz.isPublished) {
-            throw new AppError("Quiz is not currently available", 403);
-        }
+        assertQuizPublished(quiz);
 
         await expireOverdueAttemptsForStudent({ courseId: course._id, studentId: actor._id, quizId: quiz._id });
         const existing = await QuizAttempt.findOne({ quiz: quiz._id, student: actor._id, status: "in_progress" });
@@ -537,33 +565,34 @@ const authorizeAttemptReader = async (attempt, course, quiz, actor) => {
         throw new AppError("Not authorized to view this quiz attempt", 403);
     }
     await assertStudentCourseAccess(actor._id, course);
-    if (!quiz.isPublished) {
-        throw new AppError("Quiz is not currently available", 403);
-    }
+    assertQuizPublished(quiz);
     return false;
+};
+
+const refreshInProgressAttempt = async (attempt, courseId, quizId) => {
+    if (attempt.status !== "in_progress") return attempt;
+    await expireOverdueAttemptsForStudent({
+        courseId,
+        studentId: attempt.student,
+        quizId,
+    });
+    const refreshed = await QuizAttempt.findById(attempt._id);
+    if (!refreshed) throw new AppError("Quiz attempt not found", 404);
+    return refreshed;
 };
 
 const getQuizAttempt = async (attemptId, user) => {
     assertValidObjectId(attemptId, "attempt ID");
-    let attempt = await QuizAttempt.findById(attemptId);
-    if (!attempt) throw new AppError("Quiz attempt not found", 404);
+    const initialAttempt = await QuizAttempt.findById(attemptId);
+    if (!initialAttempt) throw new AppError("Quiz attempt not found", 404);
 
     const [quiz, course, actor] = await Promise.all([
-        loadQuizOrFail(attempt.quiz),
-        loadCourseOrFail(attempt.course),
+        loadQuizOrFail(initialAttempt.quiz),
+        loadCourseOrFail(initialAttempt.course),
         resolveQuizReaderActor(user._id),
     ]);
-    const isManager = await authorizeAttemptReader(attempt, course, quiz, actor);
-
-    if (attempt.status === "in_progress") {
-        await expireOverdueAttemptsForStudent({
-            courseId: course._id,
-            studentId: attempt.student,
-            quizId: quiz._id,
-        });
-        attempt = await QuizAttempt.findById(attempt._id);
-        if (!attempt) throw new AppError("Quiz attempt not found", 404);
-    }
+    const isManager = await authorizeAttemptReader(initialAttempt, course, quiz, actor);
+    const attempt = await refreshInProgressAttempt(initialAttempt, course._id, quiz._id);
 
     if (attempt.status === "in_progress") {
         return buildInProgressAttemptResponse(attempt, quiz.questions);
@@ -578,40 +607,52 @@ const getQuizAttempt = async (attemptId, user) => {
     };
 };
 
-const loadSubmittableAttemptContext = async (attemptId, studentId) => {
-    const attempt = await QuizAttempt.findById(attemptId);
+const assertStudentOwnsInProgressAttempt = (attempt, studentId) => {
     if (!attempt) throw new AppError("Quiz attempt not found", 404);
     if (!attempt.student.equals(studentId)) {
         throw new AppError("Not authorized to submit this quiz attempt", 403);
     }
+    if (attempt.status !== "in_progress") {
+        throw new AppError("Quiz attempt has already been finalized", 409);
+    }
+};
+
+const loadSubmittableAttemptContext = async (attemptId, studentId) => {
+    const attempt = await QuizAttempt.findById(attemptId);
+    assertStudentOwnsInProgressAttempt(attempt, studentId);
 
     const [quiz, course] = await Promise.all([
         loadQuizOrFail(attempt.quiz),
         loadCourseOrFail(attempt.course),
     ]);
     await assertStudentCourseAccess(studentId, course);
-    if (!quiz.isPublished) {
-        throw new AppError("Quiz is not currently available", 403);
-    }
-    if (attempt.status !== "in_progress") {
-        throw new AppError("Quiz attempt has already been finalized", 409);
-    }
+    assertQuizPublished(quiz);
     return { attempt, quiz };
 };
 
-const isAttemptPastGraceWindow = (attempt, now) =>
-    Boolean(attempt.expiresAt && now.getTime() > attempt.expiresAt.getTime() + GRACE_WINDOW_MS);
+const isAttemptPastGraceWindow = (attempt, now) => {
+    if (!attempt.expiresAt) return false;
+    return now.getTime() > attempt.expiresAt.getTime() + GRACE_WINDOW_MS;
+};
+
+const buildSubmissionUpdateSet = (attempt, quiz, answers) => {
+    const now = new Date();
+    if (isAttemptPastGraceWindow(attempt, now)) {
+        return buildExpiredAttemptUpdate(attempt.expiresAt);
+    }
+    return {
+        status: "submitted",
+        submittedAt: now,
+        ...gradeAttemptAnswers(quiz, answers, attempt.passingScoreSnapshot),
+    };
+};
 
 const submitQuizAttempt = (attemptId, answers, userId) => {
     assertValidObjectId(attemptId, "attempt ID");
     return runOptionalTransaction(async () => {
         const actor = await resolveActiveStudent(userId);
         const { attempt, quiz } = await loadSubmittableAttemptContext(attemptId, actor._id);
-
-        const now = new Date();
-        const updateSet = isAttemptPastGraceWindow(attempt, now)
-            ? buildExpiredAttemptUpdate(attempt.expiresAt)
-            : { status: "submitted", submittedAt: now, ...gradeAttemptAnswers(quiz, answers, attempt.passingScoreSnapshot) };
+        const updateSet = buildSubmissionUpdateSet(attempt, quiz, answers);
 
         const updated = await QuizAttempt.findOneAndUpdate(
             { _id: attempt._id, student: actor._id, status: "in_progress" },

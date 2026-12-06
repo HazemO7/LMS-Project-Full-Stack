@@ -7,28 +7,41 @@ const QUESTION_RULES = {
     true_false: { minOptions: 2, maxOptions: 2, minCorrect: 1, maxCorrect: 1 },
 };
 
+const isOutOfRange = (value, min, max) => value < min || value > max;
+
 const validateQuestionPoints = (question, label) => {
     const points = question.points ?? 1;
-    if (!Number.isInteger(points) || points < 1 || points > 100) {
+    if (!Number.isInteger(points)) {
         throw new AppError(`${label} points must be an integer between 1 and 100`, 400);
+    }
+    if (isOutOfRange(points, 1, 100)) {
+        throw new AppError(`${label} points must be an integer between 1 and 100`, 400);
+    }
+};
+
+const validateOptionCount = (options, rule, questionType, label) => {
+    if (isOutOfRange(options.length, rule.minOptions, rule.maxOptions)) {
+        throw new AppError(
+            `${label} (${questionType}) must have between ${rule.minOptions} and ${rule.maxOptions} options`,
+            400
+        );
+    }
+};
+
+const validateCorrectOptionCount = (options, rule, questionType, label) => {
+    const correctCount = options.filter((opt) => opt.isCorrect === true).length;
+    if (isOutOfRange(correctCount, rule.minCorrect, rule.maxCorrect)) {
+        throw new AppError(
+            `${label} (${questionType}) must mark between ${rule.minCorrect} and ${rule.maxCorrect} correct option(s)`,
+            400
+        );
     }
 };
 
 const validateQuestionOptions = (question, rule, label) => {
     const options = Array.isArray(question.options) ? question.options : [];
-    if (options.length < rule.minOptions || options.length > rule.maxOptions) {
-        throw new AppError(
-            `${label} (${question.type}) must have between ${rule.minOptions} and ${rule.maxOptions} options`,
-            400
-        );
-    }
-    const correctCount = options.filter((opt) => opt.isCorrect === true).length;
-    if (correctCount < rule.minCorrect || correctCount > rule.maxCorrect) {
-        throw new AppError(
-            `${label} (${question.type}) must mark between ${rule.minCorrect} and ${rule.maxCorrect} correct option(s)`,
-            400
-        );
-    }
+    validateOptionCount(options, rule, question.type, label);
+    validateCorrectOptionCount(options, rule, question.type, label);
 };
 
 const validateSingleQuestion = (question, index) => {
@@ -45,7 +58,10 @@ const validateSingleQuestion = (question, index) => {
  * Validates all quiz questions against uniform option-set rules.
  */
 const validateQuizQuestions = (questions) => {
-    if (!Array.isArray(questions) || questions.length < 1 || questions.length > 100) {
+    if (!Array.isArray(questions)) {
+        throw new AppError("Quiz must contain between 1 and 100 questions", 400);
+    }
+    if (isOutOfRange(questions.length, 1, 100)) {
         throw new AppError("Quiz must contain between 1 and 100 questions", 400);
     }
     questions.forEach(validateSingleQuestion);
@@ -82,34 +98,37 @@ const stripSingleQuestionForStudent = (question) => ({
     })),
 });
 
+const resolveOrderedQuestionIds = (questions, questionOrder) => {
+    if (Array.isArray(questionOrder) && questionOrder.length > 0) {
+        return questionOrder.map(String);
+    }
+    return (questions || []).map((q) => String(q._id));
+};
+
 /**
  * Projects ordered quiz questions for an active student attempt, stripping answer keys and explanations.
  */
 const stripQuestionsForStudent = (questions, questionOrder = []) => {
     const byId = new Map((questions || []).map((q) => [String(q._id), q]));
-    const orderedIds = Array.isArray(questionOrder) && questionOrder.length > 0
-        ? questionOrder.map(String)
-        : (questions || []).map((q) => String(q._id));
+    const orderedIds = resolveOrderedQuestionIds(questions, questionOrder);
 
-    const result = [];
-    for (const id of orderedIds) {
-        const question = byId.get(id);
-        if (question) result.push(stripSingleQuestionForStudent(question));
-    }
-    return result;
+    return orderedIds
+        .map((id) => byId.get(id))
+        .filter(Boolean)
+        .map(stripSingleQuestionForStudent);
 };
+
+const toNormalizedIdSet = (ids) =>
+    new Set(Array.from(ids || [], (id) => String(id).toLowerCase()));
 
 /**
  * Set-normalized exact equality for option ID collections across all question types.
  */
 const areOptionSetsEqual = (selectedIds, correctIds) => {
-    const selectedSet = new Set(Array.from(selectedIds || [], (id) => String(id).toLowerCase()));
-    const correctSet = new Set(Array.from(correctIds || [], (id) => String(id).toLowerCase()));
+    const selectedSet = toNormalizedIdSet(selectedIds);
+    const correctSet = toNormalizedIdSet(correctIds);
     if (selectedSet.size !== correctSet.size) return false;
-    for (const id of selectedSet) {
-        if (!correctSet.has(id)) return false;
-    }
-    return true;
+    return Array.from(selectedSet).every((id) => correctSet.has(id));
 };
 
 const buildAnswerMap = (answers = []) => {
@@ -171,8 +190,11 @@ const gradeAttemptAnswers = (quiz, answers, passingScoreSnapshot) => {
 /**
  * Computes quiz-level answer-key reveal eligibility for a student.
  */
-const computeCanRevealAnswers = ({ hasPassedAnyAttempt, maxAttempts, finalizedCount }) =>
-    Boolean(hasPassedAnyAttempt || (maxAttempts > 0 && finalizedCount >= maxAttempts));
+const computeCanRevealAnswers = ({ hasPassedAnyAttempt, maxAttempts, finalizedCount }) => {
+    if (hasPassedAnyAttempt) return true;
+    if (maxAttempts <= 0) return false;
+    return finalizedCount >= maxAttempts;
+};
 
 /**
  * Projects a QuizAttempt document, omitting gradedItems whenever answer reveal is not permitted.
