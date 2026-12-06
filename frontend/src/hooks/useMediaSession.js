@@ -176,7 +176,7 @@ const useSessionRefresh = ({
 }) =>
   useCallback(async () => {
     clearRefreshTimer();
-    if (!sessionKey || !visitKey) return false;
+    if (!visitKey) return false;
     try {
       const res = await requestMediaSession(courseId, sessionKey);
       return applySessionSuccess(res, visitKey);
@@ -223,7 +223,7 @@ const useSessionLifecycle = ({
     expiresAtRef.current = 0;
     transientRetryRef.current = 0;
 
-    if (courseId && sessionKey && visitKey) {
+    if (visitKey) {
       retainSessionKey(sessionKey);
       requestMediaSession(courseId, sessionKey)
         .then((res) => applySessionSuccess(res, visitKey))

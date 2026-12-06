@@ -70,8 +70,19 @@ const DownloadableFileCard = ({ file, canAccess, t }) => {
   );
 };
 
+const isValidExternalLink = (link) => {
+  if (!link || !link.title) return false;
+  return isSafeExternalUrl(link.url);
+};
+
+const getValidExternalLinks = (links) =>
+  Array.isArray(links) ? links.filter(isValidExternalLink) : [];
+
+const hasAnyAttachments = ({ pdfDocs, images, otherFiles }) =>
+  pdfDocs.length + images.length + otherFiles.length > 0;
+
 const ExternalLinksList = ({ links, t }) => {
-  const validLinks = (links || []).filter((link) => link && link.title && isSafeExternalUrl(link.url));
+  const validLinks = getValidExternalLinks(links);
   if (validLinks.length === 0) return null;
 
   return (
@@ -103,6 +114,40 @@ const ExternalLinksList = ({ links, t }) => {
   );
 };
 
+const AttachmentsListPanel = ({ pdfDocs, images, otherFiles, sessionReady, mediaError, t }) => {
+  if (!hasAnyAttachments({ pdfDocs, images, otherFiles })) return null;
+  const canDownload = Boolean(sessionReady && !mediaError);
+  return (
+    <div className="space-y-4">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A6F70]">
+        {t('media.attachmentsHeading')}
+      </h3>
+      {pdfDocs.map((doc, idx) => (
+        <PdfViewerCard
+          key={getAssetId(doc)}
+          file={doc}
+          sessionReady={sessionReady}
+          mediaError={mediaError}
+          defaultExpanded={idx === 0}
+        />
+      ))}
+      <ImageLightboxGallery
+        images={images}
+        sessionReady={sessionReady}
+        mediaError={mediaError}
+      />
+      {otherFiles.map((file) => (
+        <DownloadableFileCard
+          key={getAssetId(file)}
+          file={file}
+          canAccess={canDownload}
+          t={t}
+        />
+      ))}
+    </div>
+  );
+};
+
 export const LessonAttachmentsSection = ({
   attachments = [],
   externalLinks = [],
@@ -110,45 +155,23 @@ export const LessonAttachmentsSection = ({
   mediaError,
 }) => {
   const { t } = useLanguage();
-  const { pdfDocs, images, otherFiles } = partitionAttachments(attachments);
-  const hasAttachments = pdfDocs.length > 0 || images.length > 0 || otherFiles.length > 0;
-  const hasLinks = (externalLinks || []).some((l) => l && l.title && isSafeExternalUrl(l.url));
+  const partition = partitionAttachments(attachments);
+  const hasAttachments = hasAnyAttachments(partition);
+  const validLinks = getValidExternalLinks(externalLinks);
 
-  if (!hasAttachments && !hasLinks) return null;
+  if (!hasAttachments && validLinks.length === 0) return null;
 
   return (
     <div className="mt-8 space-y-6 border-t border-[#CCFBF1] pt-6">
-      {hasAttachments && (
-        <div className="space-y-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A6F70]">
-            {t('media.attachmentsHeading')}
-          </h3>
-          {pdfDocs.map((doc, idx) => (
-            <PdfViewerCard
-              key={getAssetId(doc)}
-              file={doc}
-              sessionReady={sessionReady}
-              mediaError={mediaError}
-              defaultExpanded={idx === 0}
-            />
-          ))}
-          <ImageLightboxGallery
-            images={images}
-            sessionReady={sessionReady}
-            mediaError={mediaError}
-          />
-          {otherFiles.map((file) => (
-            <DownloadableFileCard
-              key={getAssetId(file)}
-              file={file}
-              canAccess={Boolean(sessionReady && !mediaError)}
-              t={t}
-            />
-          ))}
-        </div>
-      )}
-
-      <ExternalLinksList links={externalLinks} t={t} />
+      <AttachmentsListPanel
+        pdfDocs={partition.pdfDocs}
+        images={partition.images}
+        otherFiles={partition.otherFiles}
+        sessionReady={sessionReady}
+        mediaError={mediaError}
+        t={t}
+      />
+      <ExternalLinksList links={validLinks} t={t} />
     </div>
   );
 };

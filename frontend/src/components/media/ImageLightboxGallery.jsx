@@ -86,6 +86,24 @@ const resolveActiveIndex = (selection, collectionKey, images) => {
   return getAssetId(images[selection.index]) ? selection.index : null;
 };
 
+const incrementCount = (prev, id) => ({ ...prev, [id]: (prev[id] || 0) + 1 });
+
+const useImageRetryState = () => {
+  const [failedIds, setFailedIds] = useState({});
+  const [retryCounts, setRetryCounts] = useState({});
+
+  const handleImageError = (id) => {
+    setFailedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  };
+
+  const handleRetryImage = (id) => {
+    setFailedIds((prev) => omitKey(prev, id));
+    setRetryCounts((prev) => incrementCount(prev, id));
+  };
+
+  return { failedIds, retryCounts, handleImageError, handleRetryImage };
+};
+
 const useLightboxFocusLock = (panelRef) => {
   useEffect(() => {
     const previouslyFocused = document.activeElement;
@@ -429,11 +447,69 @@ const GalleryImageTile = ({
   );
 };
 
+const GalleryTilesGrid = ({
+  images,
+  sessionReady,
+  failedIds,
+  retryCounts,
+  onImageError,
+  onRetryImage,
+  onOpen,
+  t,
+}) => (
+  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {images.map((img, idx) => {
+      const imgId = getAssetId(img);
+      return (
+        <GalleryImageTile
+          key={imgId || idx}
+          img={img}
+          idx={idx}
+          sessionReady={sessionReady}
+          isFailed={Boolean(failedIds[imgId])}
+          retryCount={retryCounts[imgId] || 0}
+          onImageError={onImageError}
+          onRetryImage={onRetryImage}
+          onOpen={onOpen}
+          t={t}
+        />
+      );
+    })}
+  </div>
+);
+
+const GalleryLightboxModal = ({
+  images,
+  activeIndex,
+  sessionReady,
+  failedIds,
+  retryCounts,
+  onImageError,
+  onRetryImage,
+  onClose,
+  onChangeIndex,
+  t,
+}) => {
+  if (activeIndex === null || !sessionReady) return null;
+  return (
+    <LightboxDialog
+      images={images}
+      activeIndex={activeIndex}
+      failedIds={failedIds}
+      retryCounts={retryCounts}
+      onImageError={onImageError}
+      onRetryImage={onRetryImage}
+      onClose={onClose}
+      onChangeIndex={onChangeIndex}
+      t={t}
+    />
+  );
+};
+
 export const ImageLightboxGallery = ({ images = [], sessionReady, mediaError }) => {
   const { t, tServer } = useLanguage();
   const [selection, setSelection] = useState(null);
-  const [failedIds, setFailedIds] = useState({});
-  const [retryCounts, setRetryCounts] = useState({});
+  const { failedIds, retryCounts, handleImageError, handleRetryImage } = useImageRetryState();
 
   if (!images || images.length === 0) return null;
 
@@ -449,50 +525,31 @@ export const ImageLightboxGallery = ({ images = [], sessionReady, mediaError }) 
   const activeIndex = resolveActiveIndex(selection, collectionKey, images);
   const handleSelectIndex = (index) => setSelection({ key: collectionKey, index });
 
-  const handleImageError = (id) => {
-    setFailedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
-  };
-
-  const handleRetryImage = (id) => {
-    setFailedIds((prev) => omitKey(prev, id));
-    setRetryCounts((prev) => ({ ...prev, [id]: (prev[id] || 0) + 1 }));
-  };
-
   return (
     <div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {images.map((img, idx) => {
-          const imgId = getAssetId(img);
-          return (
-            <GalleryImageTile
-              key={imgId || idx}
-              img={img}
-              idx={idx}
-              sessionReady={sessionReady}
-              isFailed={Boolean(failedIds[imgId])}
-              retryCount={retryCounts[imgId] || 0}
-              onImageError={handleImageError}
-              onRetryImage={handleRetryImage}
-              onOpen={handleSelectIndex}
-              t={t}
-            />
-          );
-        })}
-      </div>
+      <GalleryTilesGrid
+        images={images}
+        sessionReady={sessionReady}
+        failedIds={failedIds}
+        retryCounts={retryCounts}
+        onImageError={handleImageError}
+        onRetryImage={handleRetryImage}
+        onOpen={handleSelectIndex}
+        t={t}
+      />
 
-      {activeIndex !== null && sessionReady && (
-        <LightboxDialog
-          images={images}
-          activeIndex={activeIndex}
-          failedIds={failedIds}
-          retryCounts={retryCounts}
-          onImageError={handleImageError}
-          onRetryImage={handleRetryImage}
-          onClose={() => setSelection(null)}
-          onChangeIndex={handleSelectIndex}
-          t={t}
-        />
-      )}
+      <GalleryLightboxModal
+        images={images}
+        activeIndex={activeIndex}
+        sessionReady={sessionReady}
+        failedIds={failedIds}
+        retryCounts={retryCounts}
+        onImageError={handleImageError}
+        onRetryImage={handleRetryImage}
+        onClose={() => setSelection(null)}
+        onChangeIndex={handleSelectIndex}
+        t={t}
+      />
     </div>
   );
 };
