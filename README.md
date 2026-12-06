@@ -1,6 +1,7 @@
 # LMS Full-Stack Platform
 
 [![codecov](https://codecov.io/gh/HazemO7/LMS-Project-Full-Stack/graph/badge.svg)](https://codecov.io/gh/HazemO7/LMS-Project-Full-Stack)
+[![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](./LICENSE)
 
 A modern, full-stack Learning Management System (LMS) built with a Node.js/Express/MongoDB backend API and a React + Vite frontend client for managing courses, modules, lessons, enrollments, and student progress.
 
@@ -379,4 +380,4 @@ All endpoints require `protect` and `authorize("super_admin", "admin")` at route
 
 ## License
 
-This project is licensed under the [MIT License](https://opensource.org/licenses/MIT).
+Copyright (c) 2026 HazemO7. All Rights Reserved. See [LICENSE](./LICENSE) for details.
