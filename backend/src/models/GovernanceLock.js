@@ -18,6 +18,8 @@ const governanceLockSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+governanceLockSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
+
 const GovernanceLock = mongoose.model("GovernanceLock", governanceLockSchema);
 
 module.exports = GovernanceLock;

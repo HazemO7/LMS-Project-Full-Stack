@@ -6,6 +6,7 @@ const Progress = require("../models/Progress");
 const { generateTemporaryPassword } = require("../utils/passwordUtils");
 const { sendStaffOnboardingEmail } = require("./emailService");
 const { recordAudit } = require("./auditService");
+const { deleteUserAssessments } = require("./assessmentCleanupService");
 const logger = require("../utils/logger");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
@@ -284,6 +285,7 @@ const executeUserDeletion = async (req) => {
     // Delete dependent records before removing the user document so retries remain recoverable
     await Enrollment.deleteMany({ user: target._id });
     await Progress.deleteMany({ user: target._id });
+    await deleteUserAssessments(target._id);
     await User.findByIdAndDelete(target._id);
 
     await recordAudit({

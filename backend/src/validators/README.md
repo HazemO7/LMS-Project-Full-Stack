@@ -1,7 +1,7 @@
 # Validators
 
 ## Overview
-Defines Joi request-body schemas and the Express validation middleware used by authentication and admin governance routes.
+Defines Joi request-body schemas and the Express validation middleware used by authentication, admin governance, and assessment routes.
 
 ## Interface
 - `[adminValidator.js:createStaffUserSchema]` — Joi schema for staff creation (`name`, `email`, `role`, `temporaryPassword`, `specialty`, `bio`, `sendEmail`).
@@ -10,6 +10,9 @@ Defines Joi request-body schemas and the Express validation middleware used by a
 - `[adminValidator.js:transferCourseSchema]` — Joi schema for course ownership transfer (`newInstructorId`).
 - `[adminValidator.js:manualEnrollSchema]` — Joi schema for manual enrollment (`email`, `userId`).
 - `[adminValidator.js:updatePlatformSettingsSchema]` — Joi schema for platform settings updates (`allowPublicRegistration`, `maxVideoSizeMB`, `maxDocumentSizeMB`, `maxImageSizeMB`).
+- `[assessmentValidator.js:createQuizSchema]` — Joi schema for quiz creation (`course`, nullable `module`, `order`, `title`, `description`, `questions`, `timeLimitMinutes`, `passingScore`, `maxAttempts`, `shuffleQuestions`, `isPublished`).
+- `[assessmentValidator.js:updateQuizSchema]` — Joi schema for quiz updates (forbids `course` via `Joi.any().forbidden()`; makes `questions`, `passingScore`, and metadata fields optional with `.min(1)`).
+- `[assessmentValidator.js:submitQuizAttemptSchema]` — Joi schema for quiz attempt submissions (`answers[].questionId` and `answers[].selectedOptionIds[]` as 24-hex ObjectIds with `.unique("questionId")`).
 - `[authValidator.js:registerSchema]` — Joi schema for user registration (`name`, `email`, `password`).
 - `[authValidator.js:loginSchema]` — Joi schema for login (`email`, `password`).
 - `[authValidator.js:forgotPasswordSchema]` — Joi schema for forgot-password requests (`email`).
@@ -25,6 +28,8 @@ Defines Joi request-body schemas and the Express validation middleware used by a
 - `[adminValidator.js:transferCourseSchema]` — Requires `newInstructorId` as a 24-character hex string.
 - `[adminValidator.js:manualEnrollSchema]` — Requires at least one of `email` (trimmed email) or `userId` (24-character hex string).
 - `[adminValidator.js:updatePlatformSettingsSchema]` — Requires at least one field (`.min(1)`) and enforces integer bounds: `maxVideoSizeMB` (`10..2048`), `maxDocumentSizeMB` (`1..250`), `maxImageSizeMB` (`1..50`).
+- `[assessmentValidator.js:createQuizSchema]` & `[assessmentValidator.js:updateQuizSchema]` — Require a JSON body (`.required()`), enforce 24-hex ObjectIds, question counts (`1..100`), option counts (`2..6`), integer points (`1..100`), `timeLimitMinutes` (`1..300` or `null`), `passingScore` (`0..100`), `maxAttempts` (`0..100`), strip client-supplied question/option `_id`s via `stripUnknown: true`, and `updateQuizSchema` explicitly forbids `course` (`400`).
+- `[assessmentValidator.js:submitQuizAttemptSchema]` — Requires a JSON body (`.required()`, accepting `{}` with default `answers: []`), validates `answers` (`.max(100)`), `questionId`, and `selectedOptionIds[]` (`.max(20)`) as 24-hex lowercase ObjectIds, and rejects duplicate `questionId` entries via `.unique("questionId")`.
 - `[authValidator.js:passwordMethod]` — Enforces `!isPasswordOverByteLimit(value)` (<= 72 bytes) and `validatePasswordPolicy(value)` on `registerSchema.password`, `resetPasswordSchema.password`, and `changePasswordSchema.newPassword`.
 - `[authValidator.js:validateRequest]` — Validates `req.body` with `{ abortEarly: false, stripUnknown: true }`; invalid payloads never reach `next()`.
 

@@ -20,6 +20,11 @@ const {
     validateCourseThumbnailInput,
     applyCourseThumbnailChange,
 } = require("./courseThumbnailService");
+const {
+    assertModulesHaveNoAssessments,
+    deleteModuleAssessments,
+    deleteCourseAssessments,
+} = require("./assessmentCleanupService");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const PUBLIC_INSTRUCTOR_FIELDS = "name specialty bio";
@@ -254,6 +259,44 @@ const assertRemovedModulesHaveNoMedia = async (uniqueModuleIds, previousModuleId
         : null;
 };
 
+const collectForeignCourseListedIds = async (courseId, uniqueModuleIds) => {
+    if (uniqueModuleIds.length === 0) return [];
+    const otherCourses = await Course.find({
+        _id: { $ne: courseId },
+        modules: { $in: uniqueModuleIds },
+    }).select("modules");
+    const incomingSet = new Set(uniqueModuleIds);
+    const listed = [];
+    for (const other of otherCourses) {
+        for (const id of other.modules || []) {
+            const idStr = id.toString();
+            if (incomingSet.has(idStr)) listed.push(idStr);
+        }
+    }
+    return listed;
+};
+
+const collectCrossCourseMovedModuleIds = async (courseId, uniqueModuleIds) => {
+    if (!uniqueModuleIds || uniqueModuleIds.length === 0) return [];
+    const targetIdStr = courseId.toString();
+    const [mods, listedInOther] = await Promise.all([
+        Module.find({ _id: { $in: uniqueModuleIds } }).select("_id course"),
+        collectForeignCourseListedIds(courseId, uniqueModuleIds),
+    ]);
+    const foreignPointed = mods
+        .filter((mod) => mod.course && mod.course.toString() !== targetIdStr)
+        .map((mod) => mod._id.toString());
+    return Array.from(new Set([...foreignPointed, ...listedInOther]));
+};
+
+const collectAssessmentGuardedModuleIds = async (courseId, uniqueModuleIds, previousModuleIds) => {
+    if (uniqueModuleIds === null) return [];
+    const retainedSet = new Set(uniqueModuleIds);
+    const removedModuleIds = previousModuleIds.filter((id) => !retainedSet.has(id));
+    const movedModuleIds = await collectCrossCourseMovedModuleIds(courseId, uniqueModuleIds);
+    return Array.from(new Set([...removedModuleIds, ...movedModuleIds]));
+};
+
 const executeCourseUpdate = async (req, updateFields, uniqueModuleIds) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
     if (actorError) return actorError;
@@ -267,6 +310,9 @@ const executeCourseUpdate = async (req, updateFields, uniqueModuleIds) => {
 
     const detachError = await assertRemovedModulesHaveNoMedia(uniqueModuleIds, previousModuleIds);
     if (detachError) return detachError;
+
+    const guardedModuleIds = await collectAssessmentGuardedModuleIds(course._id, uniqueModuleIds, previousModuleIds);
+    await assertModulesHaveNoAssessments(guardedModuleIds);
 
     const isAdmin = isAdminRole(actor.role);
     const thumbnailValidation = await validateCourseThumbnailInput({
@@ -353,6 +399,7 @@ const executeCourseDelete = async (req) => {
 
     const conflict = await deleteCourseModulesAndLessons(course);
     if (conflict) return { ...conflict, body: { status: "fail", ...conflict.body } };
+    await deleteCourseAssessments(course._id);
     await Enrollment.deleteMany({ course: course._id });
     await Progress.deleteMany({ course: course._id });
     await Course.findByIdAndDelete(course._id);
@@ -654,6 +701,7 @@ const executeModuleDelete = async (req) => {
     const deleteError = await deleteModuleLessonsAndProgress(mod);
     if (deleteError) return deleteError;
 
+    await deleteModuleAssessments([mod._id]);
     await Course.updateMany({ modules: mod._id }, { $pull: { modules: mod._id } });
     await Module.findByIdAndDelete(mod._id);
     return { status: 200, moduleId: mod._id };
