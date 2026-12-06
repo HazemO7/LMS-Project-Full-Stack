@@ -25,7 +25,31 @@ const partitionAttachments = (attachments) => {
   return { pdfDocs, images, otherFiles };
 };
 
-const DownloadableFileCard = ({ file, t }) => {
+const DownloadFileAction = ({ fileId, canAccess, t }) => {
+  if (!canAccess) {
+    return (
+      <button
+        type="button"
+        disabled
+        className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <DownloadSimple size={14} aria-hidden="true" />
+        {t('media.downloadFile')}
+      </button>
+    );
+  }
+  return (
+    <a
+      href={filesAPI.getFileUrl(fileId, { download: true })}
+      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#115E59]"
+    >
+      <DownloadSimple size={14} aria-hidden="true" />
+      {t('media.downloadFile')}
+    </a>
+  );
+};
+
+const DownloadableFileCard = ({ file, canAccess, t }) => {
   const fileId = getAssetId(file);
   if (!fileId) return null;
   return (
@@ -41,13 +65,7 @@ const DownloadableFileCard = ({ file, t }) => {
           <p className="font-mono-tabular text-xs text-[#4A6F70]">{formatFileSize(file.size)}</p>
         </div>
       </div>
-      <a
-        href={filesAPI.getFileUrl(fileId, { download: true })}
-        className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#115E59]"
-      >
-        <DownloadSimple size={14} aria-hidden="true" />
-        {t('media.downloadFile')}
-      </a>
+      <DownloadFileAction fileId={fileId} canAccess={canAccess} t={t} />
     </div>
   );
 };
@@ -120,7 +138,12 @@ export const LessonAttachmentsSection = ({
             mediaError={mediaError}
           />
           {otherFiles.map((file) => (
-            <DownloadableFileCard key={getAssetId(file)} file={file} t={t} />
+            <DownloadableFileCard
+              key={getAssetId(file)}
+              file={file}
+              canAccess={Boolean(sessionReady && !mediaError)}
+              t={t}
+            />
           ))}
         </div>
       )}

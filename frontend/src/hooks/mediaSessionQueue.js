@@ -81,11 +81,10 @@ export const shouldFireScheduledRefresh = (stoppedRef, activeKeyRef, currentKey)
   return activeKeyRef.current === currentKey;
 };
 
-export const buildTransientErrorState = (prev, currentKey, nextError) => ({
-  readyKey: prev.readyKey === currentKey ? prev.readyKey : null,
-  errorKey: currentKey,
-  error: nextError,
-});
+export const buildTransientErrorState = (prev, currentKey, nextError) => {
+  if (prev.readyKey === currentKey) return prev;
+  return { readyKey: null, errorKey: currentKey, error: nextError };
+};
 
 export const buildSessionKey = (courseId, userToken) => {
   if (!courseId || !userToken) return null;
@@ -112,3 +111,6 @@ export const deriveSessionView = (sessionKey, state) => {
     mediaError: state.errorKey === sessionKey ? state.error : null,
   };
 };
+
+export const buildVisitKey = (sessionKey, visitId) =>
+  sessionKey ? `${sessionKey}#${visitId}` : null;

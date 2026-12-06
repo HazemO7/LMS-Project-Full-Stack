@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   buildSessionKey,
   buildTransientErrorState,
+  buildVisitKey,
   computeRefreshDelay,
   computeTransientRetryDelay,
   deriveSessionView,
@@ -156,24 +157,34 @@ const useSessionSuccess = ({
     [activeKeyRef, expiresAtRef, scheduleNextRefresh, setState, stoppedRef, transientRetryRef]
   );
 
+const useSessionVisitKey = (sessionKey) => {
+  const [visit, setVisit] = useState({ key: sessionKey, id: 0 });
+  const nextId = visit.key === sessionKey ? visit.id : visit.id + 1;
+  if (visit.key !== sessionKey) {
+    setVisit({ key: sessionKey, id: nextId });
+  }
+  return buildVisitKey(sessionKey, nextId);
+};
+
 const useSessionRefresh = ({
   courseId,
   sessionKey,
+  visitKey,
   clearRefreshTimer,
   applySessionSuccess,
   handleSessionError,
 }) =>
   useCallback(async () => {
     clearRefreshTimer();
-    if (!sessionKey) return false;
+    if (!sessionKey || !visitKey) return false;
     try {
       const res = await requestMediaSession(courseId, sessionKey);
-      return applySessionSuccess(res, sessionKey);
+      return applySessionSuccess(res, visitKey);
     } catch (err) {
-      handleSessionError(err, sessionKey);
+      handleSessionError(err, visitKey);
       return false;
     }
-  }, [applySessionSuccess, clearRefreshTimer, courseId, handleSessionError, sessionKey]);
+  }, [applySessionSuccess, clearRefreshTimer, courseId, handleSessionError, sessionKey, visitKey]);
 
 const useVisibilitySessionRefresh = ({ sessionKey, stoppedRef, expiresAtRef, refreshNow }) => {
   useEffect(() => {
@@ -191,6 +202,7 @@ const useVisibilitySessionRefresh = ({ sessionKey, stoppedRef, expiresAtRef, ref
 const useSessionLifecycle = ({
   courseId,
   sessionKey,
+  visitKey,
   activeKeyRef,
   stoppedRef,
   expiresAtRef,
@@ -206,16 +218,16 @@ const useSessionLifecycle = ({
   }, [refreshNow, refreshRef]);
 
   useEffect(() => {
-    activeKeyRef.current = sessionKey;
+    activeKeyRef.current = visitKey;
     stoppedRef.current = false;
     expiresAtRef.current = 0;
     transientRetryRef.current = 0;
 
-    if (courseId && sessionKey) {
+    if (courseId && sessionKey && visitKey) {
       retainSessionKey(sessionKey);
       requestMediaSession(courseId, sessionKey)
-        .then((res) => applySessionSuccess(res, sessionKey))
-        .catch((err) => handleSessionError(err, sessionKey));
+        .then((res) => applySessionSuccess(res, visitKey))
+        .catch((err) => handleSessionError(err, visitKey));
     }
 
     return () => {
@@ -233,14 +245,16 @@ const useSessionLifecycle = ({
     sessionKey,
     stoppedRef,
     transientRetryRef,
+    visitKey,
   ]);
 
-  useVisibilitySessionRefresh({ sessionKey, stoppedRef, expiresAtRef, refreshNow });
+  useVisibilitySessionRefresh({ sessionKey: visitKey, stoppedRef, expiresAtRef, refreshNow });
 };
 
 export const useMediaSession = (courseId) => {
   const { userToken, logoutUser } = useAuth();
   const sessionKey = buildSessionKey(courseId, userToken);
+  const visitKey = useSessionVisitKey(sessionKey);
 
   const [state, setState] = useState({ readyKey: null, errorKey: null, error: null });
   const expiresAtRef = useRef(0);
@@ -279,6 +293,7 @@ export const useMediaSession = (courseId) => {
   const refreshNow = useSessionRefresh({
     courseId,
     sessionKey,
+    visitKey,
     clearRefreshTimer,
     applySessionSuccess,
     handleSessionError,
@@ -287,6 +302,7 @@ export const useMediaSession = (courseId) => {
   useSessionLifecycle({
     courseId,
     sessionKey,
+    visitKey,
     activeKeyRef,
     stoppedRef,
     expiresAtRef,
@@ -298,6 +314,6 @@ export const useMediaSession = (courseId) => {
     clearRefreshTimer,
   });
 
-  const { sessionReady, mediaError } = deriveSessionView(sessionKey, state);
+  const { sessionReady, mediaError } = deriveSessionView(visitKey, state);
   return { sessionReady, mediaError, refreshNow };
 };

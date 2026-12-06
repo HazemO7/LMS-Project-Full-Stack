@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { sanitizeMarkdownUrl } from './mediaFormatters';
+import { isProtectedMediaPath, sanitizeMarkdownUrl } from './mediaFormatters';
 
 const MARKDOWN_COMPONENTS = {
   h1: ({ children }) => (
@@ -81,10 +81,22 @@ const MARKDOWN_COMPONENTS = {
       </a>
     );
   },
-  img: ({ src, alt }) => {
+};
+
+const ProtectedImagePlaceholder = ({ alt }) => (
+  <span
+    role="status"
+    aria-label={alt || ''}
+    className="my-4 inline-flex h-32 w-full max-w-md animate-pulse rounded-lg border border-[#99F6E4] bg-[#E6F7F5]"
+  />
+);
+
+const createMarkdownImage = (sessionReady) =>
+  function MarkdownImage({ src, alt }) {
     const safeSrc = sanitizeMarkdownUrl(src);
-    if (!safeSrc) {
-      return <span>{alt || ''}</span>;
+    if (!safeSrc) return <span>{alt || ''}</span>;
+    if (isProtectedMediaPath(safeSrc) && !sessionReady) {
+      return <ProtectedImagePlaceholder alt={alt} />;
     }
     return (
       <img
@@ -94,10 +106,14 @@ const MARKDOWN_COMPONENTS = {
         className="my-4 max-h-96 rounded-lg border border-[#99F6E4] object-contain"
       />
     );
-  },
-};
+  };
 
-export const MarkdownRenderer = ({ content, className = '' }) => {
+export const MarkdownRenderer = ({ content, className = '', sessionReady = true }) => {
+  const components = useMemo(
+    () => ({ ...MARKDOWN_COMPONENTS, img: createMarkdownImage(sessionReady) }),
+    [sessionReady]
+  );
+
   if (!content) return null;
 
   return (
@@ -105,7 +121,7 @@ export const MarkdownRenderer = ({ content, className = '' }) => {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={sanitizeMarkdownUrl}
-        components={MARKDOWN_COMPONENTS}
+        components={components}
       >
         {content}
       </ReactMarkdown>

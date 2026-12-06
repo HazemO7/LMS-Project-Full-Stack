@@ -5,10 +5,56 @@ import { useLanguage } from '../../context/LanguageContext';
 import { AlertBanner } from '../ui/AlertBanner';
 import { formatFileSize, getAssetId } from './mediaFormatters';
 
+const PdfActionLinks = ({ fileUrl, downloadUrl, canAccess, t }) => {
+  if (!canAccess) {
+    return (
+      <>
+        <button
+          type="button"
+          disabled
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-white px-3 py-2 text-xs font-medium text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <ArrowSquareOut size={14} aria-hidden="true" />
+          {t('media.openNewTab')}
+        </button>
+        <button
+          type="button"
+          disabled
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <DownloadSimple size={14} aria-hidden="true" />
+          {t('media.downloadFile')}
+        </button>
+      </>
+    );
+  }
+  return (
+    <>
+      <a
+        href={fileUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-white px-3 py-2 text-xs font-medium text-[#0F766E] hover:bg-[#CCFBF1]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+      >
+        <ArrowSquareOut size={14} aria-hidden="true" />
+        {t('media.openNewTab')}
+      </a>
+      <a
+        href={downloadUrl}
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+      >
+        <DownloadSimple size={14} aria-hidden="true" />
+        {t('media.downloadFile')}
+      </a>
+    </>
+  );
+};
+
 const PdfCardHeader = ({
   file,
   fileUrl,
   downloadUrl,
+  canAccess,
   expanded,
   onToggle,
   t,
@@ -38,22 +84,12 @@ const PdfCardHeader = ({
         {expanded ? <CaretUp size={14} aria-hidden="true" /> : <CaretDown size={14} aria-hidden="true" />}
         {expanded ? t('media.hidePdf') : t('media.previewPdf')}
       </button>
-      <a
-        href={fileUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-white px-3 py-2 text-xs font-medium text-[#0F766E] hover:bg-[#CCFBF1]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-      >
-        <ArrowSquareOut size={14} aria-hidden="true" />
-        {t('media.openNewTab')}
-      </a>
-      <a
-        href={downloadUrl}
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-      >
-        <DownloadSimple size={14} aria-hidden="true" />
-        {t('media.downloadFile')}
-      </a>
+      <PdfActionLinks
+        fileUrl={fileUrl}
+        downloadUrl={downloadUrl}
+        canAccess={canAccess}
+        t={t}
+      />
     </div>
   </div>
 );
@@ -66,6 +102,7 @@ export const PdfViewerCard = ({ file, sessionReady, mediaError, defaultExpanded 
 
   const fileUrl = filesAPI.getFileUrl(fileId);
   const downloadUrl = filesAPI.getFileUrl(fileId, { download: true });
+  const canAccess = Boolean(sessionReady && !mediaError);
 
   return (
     <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs">
@@ -73,6 +110,7 @@ export const PdfViewerCard = ({ file, sessionReady, mediaError, defaultExpanded 
         file={file}
         fileUrl={fileUrl}
         downloadUrl={downloadUrl}
+        canAccess={canAccess}
         expanded={expanded}
         onToggle={() => setExpanded((prev) => !prev)}
         t={t}

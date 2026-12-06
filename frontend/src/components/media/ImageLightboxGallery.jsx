@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CaretLeft, CaretRight, DownloadSimple, Image as ImageIcon, X } from '@phosphor-icons/react';
+import {
+  ArrowClockwise,
+  CaretLeft,
+  CaretRight,
+  DownloadSimple,
+  Image as ImageIcon,
+  X,
+} from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -68,6 +75,17 @@ const resolveArrowDelta = (key, isRtl) => {
   return 0;
 };
 
+const omitKey = (map, key) => {
+  const next = { ...map };
+  delete next[key];
+  return next;
+};
+
+const resolveActiveIndex = (selection, collectionKey, images) => {
+  if (!selection || selection.key !== collectionKey) return null;
+  return getAssetId(images[selection.index]) ? selection.index : null;
+};
+
 const useLightboxFocusLock = (panelRef) => {
   useEffect(() => {
     const previouslyFocused = document.activeElement;
@@ -112,7 +130,21 @@ const useLightboxKeyNav = ({ panelRef, count, activeIndex, onClose, onChangeInde
   }, [activeIndex, count, isRtl, onChangeIndex, onClose, panelRef]);
 };
 
-const ImageErrorFallback = ({ label, dark = false }) => (
+const FallbackRetryButton = ({ onRetry, t }) => {
+  if (!onRetry) return null;
+  return (
+    <button
+      type="button"
+      onClick={onRetry}
+      className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0D9488] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+    >
+      <ArrowClockwise size={14} aria-hidden="true" />
+      {t('common.retry')}
+    </button>
+  );
+};
+
+const ImageErrorFallback = ({ label, dark = false, onRetry = null, t = null }) => (
   <span
     className={`flex flex-col items-center justify-center px-4 text-center ${
       dark ? 'h-64 w-full text-[#99F6E4]' : 'h-40 w-full bg-[#E6F7F5] text-[#4A6F70]'
@@ -120,6 +152,7 @@ const ImageErrorFallback = ({ label, dark = false }) => (
   >
     <ImageIcon size={28} weight="duotone" aria-hidden="true" />
     <span className="mt-1.5 text-xs font-medium">{label}</span>
+    {t && <FallbackRetryButton onRetry={onRetry} t={t} />}
   </span>
 );
 
@@ -158,9 +191,11 @@ const LightboxStage = ({
   fileId,
   hasMultiple,
   isFailed,
+  retryCount,
   onPrev,
   onNext,
   onImageError,
+  onRetryImage,
   t,
 }) => (
   <div className="relative flex flex-1 items-center justify-center bg-black/50 p-4">
@@ -176,9 +211,15 @@ const LightboxStage = ({
     )}
 
     {isFailed ? (
-      <ImageErrorFallback label={t('media.imageLoadFailed')} dark />
+      <ImageErrorFallback
+        label={t('media.imageLoadFailed')}
+        dark
+        onRetry={() => onRetryImage(fileId)}
+        t={t}
+      />
     ) : (
       <img
+        key={`${fileId}-${retryCount}`}
         src={filesAPI.getFileUrl(fileId)}
         alt={active.originalName || t('media.imageAttachment')}
         onError={() => onImageError(fileId)}
@@ -203,7 +244,9 @@ const LightboxDialog = ({
   images,
   activeIndex,
   failedIds,
+  retryCounts,
   onImageError,
+  onRetryImage,
   onClose,
   onChangeIndex,
   t,
@@ -245,13 +288,93 @@ const LightboxDialog = ({
           fileId={fileId}
           hasMultiple={images.length > 1}
           isFailed={Boolean(failedIds[fileId])}
+          retryCount={retryCounts[fileId] || 0}
           onPrev={() => onChangeIndex((activeIndex - 1 + images.length) % images.length)}
           onNext={() => onChangeIndex((activeIndex + 1) % images.length)}
           onImageError={onImageError}
+          onRetryImage={onRetryImage}
           t={t}
         />
       </div>
     </div>
+  );
+};
+
+const TilePreviewBody = ({
+  img,
+  imgId,
+  idx,
+  sessionReady,
+  isFailed,
+  retryCount,
+  onImageError,
+  onOpen,
+  t,
+}) => {
+  if (!sessionReady) {
+    return (
+      <div className="flex h-40 animate-pulse items-center justify-center bg-[#E6F7F5] text-[#0D9488]">
+        <ImageIcon size={26} aria-hidden="true" />
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(idx)}
+      className="block w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+    >
+      {isFailed ? (
+        <ImageErrorFallback label={t('media.imageLoadFailed')} />
+      ) : (
+        <img
+          key={`${imgId}-${retryCount}`}
+          src={filesAPI.getFileUrl(imgId)}
+          alt={img.originalName || t('media.imageAttachment')}
+          loading="lazy"
+          onError={() => onImageError(imgId)}
+          className="h-40 w-full object-cover transition-transform duration-200 hover:scale-[1.02]"
+        />
+      )}
+    </button>
+  );
+};
+
+const TileRetryAction = ({ isFailed, sessionReady, onRetry, t }) => {
+  if (!isFailed || !sessionReady) return null;
+  return (
+    <button
+      type="button"
+      onClick={onRetry}
+      aria-label={t('common.retry')}
+      className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-[#0F766E] hover:bg-[#CCFBF1]"
+    >
+      <ArrowClockwise size={16} aria-hidden="true" />
+    </button>
+  );
+};
+
+const TileDownloadAction = ({ imgId, name, sessionReady, t }) => {
+  if (!sessionReady) {
+    return (
+      <button
+        type="button"
+        disabled
+        aria-label={t('media.downloadNamed', { name })}
+        className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-[#0F766E] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <DownloadSimple size={16} aria-hidden="true" />
+      </button>
+    );
+  }
+  return (
+    <a
+      href={filesAPI.getFileUrl(imgId, { download: true })}
+      aria-label={t('media.downloadNamed', { name })}
+      className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-[#0F766E] hover:bg-[#CCFBF1]"
+    >
+      <DownloadSimple size={16} aria-hidden="true" />
+    </a>
   );
 };
 
@@ -260,49 +383,47 @@ const GalleryImageTile = ({
   idx,
   sessionReady,
   isFailed,
+  retryCount,
   onImageError,
+  onRetryImage,
   onOpen,
   t,
 }) => {
   const imgId = getAssetId(img);
   if (!imgId) return null;
+  const displayName = img.originalName || t('media.imageAttachment');
 
   return (
     <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs">
-      {!sessionReady ? (
-        <div className="flex h-40 animate-pulse items-center justify-center bg-[#E6F7F5] text-[#0D9488]">
-          <ImageIcon size={26} aria-hidden="true" />
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => onOpen(idx)}
-          className="block w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-        >
-          {isFailed ? (
-            <ImageErrorFallback label={t('media.imageLoadFailed')} />
-          ) : (
-            <img
-              src={filesAPI.getFileUrl(imgId)}
-              alt={img.originalName || t('media.imageAttachment')}
-              loading="lazy"
-              onError={() => onImageError(imgId)}
-              className="h-40 w-full object-cover transition-transform duration-200 hover:scale-[1.02]"
-            />
-          )}
-        </button>
-      )}
+      <TilePreviewBody
+        img={img}
+        imgId={imgId}
+        idx={idx}
+        sessionReady={sessionReady}
+        isFailed={isFailed}
+        retryCount={retryCount}
+        onImageError={onImageError}
+        onOpen={onOpen}
+        t={t}
+      />
       <div className="flex items-center justify-between gap-2 border-t border-[#CCFBF1] bg-[#F0FDFA] px-3 py-1.5">
         <span className="truncate text-xs font-medium text-[#0D2E2F]">
-          <bdi>{img.originalName || t('media.imageAttachment')}</bdi>
+          <bdi>{displayName}</bdi>
         </span>
-        <a
-          href={filesAPI.getFileUrl(imgId, { download: true })}
-          aria-label={t('media.downloadNamed', { name: img.originalName || 'image' })}
-          className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-[#0F766E] hover:bg-[#CCFBF1]"
-        >
-          <DownloadSimple size={16} aria-hidden="true" />
-        </a>
+        <div className="flex shrink-0 items-center gap-1">
+          <TileRetryAction
+            isFailed={isFailed}
+            sessionReady={sessionReady}
+            onRetry={() => onRetryImage(imgId)}
+            t={t}
+          />
+          <TileDownloadAction
+            imgId={imgId}
+            name={img.originalName || 'image'}
+            sessionReady={sessionReady}
+            t={t}
+          />
+        </div>
       </div>
     </div>
   );
@@ -310,8 +431,9 @@ const GalleryImageTile = ({
 
 export const ImageLightboxGallery = ({ images = [], sessionReady, mediaError }) => {
   const { t, tServer } = useLanguage();
-  const [activeIndex, setActiveIndex] = useState(null);
+  const [selection, setSelection] = useState(null);
   const [failedIds, setFailedIds] = useState({});
+  const [retryCounts, setRetryCounts] = useState({});
 
   if (!images || images.length === 0) return null;
 
@@ -323,8 +445,17 @@ export const ImageLightboxGallery = ({ images = [], sessionReady, mediaError }) 
     );
   }
 
+  const collectionKey = images.map(getAssetId).join('|');
+  const activeIndex = resolveActiveIndex(selection, collectionKey, images);
+  const handleSelectIndex = (index) => setSelection({ key: collectionKey, index });
+
   const handleImageError = (id) => {
     setFailedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  };
+
+  const handleRetryImage = (id) => {
+    setFailedIds((prev) => omitKey(prev, id));
+    setRetryCounts((prev) => ({ ...prev, [id]: (prev[id] || 0) + 1 }));
   };
 
   return (
@@ -339,8 +470,10 @@ export const ImageLightboxGallery = ({ images = [], sessionReady, mediaError }) 
               idx={idx}
               sessionReady={sessionReady}
               isFailed={Boolean(failedIds[imgId])}
+              retryCount={retryCounts[imgId] || 0}
               onImageError={handleImageError}
-              onOpen={setActiveIndex}
+              onRetryImage={handleRetryImage}
+              onOpen={handleSelectIndex}
               t={t}
             />
           );
@@ -352,9 +485,11 @@ export const ImageLightboxGallery = ({ images = [], sessionReady, mediaError }) 
           images={images}
           activeIndex={activeIndex}
           failedIds={failedIds}
+          retryCounts={retryCounts}
           onImageError={handleImageError}
-          onClose={() => setActiveIndex(null)}
-          onChangeIndex={setActiveIndex}
+          onRetryImage={handleRetryImage}
+          onClose={() => setSelection(null)}
+          onChangeIndex={handleSelectIndex}
           t={t}
         />
       )}

@@ -41,18 +41,15 @@ const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange }) => {
   };
 };
 
-const useUploadBatch = ({ courseId, multiple, disabled, refs, setError, t }) => {
+const useUploadBatch = ({ courseId, accept, multiple, disabled, refs, setError, t }) => {
   const [uploadingFile, setUploadingFile] = useState('');
   const [progress, setProgress] = useState(0);
-  const { onUploadingChangeRef, abortControllerRef } = refs;
-
-  useEffect(() => {
-    notifyUploadingState(onUploadingChangeRef, Boolean(uploadingFile));
-  }, [onUploadingChangeRef, uploadingFile]);
+  const { abortControllerRef } = refs;
 
   const handleFilesSelected = (fileList) =>
     performBatchUpload({
       fileList,
+      accept,
       courseId,
       multiple,
       disabled,
@@ -79,6 +76,7 @@ const useAssetRemoval = ({ refs, setError, t }) => {
 
 export const useFileUploader = ({
   courseId,
+  accept,
   multiple,
   disabled,
   existingFiles,
@@ -90,10 +88,17 @@ export const useFileUploader = ({
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState('');
   const refs = useUploaderRefs({ onUploaded, onRemove, onUploadingChange });
-  const upload = useUploadBatch({ courseId, multiple, disabled, refs, setError, t });
+  const upload = useUploadBatch({ courseId, accept, multiple, disabled, refs, setError, t });
   const removal = useAssetRemoval({ refs, setError, t });
+  const { onUploadingChangeRef } = refs;
+  const isMutating = Boolean(upload.uploadingFile || removal.removingId);
+
+  useEffect(() => {
+    notifyUploadingState(onUploadingChangeRef, isMutating);
+  }, [onUploadingChangeRef, isMutating]);
+
   const normalizedFiles = normalizeExistingFiles(existingFiles);
-  const isBusy = disabled || Boolean(upload.uploadingFile);
+  const isBusy = disabled || isMutating;
 
   return {
     fileInputRef: refs.fileInputRef,

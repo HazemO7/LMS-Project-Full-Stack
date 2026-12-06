@@ -248,6 +248,7 @@ export const FileUploader = ({
   const { sessionReady } = useMediaSession(courseId);
   const uploader = useFileUploader({
     courseId,
+    accept,
     multiple,
     disabled,
     existingFiles,

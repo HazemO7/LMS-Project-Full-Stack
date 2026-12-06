@@ -19,6 +19,35 @@ export const triggerFilePicker = (fileInputRef) => {
   if (fileInputRef.current) fileInputRef.current.click();
 };
 
+const clearFileInputValue = (fileInputRef) => {
+  if (fileInputRef.current) fileInputRef.current.value = '';
+};
+
+const parseAcceptTokens = (accept) =>
+  String(accept || '')
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+
+const matchesAcceptToken = (file, token) => {
+  if (token === '*' || token === '*/*') return true;
+  if (token.startsWith('.')) {
+    return (file.name || '').toLowerCase().endsWith(token);
+  }
+  const mime = (file.type || '').toLowerCase();
+  if (token.endsWith('/*')) return mime.startsWith(token.slice(0, -1));
+  return mime === token;
+};
+
+export const isFileAccepted = (file, accept) => {
+  const tokens = parseAcceptTokens(accept);
+  if (tokens.length === 0) return true;
+  return tokens.some((token) => matchesAcceptToken(file, token));
+};
+
+const hasRejectedFiles = (batch, accept) =>
+  batch.some((file) => !isFileAccepted(file, accept));
+
 export const abortActiveUpload = (abortControllerRef) => {
   if (abortControllerRef.current) {
     abortControllerRef.current.abort();
@@ -84,7 +113,7 @@ const clearUploadState = ({ refs, setUploadingFile, setProgress }) => {
   if (!refs.mountedRef.current) return;
   setUploadingFile('');
   setProgress(0);
-  if (refs.fileInputRef.current) refs.fileInputRef.current.value = '';
+  clearFileInputValue(refs.fileInputRef);
 };
 
 const uploadFileSequence = async ({ batch, courseId, refs, setUploadingFile, setProgress }) => {
@@ -103,6 +132,7 @@ const reportUploadFailure = ({ err, mountedRef, setError, t }) => {
 
 export const performBatchUpload = async ({
   fileList,
+  accept,
   courseId,
   multiple,
   disabled,
@@ -114,6 +144,12 @@ export const performBatchUpload = async ({
 }) => {
   const batch = selectUploadBatch(fileList, { courseId, multiple, disabled });
   if (batch.length === 0) return;
+
+  if (hasRejectedFiles(batch, accept)) {
+    setError(t('media.invalidFileType'));
+    clearFileInputValue(refs.fileInputRef);
+    return;
+  }
 
   setError('');
   try {

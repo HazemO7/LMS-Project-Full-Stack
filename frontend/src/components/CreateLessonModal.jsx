@@ -5,22 +5,12 @@ import { LessonResourcesEditor, MarkdownNotesField } from './media/LessonResourc
 import {
   buildLessonMediaPayload,
   cleanupUnattachedPending,
+  EMPTY_LESSON_FORM,
   validateLessonResources,
 } from './media/lessonFormHelpers';
 import { getAssetId } from './media/mediaFormatters';
 import { filesAPI, lessonsAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
-
-const EMPTY_CREATE_LESSON = {
-  title: '',
-  description: '',
-  content: '',
-  videoSourceType: 'external_url',
-  videoUrl: '',
-  videoFile: null,
-  attachments: [],
-  externalLinks: [],
-};
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
@@ -33,7 +23,7 @@ export const CreateLessonModal = ({
   onLessonCreated,
 }) => {
   const { t, tServer } = useLanguage();
-  const [lessonData, setLessonData] = useState(EMPTY_CREATE_LESSON);
+  const [lessonData, setLessonData] = useState(EMPTY_LESSON_FORM);
   const [notesTab, setNotesTab] = useState('write');
   const [loading, setLoading] = useState(false);
   const [activeUploads, setActiveUploads] = useState({});
@@ -44,7 +34,7 @@ export const CreateLessonModal = ({
 
   useEffect(() => {
     if (!show) {
-      setLessonData(EMPTY_CREATE_LESSON);
+      setLessonData(EMPTY_LESSON_FORM);
       setNotesTab('write');
       setActiveUploads({});
       setError('');
@@ -101,7 +91,7 @@ export const CreateLessonModal = ({
 
       onLessonCreated(newLesson, moduleId);
       onHide();
-      setLessonData(EMPTY_CREATE_LESSON);
+      setLessonData(EMPTY_LESSON_FORM);
     } catch (err) {
       setError(err.message || 'Failed to create lesson');
     } finally {

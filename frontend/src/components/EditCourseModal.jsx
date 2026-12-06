@@ -129,8 +129,9 @@ export const EditCourseModal = ({ show, onHide, course, onUpdate }) => {
     setThumbnailChanged(true);
   };
 
-  const handleCoverRemoved = () => {
-    setThumbnailAsset(null);
+  const handleCoverRemoved = (removedAsset) => {
+    const removedId = getAssetId(removedAsset);
+    setThumbnailAsset((prev) => (getAssetId(prev) === removedId ? null : prev));
     setThumbnailChanged(true);
   };
 

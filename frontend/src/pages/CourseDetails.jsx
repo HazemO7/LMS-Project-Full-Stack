@@ -481,7 +481,11 @@ const CourseLessonPanel = ({
             onDeleteLesson={onDeleteLesson}
             t={t}
           />
-          <MarkdownRenderer content={activeEntry.lesson.content} className="mt-6" />
+          <MarkdownRenderer
+            content={activeEntry.lesson.content}
+            sessionReady={mediaSession.sessionReady}
+            className="mt-6"
+          />
           <LessonAttachmentsSection
             attachments={activeEntry.lesson.attachments}
             externalLinks={activeEntry.lesson.externalLinks}

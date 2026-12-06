@@ -634,6 +634,7 @@ export const TRANSLATIONS = {
     'media.uploadFailed': 'File upload failed.',
     'media.deleteFailed': 'Could not delete file.',
     'media.waitForUpload': 'Please wait for the upload to finish (or cancel it) before saving.',
+    'media.invalidFileType': 'Unsupported file type for this upload field.',
   },
 
   ar: {
@@ -1265,6 +1266,7 @@ export const TRANSLATIONS = {
     'media.uploadFailed': 'فشل رفع الملف.',
     'media.deleteFailed': 'تعذّر حذف الملف.',
     'media.waitForUpload': 'يرجى انتظار اكتمال رفع الملف (أو إلغاؤه) قبل الحفظ.',
+    'media.invalidFileType': 'نوع الملف غير مدعوم في حقل الرفع هذا.',
   },
 };
 

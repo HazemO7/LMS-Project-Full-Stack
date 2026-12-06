@@ -70,6 +70,9 @@ export const sanitizeMarkdownUrl = (rawUrl) => {
   return parseAllowedProtocolUrl(cleaned, MARKDOWN_PROTOCOLS);
 };
 
+export const isProtectedMediaPath = (url) =>
+  typeof url === 'string' && MEDIA_PATH_REGEX.test(url);
+
 export const isSafeExternalUrl = (rawUrl) => {
   const cleaned = cleanUrlString(rawUrl);
   if (!cleaned) return false;

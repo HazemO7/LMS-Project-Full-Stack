@@ -50,7 +50,11 @@ const useCatalogList = (page, searchQuery, includeManageable, userLoading) => {
       setTotalPages(parsed.totalPages);
       setTotalCourses(parsed.totalCourses);
     } catch (err) {
-      if (isLatest()) setError(err.message || 'Failed to fetch courses');
+      if (!isLatest()) return;
+      setCourses(EMPTY_LIST);
+      setTotalPages(1);
+      setTotalCourses(0);
+      setError(err.message || 'Failed to fetch courses');
     } finally {
       if (isLatest()) setLoading(false);
     }

@@ -261,7 +261,10 @@ export const LessonResourcesEditor = ({
           onTrackPending(asset);
           onFieldChange('videoFile', asset);
         }}
-        onVideoRemoved={() => onFieldChange('videoFile', null)}
+        onVideoRemoved={(removed) => {
+          const removedId = getAssetId(removed);
+          onFieldChange('videoFile', (prev) => (getAssetId(prev) === removedId ? null : prev));
+        }}
         onUploadingChange={(busy) => onUploadingChange?.('video', busy)}
         disabled={disabled}
         t={t}
