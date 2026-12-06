@@ -27,7 +27,7 @@ const createQuizSchema = Joi.object({
     maxAttempts: Joi.number().integer().min(0).max(100).default(0),
     shuffleQuestions: Joi.boolean().default(false),
     isPublished: Joi.boolean().default(false),
-});
+}).required();
 
 const updateQuizSchema = Joi.object({
     course: Joi.any().forbidden(),
@@ -41,7 +41,7 @@ const updateQuizSchema = Joi.object({
     maxAttempts: Joi.number().integer().min(0).max(100).optional(),
     shuffleQuestions: Joi.boolean().optional(),
     isPublished: Joi.boolean().optional(),
-}).min(1);
+}).min(1).required();
 
 const submitQuizAttemptSchema = Joi.object({
     answers: Joi.array()
@@ -54,7 +54,7 @@ const submitQuizAttemptSchema = Joi.object({
         .max(100)
         .unique("questionId")
         .default([]),
-});
+}).required();
 
 module.exports = {
     createQuizSchema,

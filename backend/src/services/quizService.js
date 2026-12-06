@@ -428,7 +428,7 @@ const buildInProgressAttemptResponse = (attempt, questions) => ({
 const claimQuizForAttempt = async (quizId) => {
     const lockedQuiz = await Quiz.findOneAndUpdate(
         { _id: quizId, isPublished: true },
-        { $set: { hasAttempts: true } },
+        { $set: { hasAttempts: true }, $inc: { __v: 1 } },
         { returnDocument: "after" }
     );
     if (lockedQuiz) return lockedQuiz;
@@ -449,17 +449,29 @@ const computeNextAttemptNumber = async (quizId, studentId) => {
 const computeAttemptExpiresAt = (startedAt, timeLimitMinutes) =>
     timeLimitMinutes ? new Date(startedAt.getTime() + timeLimitMinutes * 60_000) : null;
 
-const releaseUnusedAttemptLock = async (quizId, wasUnlocked) => {
+const releaseUnusedAttemptLock = async (quizId, wasUnlocked, claimedVersion) => {
     if (!wasUnlocked) return;
-    const stillHasAttempts = await QuizAttempt.exists({ quiz: quizId });
-    if (!stillHasAttempts) {
-        await Quiz.updateOne({ _id: quizId }, { $set: { hasAttempts: false } }).catch(() => {});
-    }
+    if (await QuizAttempt.exists({ quiz: quizId })) return;
+    await Quiz.updateOne(
+        { _id: quizId, hasAttempts: true, __v: claimedVersion },
+        { $set: { hasAttempts: false }, $inc: { __v: 1 } }
+    ).catch(() => {});
 };
 
-const insertAttemptWithRecovery = async ({ lockedQuiz, courseId, studentId, attemptNumber, wasUnlocked }) => {
+const fenceEnrollmentForAttempt = async ({ courseId, studentId, quizId, wasUnlocked, claimedVersion }) => {
+    const fenced = await Enrollment.updateOne(
+        { user: studentId, course: courseId },
+        { $set: { updatedAt: new Date() } }
+    );
+    if (fenced.matchedCount) return;
+    await releaseUnusedAttemptLock(quizId, wasUnlocked, claimedVersion);
+    throw new AppError("You must be enrolled to access this course content", 403);
+};
+
+const insertAttemptWithRecovery = async ({ lockedQuiz, courseId, studentId, wasUnlocked }) => {
     const startedAt = new Date();
     try {
+        const attemptNumber = await computeNextAttemptNumber(lockedQuiz._id, studentId);
         return await QuizAttempt.create({
             quiz: lockedQuiz._id,
             course: courseId,
@@ -473,7 +485,7 @@ const insertAttemptWithRecovery = async ({ lockedQuiz, courseId, studentId, atte
             passingScoreSnapshot: lockedQuiz.passingScore,
         });
     } catch (error) {
-        await releaseUnusedAttemptLock(lockedQuiz._id, wasUnlocked);
+        await releaseUnusedAttemptLock(lockedQuiz._id, wasUnlocked, lockedQuiz.__v);
         throw error;
     }
 };
@@ -485,7 +497,7 @@ const resolveIntegrityError = ({ quizExists, activeUserExists, enrolled }) => {
     return null;
 };
 
-const verifyPostInsertIntegrity = async ({ attempt, quizId, courseId, studentId, wasUnlocked }) => {
+const verifyPostInsertIntegrity = async ({ attempt, quizId, courseId, studentId, wasUnlocked, claimedVersion }) => {
     const [quizExists, activeUserExists, enrolled] = await Promise.all([
         Quiz.exists({ _id: quizId }),
         User.exists({ _id: studentId, isActive: { $ne: false } }),
@@ -495,7 +507,7 @@ const verifyPostInsertIntegrity = async ({ attempt, quizId, courseId, studentId,
     if (!integrityError) return;
 
     await QuizAttempt.deleteOne({ _id: attempt._id }).catch(() => {});
-    if (quizExists) await releaseUnusedAttemptLock(quizId, wasUnlocked);
+    if (quizExists) await releaseUnusedAttemptLock(quizId, wasUnlocked, claimedVersion);
     throw integrityError;
 };
 
@@ -503,7 +515,7 @@ const assertClaimedQuizCap = async (lockedQuiz, finalizedCount, wasUnlocked) => 
     try {
         assertUnderAttemptCap(lockedQuiz.maxAttempts, finalizedCount);
     } catch (error) {
-        await releaseUnusedAttemptLock(lockedQuiz._id, wasUnlocked);
+        await releaseUnusedAttemptLock(lockedQuiz._id, wasUnlocked, lockedQuiz.__v);
         throw error;
     }
 };
@@ -519,13 +531,18 @@ const createNewStudentAttempt = async (quiz, courseId, studentId) => {
     const wasUnlocked = !quiz.hasAttempts;
     const lockedQuiz = await claimQuizForAttempt(quiz._id);
     await assertClaimedQuizCap(lockedQuiz, finalizedCount, wasUnlocked);
+    await fenceEnrollmentForAttempt({
+        courseId,
+        studentId,
+        quizId: lockedQuiz._id,
+        wasUnlocked,
+        claimedVersion: lockedQuiz.__v,
+    });
 
-    const attemptNumber = await computeNextAttemptNumber(lockedQuiz._id, studentId);
     const attempt = await insertAttemptWithRecovery({
         lockedQuiz,
         courseId,
         studentId,
-        attemptNumber,
         wasUnlocked,
     });
     await verifyPostInsertIntegrity({
@@ -534,6 +551,7 @@ const createNewStudentAttempt = async (quiz, courseId, studentId) => {
         courseId,
         studentId,
         wasUnlocked,
+        claimedVersion: lockedQuiz.__v,
     });
 
     return buildInProgressAttemptResponse(attempt, lockedQuiz.questions);
@@ -674,6 +692,7 @@ const submitQuizAttempt = (attemptId, answers, userId) => {
 module.exports = {
     GRACE_WINDOW_MS,
     expireOverdueAttemptsForStudent,
+    releaseUnusedAttemptLock,
     listCourseQuizzes,
     getQuizDetail,
     createQuiz,

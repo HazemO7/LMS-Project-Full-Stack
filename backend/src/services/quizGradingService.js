@@ -1,6 +1,8 @@
 const crypto = require("crypto");
 const AppError = require("../utils/AppError");
 
+const PASSING_SCORE_SCALE = 10_000;
+
 const QUESTION_RULES = {
     single_choice: { minOptions: 2, maxOptions: 6, minCorrect: 1, maxCorrect: 1 },
     multiple_choice: { minOptions: 2, maxOptions: 6, minCorrect: 1, maxCorrect: 6 },
@@ -166,6 +168,13 @@ const gradeSingleQuestion = (question, answerMap) => {
     };
 };
 
+const hasMetPassingScore = (earnedPoints, totalPoints, passingScoreSnapshot) => {
+    if (totalPoints <= 0) return false;
+    const scaledEarned = earnedPoints * 100 * PASSING_SCORE_SCALE;
+    const scaledThreshold = Math.round(passingScoreSnapshot * PASSING_SCORE_SCALE) * totalPoints;
+    return scaledEarned >= scaledThreshold;
+};
+
 /**
  * Grades submitted answers strictly against quiz.questions using set-normalized option equality.
  */
@@ -174,9 +183,8 @@ const gradeAttemptAnswers = (quiz, answers, passingScoreSnapshot) => {
     const gradedItems = (quiz.questions || []).map((question) => gradeSingleQuestion(question, answerMap));
     const earnedPoints = gradedItems.reduce((sum, item) => sum + item.earnedPoints, 0);
     const totalPoints = quiz.totalPoints || computeTotalPoints(quiz.questions);
-    const rawPercentage = totalPoints > 0 ? (earnedPoints / totalPoints) * 100 : 0;
-    const percentage = Math.round(rawPercentage);
-    const passed = rawPercentage >= passingScoreSnapshot;
+    const percentage = totalPoints > 0 ? Math.round((earnedPoints * 100) / totalPoints) : 0;
+    const passed = hasMetPassingScore(earnedPoints, totalPoints, passingScoreSnapshot);
 
     return {
         earnedPoints,

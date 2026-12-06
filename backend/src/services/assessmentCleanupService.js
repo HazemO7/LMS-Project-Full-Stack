@@ -30,6 +30,7 @@ const deleteModuleAssessments = async (moduleIds = []) => {
     const quizIds = quizzes.map((q) => q._id);
     if (quizIds.length === 0) return;
 
+    await QuizAttempt.deleteMany({ quiz: { $in: quizIds } });
     await Quiz.deleteMany({ _id: { $in: quizIds } });
     await QuizAttempt.deleteMany({ quiz: { $in: quizIds } });
 };
