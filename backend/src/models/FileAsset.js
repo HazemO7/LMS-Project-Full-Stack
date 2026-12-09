@@ -16,6 +16,18 @@ const fileAssetSchema = new mongoose.Schema(
             default: null,
             index: true,
         },
+        assignment: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Assignment",
+            default: null,
+            index: true,
+        },
+        submission: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Submission",
+            default: null,
+            index: true,
+        },
         uploadedBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
@@ -28,7 +40,7 @@ const fileAssetSchema = new mongoose.Schema(
         },
         visibility: {
             type: String,
-            enum: ["public", "enrolled"],
+            enum: ["public", "enrolled", "submission"],
             default: "enrolled",
         },
         kind: {

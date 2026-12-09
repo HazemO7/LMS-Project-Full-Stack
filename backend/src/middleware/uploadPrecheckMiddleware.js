@@ -1,5 +1,7 @@
 const Course = require("../models/Course");
+const Enrollment = require("../models/Enrollment");
 const PlatformSettings = require("../models/PlatformSettings");
+const User = require("../models/User");
 const { isAdminRole } = require("./authmiddleware");
 const storageService = require("../services/storageService");
 const logger = require("../utils/logger");
@@ -7,8 +9,10 @@ const logger = require("../utils/logger");
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 const MIN_FREE_DISK_BYTES = 256 * 1024 * 1024;
+const SUBMISSION_ALLOWED_KINDS = ["document", "image"];
 
 const isValidObjectId = (id) => typeof id === "string" && OBJECT_ID_REGEX.test(id);
+const isPublishedOrUnsetCourse = (course) => !course.status || course.status === "published";
 
 const computeGlobalCeilingBytes = (settings) => {
     const maxMB = Math.max(
@@ -19,14 +23,22 @@ const computeGlobalCeilingBytes = (settings) => {
     return maxMB * 1024 * 1024;
 };
 
-const exceedsContentLengthCeiling = (req, globalCeilingBytes) => {
+const computeStudentCeilingBytes = (settings) => {
+    const maxMB = Math.max(
+        Number(settings?.maxDocumentSizeMB ?? 25),
+        Number(settings?.maxImageSizeMB ?? 10)
+    );
+    return maxMB * 1024 * 1024;
+};
+
+const exceedsContentLengthCeiling = (req, ceilingBytes) => {
     const rawLength = req.headers["content-length"];
     if (rawLength === undefined) return false;
     const parsedLength = Number(rawLength);
-    return Number.isFinite(parsedLength) && parsedLength > globalCeilingBytes + MULTIPART_OVERHEAD_BYTES;
+    return Number.isFinite(parsedLength) && parsedLength > ceilingBytes + MULTIPART_OVERHEAD_BYTES;
 };
 
-const verifyUploadCourseAccess = async (req, res) => {
+const loadTargetUploadCourse = async (req, res) => {
     const courseId = req.query.courseId;
     if (!isValidObjectId(courseId)) {
         res.status(400).json({ status: "fail", message: "Valid courseId query parameter is required" });
@@ -37,6 +49,13 @@ const verifyUploadCourseAccess = async (req, res) => {
         res.status(404).json({ status: "fail", message: "Course not found" });
         return null;
     }
+    return course;
+};
+
+const verifyCourseUploadAccess = async (req, res) => {
+    const course = await loadTargetUploadCourse(req, res);
+    if (!course) return null;
+
     const isOwner = Boolean(course.instructor && course.instructor.equals(req.user._id));
     if (!isAdminRole(req.user.role) && !isOwner) {
         res.status(403).json({ status: "fail", message: "Not authorized to upload media for this course" });
@@ -45,32 +64,106 @@ const verifyUploadCourseAccess = async (req, res) => {
     return course;
 };
 
+const resolveActiveSubmissionStudent = async (req, res) => {
+    const actor = await User.findById(req.user._id).select("_id role isActive");
+    if (!actor) {
+        res.status(401).json({ status: "fail", message: "User no longer exists" });
+        return null;
+    }
+    if (actor.isActive === false || actor.role !== "student") {
+        res.status(403).json({ status: "fail", message: "Not authorized to upload submission files" });
+        return null;
+    }
+    return actor;
+};
+
+const verifySubmissionUploadAccess = async (req, res) => {
+    const course = await loadTargetUploadCourse(req, res);
+    if (!course) return null;
+
+    const actor = await resolveActiveSubmissionStudent(req, res);
+    if (!actor) return null;
+
+    const enrolled = isPublishedOrUnsetCourse(course)
+        && Boolean(await Enrollment.exists({ user: actor._id, course: course._id }));
+    if (!enrolled) {
+        res.status(403).json({ status: "fail", message: "You must be enrolled in this published course to upload submission files" });
+        return null;
+    }
+    return course;
+};
+
+const checkDiskHeadroomAndDirs = async (res) => {
+    await storageService.ensureUploadDirs();
+    const freeBytes = await storageService.getFreeBytes();
+    if (freeBytes < MIN_FREE_DISK_BYTES) {
+        res.status(503).json({ status: "fail", message: "Insufficient storage space available for uploads." });
+        return false;
+    }
+    return true;
+};
+
+const buildUploadContext = ({ mode, course, settings, ceilingBytes }) => {
+    if (mode === "submission") {
+        return {
+            course,
+            settings,
+            maxFileSizeBytes: ceilingBytes,
+            mode: "submission",
+            allowedKinds: SUBMISSION_ALLOWED_KINDS,
+        };
+    }
+    return {
+        course,
+        settings,
+        globalCeilingBytes: ceilingBytes,
+        maxFileSizeBytes: ceilingBytes,
+        mode: "course",
+    };
+};
+
+const resolveAccessAndCeiling = async ({ mode, req, res }) => {
+    const course = mode === "submission"
+        ? await verifySubmissionUploadAccess(req, res)
+        : await verifyCourseUploadAccess(req, res);
+    if (!course) return null;
+
+    const settings = await PlatformSettings.getSingleton();
+    const ceilingBytes = mode === "submission"
+        ? computeStudentCeilingBytes(settings)
+        : computeGlobalCeilingBytes(settings);
+    return { course, settings, ceilingBytes };
+};
+
+const prepareUploadContext = async ({ mode, req, res }) => {
+    const resolved = await resolveAccessAndCeiling({ mode, req, res });
+    if (!resolved) return null;
+
+    if (exceedsContentLengthCeiling(req, resolved.ceilingBytes)) {
+        res.status(413).json({ status: "fail", message: "Uploaded file exceeds maximum allowed size." });
+        return null;
+    }
+    if (!(await checkDiskHeadroomAndDirs(res))) return null;
+    return buildUploadContext({ mode, ...resolved });
+};
+
 /**
- * Validates upload ownership, size ceiling, directory readiness, and free disk headroom before multer runs.
+ * Creates a pre-stream upload guard for "course" (staff/video+docs+images) or "submission" (student/docs+images).
  */
-const uploadPrecheckMiddleware = async (req, res, next) => {
+const createUploadPrecheck = ({ mode = "course" } = {}) => async (req, res, next) => {
     try {
-        const course = await verifyUploadCourseAccess(req, res);
-        if (!course) return;
+        const uploadContext = await prepareUploadContext({ mode, req, res });
+        if (!uploadContext) return;
 
-        const settings = await PlatformSettings.getSingleton();
-        const globalCeilingBytes = computeGlobalCeilingBytes(settings);
-        if (exceedsContentLengthCeiling(req, globalCeilingBytes)) {
-            return res.status(413).json({ status: "fail", message: "Uploaded file exceeds maximum allowed size." });
-        }
-
-        await storageService.ensureUploadDirs();
-        const freeBytes = await storageService.getFreeBytes();
-        if (freeBytes < MIN_FREE_DISK_BYTES) {
-            return res.status(503).json({ status: "fail", message: "Insufficient storage space available for uploads." });
-        }
-
-        req.uploadContext = { course, settings, globalCeilingBytes };
+        req.uploadContext = uploadContext;
         return next();
     } catch (error) {
         logger.error("Upload precheck error", { error: error?.message, requestId: req.id });
         return res.status(500).json({ status: "error", message: "Failed to prepare upload" });
     }
 };
+
+const uploadPrecheckMiddleware = createUploadPrecheck({ mode: "course" });
+uploadPrecheckMiddleware.createUploadPrecheck = createUploadPrecheck;
 
 module.exports = uploadPrecheckMiddleware;

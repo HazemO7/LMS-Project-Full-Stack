@@ -14,6 +14,7 @@ Provides shared backend utility primitives for operational error representation,
 - `[rangePrevalidation.js:prevalidateRange]` — Exported function `(req, size) => { action, contentRange? }` pre-validating HTTP `Range` headers ahead of `res.sendFile()`.
 - `[rangePrevalidation.js:buildContentDisposition]` — Exported function `(originalName, isDownload) => string` generating `inline` or RFC 5987 UTF-8 `attachment` headers.
 - `[sanitizeUrlForLog.js:sanitizeUrlForLog]` — Default export helper `(rawUrl) => string` stripping query strings and redacting reset tokens in `/reset-password/:token` paths.
+- `[urlValidator.js:isHttpOrHttpsUrl]` — Exported helper `(value) => boolean` verifying `value` is a string parsing to an `http:` or `https:` URL.
 
 ## Invariants
 - `[AppError.js:AppError]` — Sets `this.statusCode = statusCode`, `this.status` to `'fail'` when `String(statusCode).startsWith('4')` else `'error'`, and `this.isOperational = true`.

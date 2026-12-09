@@ -1,14 +1,5 @@
 const mongoose = require('mongoose');
-
-const isHttpOrHttpsUrl = (value) => {
-  if (typeof value !== 'string') return false;
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
+const { isHttpOrHttpsUrl } = require('../utils/urlValidator');
 
 const externalLinkSchema = new mongoose.Schema({
   title: {

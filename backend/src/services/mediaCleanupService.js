@@ -81,13 +81,19 @@ const stageAssetsForDeletion = async (fileAssets) => {
     if (uniqueAssets.length === 0) return [];
 
     const ids = uniqueAssets.map((asset) => asset._id);
+    const existingQueuedIds = await PendingDeletion.distinct("fileAssetId", { fileAssetId: { $in: ids } });
+    const queuedSet = new Set(existingQueuedIds.map((id) => String(id)));
+    const unstagedAssets = uniqueAssets.filter((asset) => !queuedSet.has(String(asset._id)));
+    if (unstagedAssets.length === 0) return [];
+
+    const unstagedIds = unstagedAssets.map((asset) => asset._id);
     await FileAsset.updateMany(
-        { _id: { $in: ids } },
-        { $set: { status: "deleting", lesson: null } }
+        { _id: { $in: unstagedIds } },
+        { $set: { status: "deleting", lesson: null, assignment: null, submission: null } }
     );
 
     const nextRetryAt = new Date(Date.now() + BASE_RETRY_DELAY_MS);
-    const docs = uniqueAssets.map((asset) => ({
+    const docs = unstagedAssets.map((asset) => ({
         fileAssetId: asset._id,
         storageKey: asset.storageKey,
         status: "pending",
@@ -106,7 +112,6 @@ const stageAssetsForDeletion = async (fileAssets) => {
 const stageCourseAssetsForDeletion = async (courseId) => {
     const assets = await FileAsset.find({
         course: courseId,
-        status: { $ne: "deleting" },
     }).select("_id storageKey");
     return stageAssetsForDeletion(assets);
 };
@@ -129,7 +134,6 @@ const stageLessonAssetsForDeletion = async (lessonIds, lessons = null) => {
 
     const assets = await FileAsset.find({
         $or: [{ lesson: { $in: lessonIds } }, { _id: { $in: referencedIds } }],
-        status: { $ne: "deleting" },
     }).select("_id storageKey");
 
     return stageAssetsForDeletion(assets);

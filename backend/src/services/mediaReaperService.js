@@ -75,7 +75,7 @@ const claimPendingAssetAtomically = (candidateId) =>
     runOptionalTransaction(async (session) => {
         const claimed = await FileAsset.findOneAndUpdate(
             { _id: candidateId, status: "pending" },
-            { $set: { status: "deleting", lesson: null } },
+            { $set: { status: "deleting", lesson: null, assignment: null, submission: null } },
             { returnDocument: "after" }
         );
         if (!claimed) return null;

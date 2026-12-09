@@ -4,8 +4,12 @@ const multer = require("multer");
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
 const FileAsset = require("../models/FileAsset");
+const User = require("../models/User");
 const { isAdminRole } = require("../middleware/authmiddleware");
-const { withSuperAdminLock } = require("../services/governanceLockService");
+const {
+    withSuperAdminLock,
+    runOptionalTransaction,
+} = require("../services/governanceLockService");
 const { resolveCurriculumActor } = require("../services/curriculumService");
 const storageService = require("../services/storageService");
 const fileValidationService = require("../services/fileValidationService");
@@ -15,7 +19,10 @@ const { stageAssetsForDeletion } = require("../services/mediaCleanupService");
 const AppError = require("../utils/AppError");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+const STAFF_ROLES = new Set(["instructor", "admin", "super_admin"]);
+
 const isValidObjectId = (id) => typeof id === "string" && OBJECT_ID_REGEX.test(id);
+const isPublishedOrUnsetCourse = (course) => !course.status || course.status === "published";
 
 const buildPublicAssetResponse = (asset) => ({
     _id: asset._id,
@@ -28,7 +35,7 @@ const buildPublicAssetResponse = (asset) => ({
     status: asset.status,
 });
 
-const createTempDiskUpload = (globalCeilingBytes) => {
+const createTempDiskUpload = (maxFileSizeBytes) => {
     const storage = multer.diskStorage({
         destination: (req, file, cb) => cb(null, storageService.getTmpDir()),
         filename: (req, file, cb) => {
@@ -40,7 +47,7 @@ const createTempDiskUpload = (globalCeilingBytes) => {
     return multer({
         storage,
         defParamCharset: "utf8",
-        limits: { fileSize: globalCeilingBytes, files: 1, fields: 0, parts: 1 },
+        limits: { fileSize: maxFileSizeBytes, files: 1, fields: 0, parts: 1 },
     }).single("file");
 };
 
@@ -127,39 +134,78 @@ const persistValidatedAsset = (req, validated, storageKey) =>
         });
     });
 
-const finalizeValidatedUpload = async (req, state) => {
+const resolveActiveStudentForUpload = async (userId) => {
+    const actor = await User.findById(userId).select("_id role isActive");
+    if (!actor) throw new AppError("User no longer exists", 401);
+    if (actor.isActive === false || actor.role !== "student") {
+        throw new AppError("Not authorized to upload submission files", 403);
+    }
+    return actor;
+};
+
+const verifySubmissionEnrollment = async (actorId, courseId) => {
+    const course = await Course.findById(courseId).select("_id status");
+    if (!course) throw new AppError("Course not found", 404);
+    if (!isPublishedOrUnsetCourse(course)) {
+        throw new AppError("Course is not currently available", 403);
+    }
+    const fenced = await Enrollment.updateOne(
+        { user: actorId, course: course._id },
+        { $set: { updatedAt: new Date() } }
+    );
+    if (!fenced.matchedCount) {
+        throw new AppError("You must be enrolled to upload submission files", 403);
+    }
+    return course;
+};
+
+const persistSubmissionAsset = (req, validated, storageKey) =>
+    runOptionalTransaction(async () => {
+        const actor = await resolveActiveStudentForUpload(req.user._id);
+        const course = await verifySubmissionEnrollment(actor._id, req.uploadContext.course._id);
+        return FileAsset.create({
+            course: course._id,
+            uploadedBy: actor._id,
+            status: "pending",
+            visibility: "submission",
+            kind: validated.kind,
+            originalName: validated.originalName,
+            storageKey,
+            mimeType: validated.mimeType,
+            size: req.file.size,
+        });
+    });
+
+const finalizeValidatedUpload = async (req, state, persistFn) => {
     const tmpPath = resolveUploadTmpPath(req);
     const validated = await fileValidationService.validateUploadedFile({
         tmpPath,
         originalName: req.file.originalname,
         size: req.file.size,
         settings: req.uploadContext.settings,
+        allowedKinds: req.uploadContext.allowedKinds,
     });
     const storageKey = `${crypto.randomUUID()}${validated.ext}`;
     state.storageKey = storageKey;
     state.promotedPath = await storageService.promoteTempFile(tmpPath, storageKey);
     state.promoted = true;
 
-    return persistValidatedAsset(req, validated, storageKey);
+    return persistFn(req, validated, storageKey);
 };
 
-/**
- * Streams a single file upload to UPLOAD_ROOT/tmp, validates magic bytes & kind limits,
- * promotes atomically to UPLOAD_ROOT/files, and cleans up .tmp/orphan files on failure.
- */
-const uploadFile = async (req, res, next) => {
+const handleSingleUpload = async ({ req, res, next, persistFn }) => {
     const state = { promoted: false, promotedPath: null, storageKey: null };
     attachUploadAbortCleanup(req, res, state);
 
     try {
-        const uploadMiddleware = createTempDiskUpload(req.uploadContext.globalCeilingBytes);
-        await runMulterMiddleware(req, res, uploadMiddleware);
+        const ceilingBytes = req.uploadContext.maxFileSizeBytes ?? req.uploadContext.globalCeilingBytes;
+        await runMulterMiddleware(req, res, createTempDiskUpload(ceilingBytes));
         if (!req.file) {
             await cleanupFailedUploadPaths({ promoted: false, tmpPath: req.uploadTmpPath, promotedPath: null, storageKey: null });
             return res.status(400).json({ status: "fail", message: "No file uploaded" });
         }
 
-        const asset = await finalizeValidatedUpload(req, state);
+        const asset = await finalizeValidatedUpload(req, state, persistFn);
         return res.status(201).json({ status: "success", data: buildPublicAssetResponse(asset) });
     } catch (error) {
         await cleanupFailedUploadPaths({
@@ -171,6 +217,19 @@ const uploadFile = async (req, res, next) => {
         return next(mapUploadError(error));
     }
 };
+
+/**
+ * Streams a single staff upload to UPLOAD_ROOT/tmp, validates magic bytes & kind limits,
+ * promotes atomically to UPLOAD_ROOT/files, and cleans up .tmp/orphan files on failure.
+ */
+const uploadFile = (req, res, next) =>
+    handleSingleUpload({ req, res, next, persistFn: persistValidatedAsset });
+
+/**
+ * Streams a single student submission upload (documents/images only) under student ceiling limits.
+ */
+const uploadSubmissionFile = (req, res, next) =>
+    handleSingleUpload({ req, res, next, persistFn: persistSubmissionAsset });
 
 const canCreateCourseMediaSession = async (user, course) => {
     if (isAdminRole(user.role)) return true;
@@ -226,7 +285,7 @@ const getFile = async (req, res, next) => {
         }
 
         const isPublic = fileDeliveryService.isPublicPublishedThumbnail(asset);
-        const authErr = fileDeliveryService.authorizeFileAccess(req, asset, isPublic);
+        const authErr = await fileDeliveryService.authorizeFileAccess(req, asset, isPublic);
         if (authErr) return res.status(authErr.status).json({ status: "fail", message: authErr.message });
 
         return fileDeliveryService.streamValidatedFile({ req, res, asset, isPublic });
@@ -235,27 +294,89 @@ const getFile = async (req, res, next) => {
     }
 };
 
+const failOutcome = (status, message) => ({ status, body: { status: "fail", message } });
+
+const resolveDeleteActor = async (userId) => {
+    const actor = await User.findById(userId).select("_id role isActive");
+    if (!actor) return { error: failOutcome(401, "User no longer exists") };
+    if (actor.isActive === false) {
+        return { error: failOutcome(403, "Your account has been suspended. Please contact administration.") };
+    }
+    return { actor };
+};
+
 const isUploaderOrAdmin = (asset, actor) => {
     if (isAdminRole(actor.role)) return true;
     return Boolean(asset.uploadedBy && asset.uploadedBy.equals(actor._id));
 };
 
-const executePendingFileDelete = async (req) => {
-    const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
+const authorizeStudentFileDelete = async (asset, actor) => {
+    if (asset.visibility !== "submission" || !asset.uploadedBy?.equals(actor._id)) {
+        return failOutcome(403, "Not authorized to delete this file");
+    }
+    const course = await Course.findById(asset.course).select("_id status");
+    if (!course || !isPublishedOrUnsetCourse(course)) {
+        return failOutcome(403, "Not authorized to delete this file");
+    }
+    const enrolled = await Enrollment.exists({ user: actor._id, course: course._id });
+    return enrolled ? null : failOutcome(403, "Not authorized to delete this file");
+};
+
+const authorizePendingDeleteActor = async (asset, actor) => {
+    if (actor.role === "student") {
+        return authorizeStudentFileDelete(asset, actor);
+    }
+    if (!STAFF_ROLES.has(actor.role) || !isUploaderOrAdmin(asset, actor)) {
+        return failOutcome(403, "Not authorized to delete this file");
+    }
+    return null;
+};
+
+const claimPendingAssetForDelete = async (assetId) => {
+    const claimed = await FileAsset.findOneAndUpdate(
+        { _id: assetId, status: "pending" },
+        { $set: { status: "deleting", lesson: null, assignment: null, submission: null } },
+        { returnDocument: "after" }
+    );
+    if (claimed) return { claimed };
+
+    const latest = await FileAsset.findById(assetId).select("status");
+    if (!latest || latest.status === "deleting") {
+        return { error: failOutcome(404, "File not found") };
+    }
+    return { error: failOutcome(409, "Cannot delete an attached file") };
+};
+
+const stageClaimedAssetWithRecovery = async (claimed, session) => {
+    try {
+        await stageAssetsForDeletion([claimed]);
+    } catch (error) {
+        if (!session) {
+            await FileAsset.updateOne(
+                { _id: claimed._id, status: "deleting" },
+                { $set: { status: "pending" } },
+                { session: null }
+            ).catch(() => {});
+        }
+        throw error;
+    }
+};
+
+const executePendingFileDelete = async (req, session) => {
+    const { actor, error: actorError } = await resolveDeleteActor(req.user._id);
     if (actorError) return actorError;
 
     const asset = await FileAsset.findById(req.params.id);
     if (!asset || asset.status === "deleting") {
-        return { status: 404, body: { status: "fail", message: "File not found" } };
+        return failOutcome(404, "File not found");
     }
-    if (!isUploaderOrAdmin(asset, actor)) {
-        return { status: 403, body: { status: "fail", message: "Not authorized to delete this file" } };
-    }
-    if (asset.status === "attached") {
-        return { status: 409, body: { status: "fail", message: "Cannot delete an attached file" } };
-    }
+    const authError = await authorizePendingDeleteActor(asset, actor);
+    if (authError) return authError;
 
-    await stageAssetsForDeletion([asset]);
+    const { claimed, error: claimError } = await claimPendingAssetForDelete(asset._id);
+    if (claimError) return claimError;
+
+    await stageClaimedAssetWithRecovery(claimed, session);
     return { status: 200, body: { status: "success", message: "File deleted successfully" } };
 };
 
@@ -267,7 +388,7 @@ const deleteFile = async (req, res, next) => {
         if (!isValidObjectId(req.params.id)) {
             return res.status(400).json({ status: "fail", message: "Invalid file ID" });
         }
-        const outcome = await withSuperAdminLock(() => executePendingFileDelete(req));
+        const outcome = await runOptionalTransaction((session) => executePendingFileDelete(req, session));
         return res.status(outcome.status).json(outcome.body);
     } catch (error) {
         return next(error);
@@ -276,6 +397,7 @@ const deleteFile = async (req, res, next) => {
 
 module.exports = {
     uploadFile,
+    uploadSubmissionFile,
     createMediaSession,
     getFile,
     deleteFile,
