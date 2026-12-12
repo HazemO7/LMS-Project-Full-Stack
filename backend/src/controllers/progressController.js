@@ -9,11 +9,12 @@ const QuizAttempt = require('../models/QuizAttempt');
 const Assignment = require('../models/Assignment');
 const Submission = require('../models/Submission');
 const { expireOverdueAttemptsForStudent } = require('../services/quizService');
-const { withSuperAdminLock } = require('../services/governanceLockService');
+const { withSuperAdminLock, runOptionalTransaction } = require('../services/governanceLockService');
 const logger = require('../utils/logger');
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const isValidObjectId = (id) => typeof id === 'string' && OBJECT_ID_REGEX.test(id);
+const isUnpublishedCourse = (course) => Boolean(course.status && course.status !== 'published');
 
 const collectLessonModules = async (lesson) => {
     const listed = await Module.find({ lesson: lesson._id }).select('_id course');
@@ -45,7 +46,7 @@ const verifyLessonCourseMembership = async (lessonId, courseId) => {
 const verifyCourseAccessForCompletion = async (actor, courseId) => {
     const course = await Course.findById(courseId).select('_id status');
     if (!course) return { status: 404, message: 'Course not found' };
-    if (actor.role === 'student' && course.status && course.status !== 'published') {
+    if (actor.role === 'student' && isUnpublishedCourse(course)) {
         return { status: 403, message: 'Course is not currently available' };
     }
     const enrollment = await Enrollment.findOne({ user: actor._id, course: courseId });
@@ -83,18 +84,31 @@ const executeLessonCompletion = async (req, lessonId, courseId) => {
     return { status: 200, progress };
 };
 
+const handleLessonCompletionError = (error, req, res) => {
+    if (error && error.isOperational) {
+        return res.status(error.statusCode).json({ message: error.message });
+    }
+    logger.error("Lesson completion error", { error: error?.message, lessonId: req.params.id, requestId: req.id });
+    return res.status(500).json({ message: "Failed to update lesson progress" });
+};
+
+const parseLessonCompletionIds = (lessonId, courseId) => {
+    if (!courseId) return { error: "courseId is required in request body" };
+    if (!isValidObjectId(lessonId) || !isValidObjectId(courseId)) {
+        return { error: "Invalid lesson or course ID" };
+    }
+    return {
+        normalizedLessonId: lessonId.toLowerCase(),
+        normalizedCourseId: courseId.toLowerCase(),
+    };
+};
+
 // when a student clicks "complete" on a lesson, we toggle their progress for that lesson
 const completeLesson = async (req, res) => {
     try {
-        const lessonId = req.params.id;
-        const { courseId } = req.body;
-
-        if (!courseId) return res.status(400).json({ message: "courseId is required in request body" });
-        if (!isValidObjectId(lessonId) || !isValidObjectId(courseId)) {
-            return res.status(400).json({ message: "Invalid lesson or course ID" });
-        }
-        const normalizedLessonId = lessonId.toLowerCase();
-        const normalizedCourseId = courseId.toLowerCase();
+        const parsed = parseLessonCompletionIds(req.params.id, req.body.courseId);
+        if (parsed.error) return res.status(400).json({ message: parsed.error });
+        const { normalizedLessonId, normalizedCourseId } = parsed;
 
         const outcome = await withSuperAdminLock(() =>
             executeLessonCompletion(req, normalizedLessonId, normalizedCourseId)
@@ -110,11 +124,7 @@ const completeLesson = async (req, res) => {
 
         return res.status(200).json({ status: "success", data: progress });
     } catch (error) {
-        if (error && error.isOperational) {
-            return res.status(error.statusCode).json({ message: error.message });
-        }
-        logger.error("Lesson completion error", { error: error?.message, lessonId: req.params.id, requestId: req.id });
-        return res.status(500).json({ message: "Failed to update lesson progress" });
+        return handleLessonCompletionError(error, req, res);
     }
 };
 
@@ -129,13 +139,19 @@ const recordPublishedQuizAttempt = (attempt, publishedIds, state) => {
     if (attempt.earnedPoints > prev) state.bestEarnedByQuiz.set(qid, attempt.earnedPoints);
 };
 
+const clampPointsToMax = (earned, maxPoints) => Math.min(earned, maxPoints);
+
 const summarizeQuizProgress = (publishedQuizzes, finalizedAttempts) => {
     const publishedIds = new Set(publishedQuizzes.map((q) => String(q._id)));
     const state = { passedSet: new Set(), bestEarnedByQuiz: new Map() };
     finalizedAttempts.forEach((attempt) => recordPublishedQuizAttempt(attempt, publishedIds, state));
 
     const totalPoints = publishedQuizzes.reduce((sum, q) => sum + (q.totalPoints || 0), 0);
-    const earnedPoints = publishedQuizzes.reduce((sum, q) => sum + (state.bestEarnedByQuiz.get(String(q._id)) || 0), 0);
+    const earnedPoints = publishedQuizzes.reduce((sum, q) => {
+        const maxPts = q.totalPoints || 0;
+        const bestEarned = state.bestEarnedByQuiz.get(String(q._id)) || 0;
+        return sum + clampPointsToMax(bestEarned, maxPts);
+    }, 0);
     const passedIds = Array.from(state.passedSet);
     return {
         summary: { passed: passedIds.length, total: publishedQuizzes.length, passedIds },
@@ -166,7 +182,11 @@ const summarizeAssignmentProgress = (publishedAssignments, submissions) => {
     submissions.forEach((sub) => recordPublishedAssignmentSubmission(sub, publishedIds, state));
 
     const totalPoints = publishedAssignments.reduce((sum, a) => sum + (a.maxPoints || 0), 0);
-    const earnedPoints = publishedAssignments.reduce((sum, a) => sum + (state.scoreByAssignment.get(String(a._id)) || 0), 0);
+    const earnedPoints = publishedAssignments.reduce((sum, a) => {
+        const maxPts = a.maxPoints || 0;
+        const gradedScore = state.scoreByAssignment.get(String(a._id)) || 0;
+        return sum + clampPointsToMax(gradedScore, maxPts);
+    }, 0);
     return {
         summary: {
             completed: state.completedIds.length,
@@ -178,19 +198,36 @@ const summarizeAssignmentProgress = (publishedAssignments, submissions) => {
     };
 };
 
-const computeUnifiedProgressBreakdown = async (courseId, userId, lessonStats) => {
-    await expireOverdueAttemptsForStudent({ courseId, studentId: userId });
-
-    const [publishedQuizzes, finalizedAttempts, publishedAssignments, submissions] = await Promise.all([
-        Quiz.find({ course: courseId, isPublished: true }).select('_id totalPoints').lean(),
-        QuizAttempt.find({
+const loadUnifiedProgressSnapshot = (courseId, userId) =>
+    runOptionalTransaction(async () => {
+        const publishedQuizzes = await Quiz.find({ course: courseId, isPublished: true })
+            .select('_id totalPoints')
+            .lean();
+        const finalizedAttempts = await QuizAttempt.find({
             course: courseId,
             student: userId,
             status: { $in: ['submitted', 'expired'] },
-        }).select('quiz earnedPoints passed status').lean(),
-        Assignment.find({ course: courseId, isPublished: true }).select('_id maxPoints').lean(),
-        Submission.find({ course: courseId, student: userId }).select('assignment status score').lean(),
-    ]);
+        })
+            .select('quiz earnedPoints passed status')
+            .lean();
+        const publishedAssignments = await Assignment.find({ course: courseId, isPublished: true })
+            .select('_id maxPoints')
+            .lean();
+        const submissions = await Submission.find({ course: courseId, student: userId })
+            .select('assignment status score')
+            .lean();
+        return { publishedQuizzes, finalizedAttempts, publishedAssignments, submissions };
+    });
+
+const computeUnifiedProgressBreakdown = async (courseId, userId, lessonStats) => {
+    await expireOverdueAttemptsForStudent({ courseId, studentId: userId });
+
+    const {
+        publishedQuizzes,
+        finalizedAttempts,
+        publishedAssignments,
+        submissions,
+    } = await loadUnifiedProgressSnapshot(courseId, userId);
 
     const { summary: quizzes, quizPoints } = summarizeQuizProgress(publishedQuizzes, finalizedAttempts);
     const { summary: assignments, assignmentPoints } = summarizeAssignmentProgress(publishedAssignments, submissions);
@@ -213,7 +250,7 @@ const computeUnifiedProgressBreakdown = async (courseId, userId, lessonStats) =>
 
 const verifyStudentProgressAccess = async (user, course) => {
     if (user.role !== 'student') return null;
-    if (course.status && course.status !== 'published') {
+    if (isUnpublishedCourse(course)) {
         return { status: 403, message: "Course is not currently available" };
     }
     const enrolled = await Enrollment.exists({ user: user._id, course: course._id });

@@ -72,8 +72,19 @@ const dedupeAssets = (fileAssets) => {
     return Array.from(byId.values());
 };
 
+const buildPendingDeletionDocs = (unstagedAssets) => {
+    const nextRetryAt = new Date(Date.now() + BASE_RETRY_DELAY_MS);
+    return unstagedAssets.map((asset) => ({
+        fileAssetId: asset._id,
+        storageKey: asset.storageKey,
+        status: "pending",
+        attempts: 0,
+        nextRetryAt,
+    }));
+};
+
 /**
- * Marks FileAssets as deleting, inserts PendingDeletion rows inside the current transaction,
+ * Marks FileAssets as deleting, durably inserts PendingDeletion rows before clearing owner refs,
  * and schedules post-commit disk unlink + tombstone removal.
  */
 const stageAssetsForDeletion = async (fileAssets) => {
@@ -89,18 +100,14 @@ const stageAssetsForDeletion = async (fileAssets) => {
     const unstagedIds = unstagedAssets.map((asset) => asset._id);
     await FileAsset.updateMany(
         { _id: { $in: unstagedIds } },
-        { $set: { status: "deleting", lesson: null, assignment: null, submission: null } }
+        { $set: { status: "deleting" } }
     );
 
-    const nextRetryAt = new Date(Date.now() + BASE_RETRY_DELAY_MS);
-    const docs = unstagedAssets.map((asset) => ({
-        fileAssetId: asset._id,
-        storageKey: asset.storageKey,
-        status: "pending",
-        attempts: 0,
-        nextRetryAt,
-    }));
-    const records = await PendingDeletion.insertMany(docs);
+    const records = await PendingDeletion.insertMany(buildPendingDeletionDocs(unstagedAssets));
+    await FileAsset.updateMany(
+        { _id: { $in: unstagedIds } },
+        { $set: { lesson: null, assignment: null, submission: null } }
+    );
 
     afterTransactionCommit(async () => {
         await Promise.all(records.map(unlinkAndClearPending));

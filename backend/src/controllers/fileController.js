@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const path = require("path");
+const { Transform } = require("stream");
 const multer = require("multer");
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
@@ -20,6 +21,10 @@ const AppError = require("../utils/AppError");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const STAFF_ROLES = new Set(["instructor", "admin", "super_admin"]);
+const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
+const OVERFLOW_DRAIN_CAP_BYTES = 512 * 1024;
+const OVERFLOW_CUTOFF_FAST_MS = 20;
+const OVERFLOW_CUTOFF_IDLE_MS = 100;
 
 const isValidObjectId = (id) => typeof id === "string" && OBJECT_ID_REGEX.test(id);
 const isPublishedOrUnsetCourse = (course) => !course.status || course.status === "published";
@@ -35,7 +40,67 @@ const buildPublicAssetResponse = (asset) => ({
     status: asset.status,
 });
 
-const createTempDiskUpload = (maxFileSizeBytes) => {
+const createUploadSizeLimitError = () =>
+    new AppError("Uploaded file exceeds maximum allowed size.", 413);
+
+const armOverflowCutoffTimer = (budgetState, delayMs) => {
+    if (budgetState.settled) return;
+    if (budgetState.cutoffTimer) clearTimeout(budgetState.cutoffTimer);
+    budgetState.cutoffTimer = setTimeout(() => {
+        budgetState.onCutoff(budgetState.limitError);
+    }, delayMs);
+    budgetState.cutoffTimer.unref?.();
+};
+
+const attachPostLimitDrainWatch = (req, budgetState) => {
+    const onData = (chunk) => {
+        budgetState.overflowBytes += chunk.length;
+        if (!budgetState.fastCutoffArmed && budgetState.overflowBytes > OVERFLOW_DRAIN_CAP_BYTES) {
+            budgetState.fastCutoffArmed = true;
+            armOverflowCutoffTimer(budgetState, OVERFLOW_CUTOFF_FAST_MS);
+        }
+    };
+    budgetState.cleanupDrainWatch = () => req.removeListener("data", onData);
+    req.on("data", onData);
+};
+
+const tripRequestByteBudget = (req, meter, busboy, budgetState) => {
+    if (budgetState.exceeded) return;
+    budgetState.exceeded = true;
+    budgetState.limitError = createUploadSizeLimitError();
+    req.unpipe(meter);
+    meter.unpipe(busboy);
+    attachPostLimitDrainWatch(req, budgetState);
+    armOverflowCutoffTimer(budgetState, OVERFLOW_CUTOFF_IDLE_MS);
+    busboy.destroy(budgetState.limitError);
+};
+
+const destroyMeterOnAbort = (req, meter) => {
+    if (!req.complete && !meter.destroyed) meter.destroy();
+};
+
+const createBudgetedStreamHandler = (maxRequestBytes, budgetState) => (req, busboy) => {
+    if (!Number.isFinite(maxRequestBytes)) {
+        req.pipe(busboy);
+        return;
+    }
+    const meter = new Transform({
+        transform(chunk, _encoding, callback) {
+            budgetState.receivedBytes += chunk.length;
+            if (budgetState.receivedBytes <= maxRequestBytes) {
+                callback(null, chunk);
+                return;
+            }
+            tripRequestByteBudget(req, meter, busboy, budgetState);
+            callback();
+        },
+    });
+    req.once("close", () => destroyMeterOnAbort(req, meter));
+    req.pipe(meter);
+    meter.pipe(busboy);
+};
+
+const createTempDiskUpload = (maxFileSizeBytes, streamHandler) => {
     const storage = multer.diskStorage({
         destination: (req, file, cb) => cb(null, storageService.getTmpDir()),
         filename: (req, file, cb) => {
@@ -48,15 +113,45 @@ const createTempDiskUpload = (maxFileSizeBytes) => {
         storage,
         defParamCharset: "utf8",
         limits: { fileSize: maxFileSizeBytes, files: 1, fields: 0, parts: 1 },
+        streamHandler,
     }).single("file");
 };
 
-const runMulterMiddleware = (req, res, uploadMiddleware) =>
+const clearBudgetWatchers = (budgetState) => {
+    budgetState.settled = true;
+    if (budgetState.cutoffTimer) {
+        clearTimeout(budgetState.cutoffTimer);
+        budgetState.cutoffTimer = null;
+    }
+    if (budgetState.cleanupDrainWatch) {
+        budgetState.cleanupDrainWatch();
+        budgetState.cleanupDrainWatch = null;
+    }
+};
+
+const runMulterMiddleware = (req, res, ceilingBytes, maxRequestBytes) =>
     new Promise((resolve, reject) => {
-        uploadMiddleware(req, res, (err) => {
+        const budgetState = {
+            receivedBytes: 0,
+            overflowBytes: 0,
+            exceeded: false,
+            fastCutoffArmed: false,
+            settled: false,
+            cutoffTimer: null,
+            cleanupDrainWatch: null,
+            limitError: null,
+            onCutoff: null,
+        };
+        const settle = (err) => {
+            if (budgetState.settled) return;
+            clearBudgetWatchers(budgetState);
             if (err) return reject(err);
             return resolve();
-        });
+        };
+        budgetState.onCutoff = settle;
+        const streamHandler = createBudgetedStreamHandler(maxRequestBytes, budgetState);
+        const uploadMiddleware = createTempDiskUpload(ceilingBytes, streamHandler);
+        uploadMiddleware(req, res, settle);
     });
 
 const shouldUnlinkPromotedFile = async (storageKey) => {
@@ -143,12 +238,17 @@ const resolveActiveStudentForUpload = async (userId) => {
     return actor;
 };
 
-const verifySubmissionEnrollment = async (actorId, courseId) => {
+const loadPublishedUploadCourse = async (courseId) => {
     const course = await Course.findById(courseId).select("_id status");
     if (!course) throw new AppError("Course not found", 404);
     if (!isPublishedOrUnsetCourse(course)) {
         throw new AppError("Course is not currently available", 403);
     }
+    return course;
+};
+
+const verifySubmissionEnrollment = async (actorId, courseId) => {
+    const course = await loadPublishedUploadCourse(courseId);
     const fenced = await Enrollment.updateOne(
         { user: actorId, course: course._id },
         { $set: { updatedAt: new Date() } }
@@ -159,11 +259,25 @@ const verifySubmissionEnrollment = async (actorId, courseId) => {
     return course;
 };
 
+const verifyStandaloneSubmissionAsset = async (assetId, actorId, courseId) => {
+    try {
+        await resolveActiveStudentForUpload(actorId);
+        await loadPublishedUploadCourse(courseId);
+        const enrolled = await Enrollment.exists({ user: actorId, course: courseId });
+        if (!enrolled) {
+            throw new AppError("You must be enrolled to upload submission files", 403);
+        }
+    } catch (error) {
+        await FileAsset.deleteOne({ _id: assetId }).catch(() => {});
+        throw error;
+    }
+};
+
 const persistSubmissionAsset = (req, validated, storageKey) =>
-    runOptionalTransaction(async () => {
+    runOptionalTransaction(async (session) => {
         const actor = await resolveActiveStudentForUpload(req.user._id);
         const course = await verifySubmissionEnrollment(actor._id, req.uploadContext.course._id);
-        return FileAsset.create({
+        const asset = await FileAsset.create({
             course: course._id,
             uploadedBy: actor._id,
             status: "pending",
@@ -174,6 +288,10 @@ const persistSubmissionAsset = (req, validated, storageKey) =>
             mimeType: validated.mimeType,
             size: req.file.size,
         });
+        if (!session) {
+            await verifyStandaloneSubmissionAsset(asset._id, actor._id, course._id);
+        }
+        return asset;
     });
 
 const finalizeValidatedUpload = async (req, state, persistFn) => {
@@ -193,13 +311,31 @@ const finalizeValidatedUpload = async (req, state, persistFn) => {
     return persistFn(req, validated, storageKey);
 };
 
+const resolveUploadCeilings = (uploadContext) => {
+    const ceilingBytes = uploadContext.maxFileSizeBytes ?? uploadContext.globalCeilingBytes;
+    const maxRequestBytes = uploadContext.maxRequestBytes ?? (ceilingBytes + MULTIPART_OVERHEAD_BYTES);
+    return { ceilingBytes, maxRequestBytes };
+};
+
+const ensureEarlyErrorConnectionClose = (req, res) => {
+    if (req.readableEnded || req.destroyed) return;
+    req.pause();
+    res.set("Connection", "close");
+    res.once("finish", () => {
+        const timer = setTimeout(() => {
+            if (!req.destroyed) req.destroy();
+        }, 25);
+        timer.unref?.();
+    });
+};
+
 const handleSingleUpload = async ({ req, res, next, persistFn }) => {
     const state = { promoted: false, promotedPath: null, storageKey: null };
     attachUploadAbortCleanup(req, res, state);
 
     try {
-        const ceilingBytes = req.uploadContext.maxFileSizeBytes ?? req.uploadContext.globalCeilingBytes;
-        await runMulterMiddleware(req, res, createTempDiskUpload(ceilingBytes));
+        const { ceilingBytes, maxRequestBytes } = resolveUploadCeilings(req.uploadContext);
+        await runMulterMiddleware(req, res, ceilingBytes, maxRequestBytes);
         if (!req.file) {
             await cleanupFailedUploadPaths({ promoted: false, tmpPath: req.uploadTmpPath, promotedPath: null, storageKey: null });
             return res.status(400).json({ status: "fail", message: "No file uploaded" });
@@ -208,6 +344,7 @@ const handleSingleUpload = async ({ req, res, next, persistFn }) => {
         const asset = await finalizeValidatedUpload(req, state, persistFn);
         return res.status(201).json({ status: "success", data: buildPublicAssetResponse(asset) });
     } catch (error) {
+        ensureEarlyErrorConnectionClose(req, res);
         await cleanupFailedUploadPaths({
             promoted: state.promoted,
             tmpPath: resolveUploadTmpPath(req),
@@ -237,7 +374,7 @@ const canCreateCourseMediaSession = async (user, course) => {
         return Boolean(course.instructor && course.instructor.equals(user._id));
     }
     if (user.role === "student") {
-        if (course.status && course.status !== "published") return false;
+        if (!isPublishedOrUnsetCourse(course)) return false;
         return Boolean(await Enrollment.exists({ user: user._id, course: course._id }));
     }
     return false;

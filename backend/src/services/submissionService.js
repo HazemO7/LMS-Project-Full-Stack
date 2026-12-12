@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
@@ -6,7 +7,11 @@ const Assignment = require("../models/Assignment");
 const Submission = require("../models/Submission");
 const FileAsset = require("../models/FileAsset");
 const { isAdminRole } = require("../middleware/authmiddleware");
-const { withGovernanceLock } = require("./governanceLockService");
+const {
+    acquireLeaseLock,
+    releaseLeaseLock,
+    withGovernanceLock,
+} = require("./governanceLockService");
 const { isValidObjectId, resolveCurriculumActor } = require("./curriculumService");
 const {
     validateSubmissionFiles,
@@ -15,9 +20,14 @@ const {
     stageRemovedSubmissionFiles,
 } = require("./submissionMediaService");
 const AppError = require("../utils/AppError");
+const logger = require("../utils/logger");
 
 const PUBLIC_FILE_ASSET_FIELDS = FileAsset.PUBLIC_FILE_ASSET_FIELDS;
 const SUBMISSION_FILTER_STATUSES = new Set(["all", "submitted", "resubmit_requested", "graded", "late"]);
+const GRADE_SUBMISSION_LEASE_MS = 10000;
+const GRADE_SUBMISSION_TIMEOUT_MS = 5000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const assertValidObjectId = (id, label = "ID") => {
     if (!isValidObjectId(String(id || ""))) {
@@ -95,8 +105,14 @@ const fenceStudentEnrollment = async (studentId, courseId) => {
     }
 };
 
-const assertNonEmptySubmissionPayload = ({ text, externalUrl, fileIds }) => {
-    if (text || externalUrl || fileIds.length > 0) return;
+const hasSubmissionContent = ({ text, externalUrl, fileIds }) => {
+    if (text) return true;
+    if (externalUrl) return true;
+    return fileIds.length > 0;
+};
+
+const assertNonEmptySubmissionPayload = (payload) => {
+    if (hasSubmissionContent(payload)) return;
     throw new AppError("Submission must include text, an external URL, or at least one file", 400);
 };
 
@@ -126,9 +142,15 @@ const checkIntegrityConditions = async ({ assignmentId, studentId, courseId }) =
     return { assignmentExists, activeUser, enrolled };
 };
 
-const restoreDeniedSubmissionEdit = (existing, newSubmissionCount) =>
+const restoreDeniedSubmissionEdit = (existing, newSubmissionCount, expectedStatus = "submitted") =>
     Submission.updateOne(
-        { _id: existing._id, submissionCount: newSubmissionCount },
+        {
+            _id: existing._id,
+            submissionCount: newSubmissionCount,
+            status: expectedStatus,
+            score: existing.score,
+            gradedAt: existing.gradedAt,
+        },
         {
             $set: {
                 status: existing.status,
@@ -140,14 +162,73 @@ const restoreDeniedSubmissionEdit = (existing, newSubmissionCount) =>
                 submissionCount: existing.submissionCount,
             },
         }
-    ).catch(() => {});
+    );
 
-const recoverFailedIntegrity = async ({ submissionId, existing, newSubmissionCount, assignmentExists }) => {
-    if (!existing || !assignmentExists) {
-        await Submission.deleteOne({ _id: submissionId }).catch(() => {});
-        return;
+const filterUnreferencedFileIds = (newlyAttachedIds, liveFiles = []) => {
+    const liveSet = new Set(liveFiles.map((id) => id.toString()));
+    return newlyAttachedIds.filter((id) => !liveSet.has(id.toString()));
+};
+
+const resolveRevertibleIdsAfterSkippedRestore = async (submissionId, newlyAttachedIds) => {
+    if (newlyAttachedIds.length === 0) return [];
+    const liveSub = await Submission.findById(submissionId).select("files");
+    if (!liveSub) return newlyAttachedIds;
+    const unreferencedIds = filterUnreferencedFileIds(newlyAttachedIds, liveSub.files);
+    if (unreferencedIds.length < newlyAttachedIds.length) {
+        logger.error("Preserved attached submission files referenced by concurrent revision", {
+            submissionId,
+        });
     }
-    await restoreDeniedSubmissionEdit(existing, newSubmissionCount);
+    return unreferencedIds;
+};
+
+const deleteUnverifiedSubmission = async (submissionId, newlyAttachedIds) => {
+    await Submission.deleteOne({ _id: submissionId });
+    return newlyAttachedIds;
+};
+
+const restoreOrInspectSubmissionEdit = async ({
+    submissionId,
+    existing,
+    newSubmissionCount,
+    expectedStatus,
+    newlyAttachedIds,
+}) => {
+    const restoreRes = await restoreDeniedSubmissionEdit(existing, newSubmissionCount, expectedStatus);
+    if (restoreRes.matchedCount === 1) return newlyAttachedIds;
+    return resolveRevertibleIdsAfterSkippedRestore(submissionId, newlyAttachedIds);
+};
+
+const shouldDeleteOnFailedIntegrity = (existing, assignmentExists) => {
+    if (!existing) return true;
+    return !assignmentExists;
+};
+
+const recoverFailedIntegrity = async ({
+    submissionId,
+    existing,
+    newSubmissionCount,
+    expectedStatus,
+    assignmentExists = true,
+    newlyAttachedIds = [],
+}) => {
+    try {
+        const revertibleIds = shouldDeleteOnFailedIntegrity(existing, assignmentExists)
+            ? await deleteUnverifiedSubmission(submissionId, newlyAttachedIds)
+            : await restoreOrInspectSubmissionEdit({
+                submissionId,
+                existing,
+                newSubmissionCount,
+                expectedStatus,
+                newlyAttachedIds,
+            });
+        await revertNewlyAttachedSubmissionFiles({ submissionId, newlyAttachedIds: revertibleIds });
+    } catch (rollbackError) {
+        logger.error("Failed to roll back unverified submission; preserving attached file links", {
+            submissionId,
+            error: rollbackError?.message,
+        });
+    }
 };
 
 const throwIntegrityError = ({ assignmentExists, activeUser }) => {
@@ -156,21 +237,72 @@ const throwIntegrityError = ({ assignmentExists, activeUser }) => {
     throw new AppError("You must be enrolled to submit this assignment", 403);
 };
 
-const isIntegrityPassing = (conditions) =>
-    Boolean(conditions.assignmentExists && conditions.activeUser && conditions.enrolled);
-
-const verifyPostWriteIntegrity = async ({ assignmentId, studentId, courseId, submissionId, existing, newSubmissionCount }) => {
-    const conditions = await checkIntegrityConditions({ assignmentId, studentId, courseId });
-    if (isIntegrityPassing(conditions)) return;
-
-    await recoverFailedIntegrity({
-        submissionId,
-        existing,
-        newSubmissionCount,
-        assignmentExists: conditions.assignmentExists,
-    });
-    throwIntegrityError(conditions);
+const isIntegrityPassing = ({ assignmentExists, activeUser, enrolled }) => {
+    if (!assignmentExists) return false;
+    if (!activeUser) return false;
+    return Boolean(enrolled);
 };
+
+const areSubmissionFilesStillAttached = async (submissionId, targetFileIds = []) => {
+    if (targetFileIds.length === 0) return true;
+    const attachedCount = await FileAsset.countDocuments({
+        _id: { $in: targetFileIds },
+        status: "attached",
+        submission: submissionId,
+    });
+    return attachedCount === targetFileIds.length;
+};
+
+const evaluatePostWriteChecks = async ({ assignmentId, studentId, courseId, submissionId, targetFileIds }) => {
+    const conditions = await checkIntegrityConditions({ assignmentId, studentId, courseId });
+    if (!isIntegrityPassing(conditions)) {
+        return { filesIntact: true, conditions };
+    }
+    const filesIntact = await areSubmissionFilesStillAttached(submissionId, targetFileIds);
+    return { filesIntact, conditions };
+};
+
+const verifyPostWriteIntegrity = async (ctx) => {
+    let outcome;
+    try {
+        outcome = await evaluatePostWriteChecks(ctx);
+    } catch (error) {
+        await recoverFailedIntegrity({ ...ctx, assignmentExists: true });
+        throw error;
+    }
+    if (outcome.filesIntact && isIntegrityPassing(outcome.conditions)) return;
+
+    await recoverFailedIntegrity({ ...ctx, assignmentExists: outcome.conditions.assignmentExists });
+    if (!outcome.filesIntact) {
+        throw new AppError("Referenced submission file is no longer available", 409);
+    }
+    throwIntegrityError(outcome.conditions);
+};
+
+const insertFirstSubmissionDoc = ({
+    submissionId,
+    assignment,
+    course,
+    studentId,
+    body,
+    targetFileIds,
+    now,
+    isLate,
+}) =>
+    Submission.create({
+        _id: submissionId,
+        assignment: assignment._id,
+        course: course._id,
+        student: studentId,
+        status: "submitted",
+        text: body.text || "",
+        externalUrl: body.externalUrl || "",
+        files: targetFileIds,
+        submissionCount: 1,
+        originalSubmittedAt: now,
+        submittedAt: now,
+        isLate,
+    });
 
 const createFirstSubmission = async ({ assignment, course, studentId, body, targetFileIds }) => {
     const now = new Date();
@@ -187,32 +319,31 @@ const createFirstSubmission = async ({ assignment, course, studentId, body, targ
     });
     let created;
     try {
-        created = await Submission.create({
-            _id: submissionId,
-            assignment: assignment._id,
-            course: course._id,
-            student: studentId,
-            status: "submitted",
-            text: body.text || "",
-            externalUrl: body.externalUrl || "",
-            files: targetFileIds,
-            submissionCount: 1,
-            originalSubmittedAt: now,
-            submittedAt: now,
-            isLate,
-        });
-        await verifyPostWriteIntegrity({
-            assignmentId: assignment._id,
+        created = await insertFirstSubmissionDoc({
+            submissionId,
+            assignment,
+            course,
             studentId,
-            courseId: course._id,
-            submissionId: created._id,
-            existing: null,
-            newSubmissionCount: 1,
+            body,
+            targetFileIds,
+            now,
+            isLate,
         });
     } catch (error) {
         await revertNewlyAttachedSubmissionFiles({ submissionId, newlyAttachedIds });
         throw error;
     }
+    await verifyPostWriteIntegrity({
+        assignmentId: assignment._id,
+        studentId,
+        courseId: course._id,
+        submissionId: created._id,
+        existing: null,
+        expectedStatus: created.status,
+        newSubmissionCount: 1,
+        targetFileIds,
+        newlyAttachedIds,
+    });
     return { statusCode: 201, data: await populateSubmissionResponse(created) };
 };
 
@@ -233,7 +364,7 @@ const buildEditUpdateSet = ({ assignment, existing, body, targetFileIds }) => {
     return { ...base, isLate };
 };
 
-const applyExistingSubmissionUpdate = async ({ existing, updateSet, assignmentId, courseId }) => {
+const writeExistingSubmissionRevision = async (existing, updateSet) => {
     const updated = await Submission.findOneAndUpdate(
         { _id: existing._id, status: existing.status },
         { $set: updateSet, $inc: { submissionCount: 1 } },
@@ -242,14 +373,6 @@ const applyExistingSubmissionUpdate = async ({ existing, updateSet, assignmentId
     if (!updated) {
         throw new AppError("Submission status changed concurrently; please refresh and retry", 409);
     }
-    await verifyPostWriteIntegrity({
-        assignmentId,
-        studentId: existing.student,
-        courseId,
-        submissionId: updated._id,
-        existing,
-        newSubmissionCount: updated.submissionCount,
-    });
     return updated;
 };
 
@@ -264,17 +387,26 @@ const updateExistingSubmission = async ({ assignment, course, existing, body, ta
     });
     let updated;
     try {
-        updated = await applyExistingSubmissionUpdate({
-            existing,
-            updateSet,
-            assignmentId: assignment._id,
-            courseId: course._id,
-        });
+        updated = await writeExistingSubmissionRevision(existing, updateSet);
     } catch (error) {
         await revertNewlyAttachedSubmissionFiles({ submissionId: existing._id, newlyAttachedIds });
         throw error;
     }
-    await stageRemovedSubmissionFiles(existing.files, targetFileIds);
+    await verifyPostWriteIntegrity({
+        assignmentId: assignment._id,
+        studentId: existing.student,
+        courseId: course._id,
+        submissionId: updated._id,
+        existing,
+        expectedStatus: updated.status,
+        newSubmissionCount: updated.submissionCount,
+        targetFileIds,
+        newlyAttachedIds,
+    });
+    await stageRemovedSubmissionFiles(existing.files, targetFileIds, {
+        submissionId: updated._id,
+        expectedSubmissionCount: updated.submissionCount,
+    });
     return { statusCode: 200, data: await populateSubmissionResponse(updated) };
 };
 
@@ -347,8 +479,15 @@ const listAssignmentSubmissions = async (assignmentId, query, userId) => {
     return rows.map(formatManagerSubmissionRow);
 };
 
+const isScoreWithinBounds = (score, maxPoints) => {
+    if (typeof score !== "number") return false;
+    if (Number.isNaN(score)) return false;
+    if (score < 0) return false;
+    return score <= maxPoints;
+};
+
 const buildGradedUpdateSet = (body, maxPoints, graderId) => {
-    if (typeof body.score !== "number" || body.score < 0 || body.score > maxPoints) {
+    if (!isScoreWithinBounds(body.score, maxPoints)) {
         throw new AppError(`Score must be between 0 and ${maxPoints}`, 400);
     }
     const updateSet = {
@@ -416,30 +555,59 @@ const populateGradedSubmission = async (updated) => {
     };
 };
 
+const acquireSubmissionGradeLease = async (lockKey, ownerToken) => {
+    const deadline = Date.now() + GRADE_SUBMISSION_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+        const acquired = await acquireLeaseLock(lockKey, ownerToken, GRADE_SUBMISSION_LEASE_MS);
+        if (acquired) return;
+        await sleep(15 + Math.floor(Math.random() * 25));
+    }
+    throw new AppError("Another privileged administrative change is in progress. Please retry.", 409);
+};
+
+const withSubmissionLeaseLock = async (lockKey, fn) => {
+    const ownerToken = crypto.randomUUID();
+    await acquireSubmissionGradeLease(lockKey, ownerToken);
+    try {
+        return await fn();
+    } finally {
+        await releaseLeaseLock(lockKey, ownerToken);
+    }
+};
+
+const executeLockedGradeSubmission = async ({ submissionId, body, userId }) => {
+    const actor = await resolveManagerActor(userId);
+    const sub = await Submission.findById(submissionId);
+    if (!sub) throw new AppError("Submission not found", 404);
+
+    const { assignment, course } = await loadAssignmentAndCourse(sub.assignment);
+    if (!isCourseManager(course, actor)) {
+        throw new AppError("Not authorized to grade submissions for this assignment", 403);
+    }
+
+    const updated = await applyConditionalGradeUpdate({
+        submissionId: sub._id,
+        body,
+        assignment,
+        actorId: actor._id,
+    });
+    return populateGradedSubmission(updated);
+};
+
 const gradeSubmission = async (submissionId, body, userId) => {
     assertValidObjectId(submissionId, "submission ID");
-    const initial = await Submission.findById(submissionId).select("_id assignment");
+    const initial = await Submission.findById(submissionId).select("_id assignment student");
     if (!initial) throw new AppError("Submission not found", 404);
 
     const canonicalAssignmentId = String(initial.assignment).toLowerCase();
-    return withGovernanceLock(`assignment:${canonicalAssignmentId}`, async () => {
-        const actor = await resolveManagerActor(userId);
-        const sub = await Submission.findById(submissionId);
-        if (!sub) throw new AppError("Submission not found", 404);
+    const canonicalStudentId = String(initial.student).toLowerCase();
+    const submissionLockKey = `submission:${canonicalAssignmentId}:${canonicalStudentId}`;
 
-        const { assignment, course } = await loadAssignmentAndCourse(sub.assignment);
-        if (!isCourseManager(course, actor)) {
-            throw new AppError("Not authorized to grade submissions for this assignment", 403);
-        }
-
-        const updated = await applyConditionalGradeUpdate({
-            submissionId: sub._id,
-            body,
-            assignment,
-            actorId: actor._id,
-        });
-        return populateGradedSubmission(updated);
-    });
+    return withGovernanceLock(`assignment:${canonicalAssignmentId}`, () =>
+        withSubmissionLeaseLock(submissionLockKey, () =>
+            executeLockedGradeSubmission({ submissionId, body, userId })
+        )
+    );
 };
 
 module.exports = {

@@ -132,17 +132,30 @@ const buildAssignmentRollbackSet = (previousAssignment) => ({
     isPublished: previousAssignment.isPublished,
 });
 
-const verifyModuleStillInCourse = async ({ assignmentId, previousAssignment, courseId, newModuleId }) => {
+const isLoadedModuleInCourse = (mod, course) => {
+    if (!mod) return false;
+    if (!course) return false;
+    return moduleBelongsToCourse(mod, course);
+};
+
+const verifyModuleStillInCourse = async (courseId, newModuleId) => {
     if (!newModuleId) return;
     const mod = await Module.findById(newModuleId).select("_id course");
     const course = await Course.findById(courseId).select("_id modules");
-    if (mod && course && moduleBelongsToCourse(mod, course)) return;
-
-    await Assignment.updateOne(
-        { _id: assignmentId },
-        { $set: buildAssignmentRollbackSet(previousAssignment) }
-    ).catch(() => {});
+    if (isLoadedModuleInCourse(mod, course)) return;
     throw new AppError("Selected module moved concurrently; please retry", 409);
+};
+
+const tryRestorePreviousAssignment = async (assignmentId, previousAssignment) => {
+    try {
+        const res = await Assignment.updateOne(
+            { _id: assignmentId },
+            { $set: buildAssignmentRollbackSet(previousAssignment) }
+        );
+        return res?.matchedCount === 1;
+    } catch {
+        return false;
+    }
 };
 
 const loadCourseOrFail = async (courseId) => {
@@ -353,11 +366,16 @@ const assertMaxPointsAboveGradedScores = async (assignmentId, newMaxPoints) => {
     }
 };
 
-const buildAssignmentUpdateSet = async ({ body, course, assignment, actor }) => {
+const copyDefinedAssignmentFields = (body) => {
     const updateSet = {};
     for (const key of ASSIGNMENT_UPDATE_FIELDS) {
         if (body[key] !== undefined) updateSet[key] = body[key];
     }
+    return updateSet;
+};
+
+const buildAssignmentUpdateSet = async ({ body, course, assignment, actor }) => {
+    const updateSet = copyDefinedAssignmentFields(body);
     if (body.module !== undefined) {
         updateSet.module = await fenceModuleBelongsToCourse(body.module, course);
     }
@@ -378,16 +396,34 @@ const buildAssignmentUpdateSet = async ({ body, course, assignment, actor }) => 
     return { updateSet, validatedAttachmentIds };
 };
 
+const attachValidatedPromptAssets = (assignment, validatedAttachmentIds) => {
+    if (validatedAttachmentIds === null) return Promise.resolve([]);
+    return attachEnrolledAssets({
+        ownerField: "assignment",
+        ownerId: assignment._id,
+        previousAttachmentIds: assignment.attachments,
+        targetIds: validatedAttachmentIds,
+    });
+};
+
+const rollbackFailedAssignmentUpdate = async ({ assignment, newlyAttachedIds, persisted }) => {
+    const canRevertAssets = !persisted || (await tryRestorePreviousAssignment(assignment._id, assignment));
+    if (!canRevertAssets) return;
+    await revertNewlyAttachedEnrolledAssets({
+        ownerField: "assignment",
+        ownerId: assignment._id,
+        newlyAttachedIds,
+    });
+};
+
+const resolveRetainedPromptAttachmentIds = (validatedAttachmentIds, updated) => {
+    if (validatedAttachmentIds !== null) return validatedAttachmentIds;
+    return updated.attachments || [];
+};
+
 const persistAssignmentUpdateWithRollback = async ({ assignment, updateSet, validatedAttachmentIds }) => {
-    const newlyAttachedIds = validatedAttachmentIds === null
-        ? []
-        : await attachEnrolledAssets({
-            ownerField: "assignment",
-            ownerId: assignment._id,
-            previousAttachmentIds: assignment.attachments,
-            targetIds: validatedAttachmentIds,
-        });
-    let updated;
+    const newlyAttachedIds = await attachValidatedPromptAssets(assignment, validatedAttachmentIds);
+    let updated = null;
     try {
         updated = await Assignment.findByIdAndUpdate(
             assignment._id,
@@ -396,24 +432,21 @@ const persistAssignmentUpdateWithRollback = async ({ assignment, updateSet, vali
         );
         if (!updated) throw new AppError("Assignment not found", 404);
         if (updateSet.module !== undefined) {
-            await verifyModuleStillInCourse({
-                assignmentId: assignment._id,
-                previousAssignment: assignment,
-                courseId: assignment.course,
-                newModuleId: updateSet.module,
-            });
+            await verifyModuleStillInCourse(assignment.course, updateSet.module);
         }
     } catch (error) {
-        await revertNewlyAttachedEnrolledAssets({
-            ownerField: "assignment",
-            ownerId: assignment._id,
+        await rollbackFailedAssignmentUpdate({
+            assignment,
             newlyAttachedIds,
+            persisted: Boolean(updated),
         });
         throw error;
     }
-    if (validatedAttachmentIds !== null) {
-        await stageRemovedEnrolledAssets(assignment.attachments, validatedAttachmentIds);
-    }
+    const retainedIds = resolveRetainedPromptAttachmentIds(validatedAttachmentIds, updated);
+    await stageRemovedEnrolledAssets(assignment.attachments, retainedIds, {
+        ownerField: "assignment",
+        ownerId: assignment._id,
+    });
     await updated.populate("attachments", PUBLIC_FILE_ASSET_FIELDS);
     return updated;
 };

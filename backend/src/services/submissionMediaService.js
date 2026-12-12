@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const FileAsset = require("../models/FileAsset");
+const Submission = require("../models/Submission");
 const AppError = require("../utils/AppError");
 const { stageAssetsForDeletion } = require("./mediaCleanupService");
 
@@ -52,15 +53,16 @@ const assertAssetScope = (asset, courseIdStr, studentIdStr) => {
     assertAssetOwnerAndCourse(asset, courseIdStr, studentIdStr);
 };
 
+const isAttachedToSameSubmission = (asset, existingSubIdStr) => {
+    if (asset.status !== "attached") return false;
+    if (!existingSubIdStr) return false;
+    if (!asset.submission) return false;
+    return asset.submission.toString() === existingSubIdStr;
+};
+
 const assertAssetAttachState = (asset, existingSubIdStr) => {
     if (asset.status === "pending") return;
-    const ownedBySameSubmission = Boolean(
-        asset.status === "attached"
-        && existingSubIdStr
-        && asset.submission
-        && asset.submission.toString() === existingSubIdStr
-    );
-    if (!ownedBySameSubmission) {
+    if (!isAttachedToSameSubmission(asset, existingSubIdStr)) {
         throw new AppError("Submission file is already attached to another resource", 409);
     }
 };
@@ -138,25 +140,153 @@ const attachSubmissionFiles = async ({ submissionId, studentId, courseId, previo
     return newlyAttachedIds;
 };
 
-const stageRemovedSubmissionFiles = async (previousFileIds = [], targetIds = []) => {
-    const retained = new Set(targetIds);
-    const removedIds = previousFileIds
+const isPlainRemovalOptions = (value) => {
+    if (!value) return false;
+    if (Array.isArray(value)) return false;
+    return typeof value === "object";
+};
+
+const extractRemovalOptions = ({
+    previousFileIds = [],
+    targetIds = [],
+    submissionId = null,
+    expectedSubmissionCount,
+}) => ({
+    previousFileIds,
+    targetIds,
+    submissionId,
+    expectedSubmissionCount,
+});
+
+const normalizeRemovalArgs = (firstArg = [], targetIds = [], revisionContext = null) => {
+    if (isPlainRemovalOptions(firstArg)) {
+        return extractRemovalOptions(firstArg);
+    }
+    return extractRemovalOptions({
+        previousFileIds: firstArg,
+        targetIds,
+        submissionId: revisionContext ? revisionContext.submissionId : null,
+        expectedSubmissionCount: revisionContext ? revisionContext.expectedSubmissionCount : undefined,
+    });
+};
+
+const computeRemovedFileIds = (previousFileIds, targetIds) => {
+    const retained = new Set(targetIds.map((id) => id.toString()));
+    return previousFileIds
         .map((id) => id.toString())
         .filter((id) => !retained.has(id));
-    if (removedIds.length === 0) return;
+};
 
-    const removedAssets = await FileAsset.find({
-        _id: { $in: removedIds },
-    }).select("_id storageKey");
+const hasMatchingSubmissionRevision = async (submissionId, expectedSubmissionCount) => {
+    if (expectedSubmissionCount === undefined) return true;
+    const exists = await Submission.exists({
+        _id: submissionId,
+        submissionCount: expectedSubmissionCount,
+    });
+    return Boolean(exists);
+};
+
+const findScopedRemovalCandidates = ({ submissionId, removedIds, targetIds }) => {
+    const normalizedTargets = targetIds.map((id) => id.toString());
+    const orClauses = [{ submission: submissionId }];
+    if (removedIds.length > 0) {
+        orClauses.push({ _id: { $in: removedIds }, submission: null, status: "deleting" });
+    }
+    return FileAsset.find({
+        _id: { $nin: normalizedTargets },
+        $or: orClauses,
+    }).select("_id storageKey status");
+};
+
+const claimSingleCandidateForDeletion = async (asset, submissionId) => {
+    if (asset.status !== "attached") {
+        return { asset, claimedByCall: false };
+    }
+    const claimed = await FileAsset.findOneAndUpdate(
+        { _id: asset._id, status: "attached", submission: submissionId },
+        { $set: { status: "deleting" } },
+        { returnDocument: "after" }
+    );
+    if (!claimed) return null;
+    return { asset: claimed, claimedByCall: true };
+};
+
+const claimCandidatesForDeletion = async (candidates, submissionId) => {
+    const entries = [];
+    for (const candidate of candidates) {
+        const entry = await claimSingleCandidateForDeletion(candidate, submissionId);
+        if (entry) entries.push(entry);
+    }
+    return entries;
+};
+
+const partitionEntriesByLiveFiles = (entries, liveFiles = []) => {
+    const liveFileSet = new Set(liveFiles.map((id) => id.toString()));
+    const restoreIds = [];
+    const stageableAssets = [];
+    for (const entry of entries) {
+        if (liveFileSet.has(entry.asset._id.toString())) {
+            if (entry.claimedByCall) restoreIds.push(entry.asset._id);
+        } else {
+            stageableAssets.push(entry.asset);
+        }
+    }
+    return { restoreIds, stageableAssets };
+};
+
+const resolveFencedStageableAssets = async (entries, submissionId) => {
+    if (entries.length === 0) return [];
+    const liveSub = await Submission.findById(submissionId).select("files");
+    if (!liveSub) return entries.map((entry) => entry.asset);
+
+    const { restoreIds, stageableAssets } = partitionEntriesByLiveFiles(entries, liveSub.files);
+    if (restoreIds.length > 0) {
+        await FileAsset.updateMany(
+            { _id: { $in: restoreIds }, status: "deleting", submission: submissionId },
+            { $set: { status: "attached" } }
+        );
+    }
+    return stageableAssets;
+};
+
+const stageScopedRemovedFiles = async ({ submissionId, expectedSubmissionCount, removedIds, targetIds }) => {
+    if (!(await hasMatchingSubmissionRevision(submissionId, expectedSubmissionCount))) return;
+    const candidates = await findScopedRemovalCandidates({ submissionId, removedIds, targetIds });
+    if (candidates.length === 0) return;
+
+    const claimedEntries = await claimCandidatesForDeletion(candidates, submissionId);
+    const stageableAssets = await resolveFencedStageableAssets(claimedEntries, submissionId);
+    if (stageableAssets.length === 0) return;
+    await stageAssetsForDeletion(stageableAssets);
+};
+
+const stageRemovedSubmissionFiles = async (firstArg = [], targetIdsArg = [], revisionContext = null) => {
+    const { previousFileIds, targetIds, submissionId, expectedSubmissionCount } =
+        normalizeRemovalArgs(firstArg, targetIdsArg, revisionContext);
+    const removedIds = computeRemovedFileIds(previousFileIds, targetIds);
+
+    if (submissionId) {
+        await stageScopedRemovedFiles({ submissionId, expectedSubmissionCount, removedIds, targetIds });
+        return;
+    }
+    if (removedIds.length === 0) return;
+    const removedAssets = await FileAsset.find({ _id: { $in: removedIds } }).select("_id storageKey");
     await stageAssetsForDeletion(removedAssets);
 };
 
 /**
  * Commits submission FileAsset links and stages removed submission files into PendingDeletion.
  */
-const applySubmissionFileChanges = async ({ submissionId, studentId, courseId, previousFileIds = [], targetIds = [] }) => {
+const applySubmissionFileChanges = async ({
+    submissionId,
+    studentId,
+    courseId,
+    previousFileIds = [],
+    targetIds = [],
+    expectedSubmissionCount,
+}) => {
     await attachSubmissionFiles({ submissionId, studentId, courseId, previousFileIds, targetIds });
-    await stageRemovedSubmissionFiles(previousFileIds, targetIds);
+    await stageRemovedSubmissionFiles(previousFileIds, targetIds, { submissionId, expectedSubmissionCount });
 };
 
 module.exports = {

@@ -401,6 +401,166 @@ const assertCourseLessonDeletingRecovery = async ({ stuToken, courseId, mod, les
     expect(mod._id).toBeTruthy();
 };
 
+const readDirSafe = async (dirPath) => {
+    try {
+        return await fs.readdir(dirPath);
+    } catch (err) {
+        if (err?.code === "ENOENT") return [];
+        throw err;
+    }
+};
+
+const buildOversizedPreambleMultipart = (filename, buffer, preambleBytes) => {
+    const boundary = `----FormBoundary${Date.now()}`;
+    const preamble = Buffer.alloc(preambleBytes, 0x20);
+    const header = Buffer.from(
+        `\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/pdf\r\n\r\n`
+    );
+    const footer = Buffer.from(`\r\n--${boundary}--\r\n`);
+    return { boundary, payload: Buffer.concat([preamble, header, buffer, footer]) };
+};
+
+const uploadSubmissionChunkedOversized = async ({ token, courseId, buffer, filename, preambleBytes }) => {
+    const server = await new Promise((resolve) => {
+        const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+        const { boundary, payload } = buildOversizedPreambleMultipart(filename, buffer, preambleBytes);
+        const { port } = server.address();
+        return await sendChunkedPost({
+            port,
+            pathUrl: `/api/files/submission-upload?courseId=${courseId}`,
+            token,
+            boundary,
+            payload,
+        });
+    } finally {
+        await new Promise((resolve) => server.close(resolve));
+    }
+};
+
+const assertStandaloneUploadRace = async ({ stuToken, courseId, tempUploadRoot }) => {
+    jest.spyOn(mongoose.connection, "transaction").mockRejectedValueOnce(STANDALONE_TX_ERR);
+    jest.spyOn(Enrollment, "exists").mockResolvedValueOnce(true).mockResolvedValueOnce(null);
+    const res = await uploadSubmissionFile({ token: stuToken, courseId, buffer: PDF_BYTES, filename: "race-standalone.pdf" });
+    expect(res.statusCode).toBe(403);
+    expect(await FileAsset.countDocuments({ course: courseId })).toBe(0);
+    expect(await readDirSafe(path.join(tempUploadRoot, "files"))).toHaveLength(0);
+};
+
+const assertAssignmentRollbackPreservation = async ({ instToken, modId, aid, p1, p2 }) => {
+    const origFindById = Module.findById.bind(Module);
+    jest.spyOn(mongoose.connection, "transaction").mockRejectedValueOnce(STANDALONE_TX_ERR);
+    jest.spyOn(Module, "findById").mockImplementationOnce((id) => origFindById(id)).mockReturnValueOnce({
+        select: () => Promise.resolve(null),
+    });
+    jest.spyOn(Assignment, "updateOne").mockRejectedValueOnce(new Error("restore failed"));
+    const failRes = await request(app)
+        .put(`/api/assignments/${aid}`)
+        .set("Authorization", `Bearer ${instToken}`)
+        .send({ module: String(modId), attachments: [p1] });
+    expect(failRes.statusCode).toBe(409);
+    expect((await FileAsset.findById(p1)).status).toBe("attached");
+
+    jest.spyOn(mongoose.connection, "transaction").mockRejectedValueOnce(STANDALONE_TX_ERR);
+    jest.spyOn(Module, "findById").mockImplementationOnce((id) => origFindById(id)).mockReturnValueOnce({
+        select: () => Promise.resolve(null),
+    });
+    const okRestore = await request(app)
+        .put(`/api/assignments/${aid}`)
+        .set("Authorization", `Bearer ${instToken}`)
+        .send({ module: String(modId), attachments: [p2] });
+    expect(okRestore.statusCode).toBe(409);
+    expect((await FileAsset.findById(p2)).status).toBe("pending");
+};
+
+const assertLatePromptAssetSweep = async ({ instToken, courseId, aid }) => {
+    const latePrompt = (await uploadStaffFile({ token: instToken, courseId, buffer: PDF_BYTES, filename: "late.pdf" })).body.data._id;
+    const origDel = Assignment.findByIdAndDelete.bind(Assignment);
+    jest.spyOn(Assignment, "findByIdAndDelete").mockImplementationOnce(async (id) => {
+        await FileAsset.updateOne({ _id: latePrompt }, { $set: { status: "attached", assignment: aid } });
+        return origDel(id);
+    });
+    const delRes = await request(app).delete(`/api/assignments/${aid}`).set("Authorization", `Bearer ${instToken}`);
+    expect(delRes.statusCode).toBe(200);
+    expect(await FileAsset.findById(latePrompt)).toBeNull();
+};
+
+const assertReaperDeletingRecovery = async ({ stuToken, courseId }) => {
+    const id = (await uploadSubmissionFile({ token: stuToken, courseId, buffer: PDF_BYTES, filename: "aged.pdf" })).body.data._id;
+    const oldDate = new Date(Date.now() - 120_000);
+    await FileAsset.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { status: "deleting", updatedAt: oldDate } });
+    const cycle = await mediaReaperService.runReaperCycle({ deletingMaxAgeMs: 1000 });
+    expect(cycle.skipped).toBe(false);
+    expect(cycle.pendingRetried).toBeGreaterThanOrEqual(1);
+    expect(await FileAsset.findById(id)).toBeNull();
+};
+
+const assertSubmissionThrownIntegrityRecovery = async ({ stuToken, aid, subId, f1, f2 }) => {
+    jest.spyOn(mongoose.connection, "transaction").mockRejectedValueOnce(STANDALONE_TX_ERR);
+    jest.spyOn(Enrollment, "exists").mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("integrity db err"));
+    const res = await upsertSubmissionViaApi(stuToken, aid, { text: "v2-throw", files: [f2] });
+    expect(res.statusCode).toBe(500);
+    expect((await Submission.findById(subId)).text).toBe("v1");
+    expect((await FileAsset.findById(f2)).status).toBe("pending");
+
+    jest.spyOn(mongoose.connection, "transaction").mockRejectedValueOnce(STANDALONE_TX_ERR);
+    jest.spyOn(Enrollment, "exists").mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("integrity db err 2"));
+    jest.spyOn(Submission, "updateOne").mockRejectedValueOnce(new Error("restore db err"));
+    const res2 = await upsertSubmissionViaApi(stuToken, aid, { text: "v2-preserve", files: [f2] });
+    expect(res2.statusCode).toBe(500);
+    expect((await FileAsset.findById(f2)).status).toBe("attached");
+    await Submission.updateOne({ _id: subId }, { $set: { text: "v1", files: [f1], submissionCount: 1 } });
+    await FileAsset.updateOne({ _id: f2 }, { $set: { status: "pending", submission: null } });
+};
+
+const assertFencedSubmissionRemoval = async ({ subId, f1, f2 }) => {
+    await FileAsset.updateOne({ _id: f2 }, { $set: { status: "attached", submission: subId } });
+    const origFindById = Submission.findById.bind(Submission);
+    jest.spyOn(Submission, "findById").mockImplementationOnce((id) => ({
+        select: async () => {
+            await Submission.updateOne({ _id: id }, { $set: { files: [f1, f2] } });
+            return { _id: id, files: [f1, f2] };
+        },
+    }));
+    await submissionMediaService.stageRemovedSubmissionFiles({
+        previousFileIds: [f1, f2],
+        targetIds: [f1],
+        submissionId: subId,
+        expectedSubmissionCount: 1,
+    });
+    expect((await FileAsset.findById(f2)).status).toBe("attached");
+    jest.restoreAllMocks();
+    await Submission.updateOne({ _id: subId }, { $set: { files: [f1] } });
+    await runOptionalTransaction(() => submissionMediaService.stageRemovedSubmissionFiles([f1, f2], [f1]));
+    expect(await FileAsset.findById(f2)).toBeNull();
+    expect(origFindById).toBeTruthy();
+};
+
+const assertSubmissionMediaValidationGuards = async ({ stuAuth, stu2Auth, instAuth, course }) => {
+    const staffPdf = (await uploadStaffFile({ token: instAuth.token, courseId: course._id, buffer: PDF_BYTES, filename: "s.pdf" })).body.data._id;
+    const stu2Pdf = (await uploadSubmissionFile({ token: stu2Auth.token, courseId: course._id, buffer: PDF_BYTES, filename: "s2.pdf" })).body.data._id;
+    const otherCourse = await Course.create({ title: "OtherC", description: "d", instructor: instAuth.user._id, status: "published" });
+    await Enrollment.create({ user: stuAuth.user._id, course: otherCourse._id });
+    const otherPdf = (await uploadSubmissionFile({ token: stuAuth.token, courseId: otherCourse._id, buffer: PDF_BYTES, filename: "o.pdf" })).body.data._id;
+    const vidAsset = await FileAsset.create({
+        course: course._id, uploadedBy: stuAuth.user._id, status: "pending", visibility: "submission",
+        kind: "video", originalName: "v.mp4", storageKey: `fake-${Date.now()}.mp4`, mimeType: "video/mp4", size: 12,
+    });
+    const delAsset = await FileAsset.create({
+        course: course._id, uploadedBy: stuAuth.user._id, status: "deleting", visibility: "submission",
+        kind: "document", originalName: "d.pdf", storageKey: `del-${Date.now()}.pdf`, mimeType: "application/pdf", size: 12,
+    });
+
+    await expect(submissionMediaService.validateSubmissionFiles({ rawFiles: "bad", courseId: course._id, studentId: stuAuth.user._id })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(submissionMediaService.validateSubmissionFiles({ rawFiles: ["bad-id"], courseId: course._id, studentId: stuAuth.user._id })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(submissionMediaService.validateSubmissionFiles({ rawFiles: [staffPdf], courseId: course._id, studentId: stuAuth.user._id })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(submissionMediaService.validateSubmissionFiles({ rawFiles: [stu2Pdf], courseId: course._id, studentId: stuAuth.user._id })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(submissionMediaService.validateSubmissionFiles({ rawFiles: [otherPdf], courseId: course._id, studentId: stuAuth.user._id })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(submissionMediaService.validateSubmissionFiles({ rawFiles: [String(vidAsset._id)], courseId: course._id, studentId: stuAuth.user._id })).rejects.toMatchObject({ statusCode: 415 });
+    await expect(submissionMediaService.validateSubmissionFiles({ rawFiles: [String(delAsset._id)], courseId: course._id, studentId: stuAuth.user._id })).rejects.toMatchObject({ statusCode: 404 });
+};
+
 const setupDeadlineSubmissionScenario = async () => {
     const { instAuth, stuAuth, course } = await setupAssignmentCourseFixture();
     const futureDue = new Date(Date.now() + 3600_000).toISOString();
@@ -421,6 +581,8 @@ module.exports = {
     uploadStaffFile,
     uploadSubmissionFile,
     uploadSubmissionChunked,
+    uploadSubmissionChunkedOversized,
+    readDirSafe,
     registerAssignmentTestLifecycle,
     setupAssignmentCourseFixture,
     createAssignmentViaApi,
@@ -434,4 +596,11 @@ module.exports = {
     assertStandaloneDeniedRestore,
     assertNonClobberAndPartialRevert,
     assertCourseLessonDeletingRecovery,
+    assertStandaloneUploadRace,
+    assertAssignmentRollbackPreservation,
+    assertLatePromptAssetSweep,
+    assertReaperDeletingRecovery,
+    assertSubmissionThrownIntegrityRecovery,
+    assertFencedSubmissionRemoval,
+    assertSubmissionMediaValidationGuards,
 };

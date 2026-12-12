@@ -26,6 +26,8 @@ const {
     uploadStaffFile,
     uploadSubmissionFile,
     uploadSubmissionChunked,
+    uploadSubmissionChunkedOversized,
+    readDirSafe,
     registerAssignmentTestLifecycle,
     setupAssignmentCourseFixture,
     createAssignmentViaApi,
@@ -39,6 +41,13 @@ const {
     assertStandaloneDeniedRestore,
     assertNonClobberAndPartialRevert,
     assertCourseLessonDeletingRecovery,
+    assertStandaloneUploadRace,
+    assertAssignmentRollbackPreservation,
+    assertLatePromptAssetSweep,
+    assertReaperDeletingRecovery,
+    assertSubmissionThrownIntegrityRecovery,
+    assertFencedSubmissionRemoval,
+    assertSubmissionMediaValidationGuards,
 } = require("./helpers/phase3AssignmentTestHelpers");
 
 const { getTempUploadRoot } = registerAssignmentTestLifecycle();
@@ -171,8 +180,28 @@ describe("PR #3b: Private Submission Media, Visibility Firewall & Pending Delete
             expect(await FileAsset.exists({ _id: upRes.body.data._id })).toBeTruthy();
         } else {
             expect(await FileAsset.countDocuments({ course: course._id })).toBe(0);
-            expect(await fs.readdir(path.join(getTempUploadRoot(), "files"))).toHaveLength(0);
+            expect(await readDirSafe(path.join(getTempUploadRoot(), "files"))).toHaveLength(0);
         }
+    });
+
+    it("enforces raw multipart request byte budget on chunked uploads and verifies standalone upload races", async () => {
+        const { stuAuth, course } = await setupAssignmentCourseFixture();
+        await PlatformSettings.findOneAndUpdate(
+            { singletonKey: "default" },
+            { $set: { maxDocumentSizeMB: 1, maxImageSizeMB: 1 } },
+            { upsert: true }
+        );
+        const oversizedRes = await uploadSubmissionChunkedOversized({
+            token: stuAuth.token,
+            courseId: course._id,
+            buffer: PDF_BYTES,
+            filename: "tiny.pdf",
+            preambleBytes: 2.2 * 1024 * 1024,
+        });
+        expect(oversizedRes.statusCode).toBe(413);
+        expect(await readDirSafe(path.join(getTempUploadRoot(), "tmp"))).toHaveLength(0);
+
+        await assertStandaloneUploadRace({ stuToken: stuAuth.token, courseId: course._id, tempUploadRoot: getTempUploadRoot() });
     });
 });
 
@@ -309,6 +338,46 @@ describe("PR #3b: Assignments, Submissions & Grading Loop", () => {
 
         await assertStandaloneDeniedRestore({ stuToken: stuAuth.token, aid, subId: sub._id, f1, f2 });
         await assertNonClobberAndPartialRevert({ stuToken: stuAuth.token, stuId: stuAuth.user._id, courseId: course._id, aid, subId: sub._id, f1, f2 });
+    });
+
+    it("recovers thrown submission integrity errors, fences concurrent removal, and coordinates grading vs edits", async () => {
+        const { instAuth, stuAuth, course } = await setupAssignmentCourseFixture();
+        const aid = (await createAssignmentViaApi(instAuth.token, course._id)).body.data._id;
+        const f1 = (await uploadSubmissionFile({ token: stuAuth.token, courseId: course._id, buffer: PDF_BYTES, filename: "f1.pdf" })).body.data._id;
+        const f2 = (await uploadSubmissionFile({ token: stuAuth.token, courseId: course._id, buffer: PDF_BYTES, filename: "f2.pdf" })).body.data._id;
+        const sub = (await upsertSubmissionViaApi(stuAuth.token, aid, { text: "v1", files: [f1] })).body.data;
+
+        await assertSubmissionThrownIntegrityRecovery({ stuToken: stuAuth.token, aid, subId: sub._id, f1, f2 });
+        await assertFencedSubmissionRemoval({ subId: sub._id, f1, f2 });
+
+        const [gradeRes, editRes] = await Promise.all([
+            gradeSubmissionViaApi(instAuth.token, sub._id, { status: "graded", score: 91 }),
+            upsertSubmissionViaApi(stuAuth.token, aid, { text: "race-edit", files: [f1] }),
+        ]);
+        expect(gradeRes.statusCode).toBe(200);
+        expect([200, 403]).toContain(editRes.statusCode);
+        expect((await Submission.findById(sub._id)).status).toBe("graded");
+    });
+
+    it("covers manager assignment list/detail, auth/validation guards, and submission media validation rules", async () => {
+        const { instAuth, otherInstAuth, stuAuth, stu2Auth, outsiderAuth, course } = await setupAssignmentCourseFixture();
+        const aid = (await createAssignmentViaApi(instAuth.token, course._id)).body.data._id;
+        const draftAid = (await createAssignmentViaApi(instAuth.token, course._id, { isPublished: false })).body.data._id;
+        const sub = (await upsertSubmissionViaApi(stuAuth.token, aid, { text: "work" })).body.data;
+
+        expect((await request(app).get(`/api/courses/${course._id}/assignments`).set("Authorization", `Bearer ${instAuth.token}`)).body.data[0].submissionCount).toBe(1);
+        expect((await request(app).get(`/api/assignments/${aid}`).set("Authorization", `Bearer ${instAuth.token}`)).body.data.pendingGradingCount).toBe(1);
+        expect((await request(app).get(`/api/courses/${course._id}/assignments`).set("Authorization", `Bearer ${otherInstAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/assignments/${aid}`).set("Authorization", `Bearer ${otherInstAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/assignments/${draftAid}`).set("Authorization", `Bearer ${stuAuth.token}`)).statusCode).toBe(403);
+        expect((await request(app).get(`/api/assignments/${aid}/submissions?status=bad`).set("Authorization", `Bearer ${instAuth.token}`)).statusCode).toBe(400);
+        expect((await request(app).get(`/api/assignments/${aid}/submissions?status=late`).set("Authorization", `Bearer ${instAuth.token}`)).statusCode).toBe(200);
+        expect((await request(app).get(`/api/assignments/${aid}/submissions`).set("Authorization", `Bearer ${otherInstAuth.token}`)).statusCode).toBe(403);
+        expect((await gradeSubmissionViaApi(otherInstAuth.token, sub._id, { status: "graded", score: 50 })).statusCode).toBe(403);
+        expect((await gradeSubmissionViaApi(instAuth.token, sub._id, { status: "graded", score: 150 })).statusCode).toBe(400);
+        expect((await upsertSubmissionViaApi(outsiderAuth.token, aid, { text: "nope" })).statusCode).toBe(403);
+        expect((await upsertSubmissionViaApi(stuAuth.token, draftAid, { text: "nope" })).statusCode).toBe(403);
+        await assertSubmissionMediaValidationGuards({ stuAuth, stu2Auth, instAuth, course });
     });
 });
 
@@ -505,5 +574,23 @@ describe("PR #3b: Additive Unified Progress & Deletion Cascades", () => {
         expect(String(delSpy.mock.calls[0][0]._id.$in[0])).toBe(String(sub._id));
         expect(await FileAsset.findById(sf)).toBeNull();
         await assertCourseLessonDeletingRecovery({ stuToken: stuAuth.token, courseId: course._id, mod, les });
+    });
+
+    it("clamps standalone progress scores, sweeps late prompt assets, preserves failed rollbacks, and reaps deleting assets", async () => {
+        const { stuAuth, course, sub } = await setupUnifiedProgressCourse();
+        await Submission.collection.updateOne({ _id: new mongoose.Types.ObjectId(sub._id) }, { $set: { score: 120 } });
+        const standaloneErr = new Error("Transaction numbers are only allowed on a replica set member or mongos");
+        jest.spyOn(mongoose.connection, "transaction").mockRejectedValueOnce(standaloneErr);
+        const clamped = await request(app).get(`/api/courses/${course._id}/progress`).set("Authorization", `Bearer ${stuAuth.token}`);
+        expect(clamped.statusCode).toBe(200);
+        expect(clamped.body.gradebook).toEqual({ earnedPoints: 100, totalPoints: 100 });
+
+        const fix = await setupAssignmentCourseFixture();
+        const p1 = (await uploadStaffFile({ token: fix.instAuth.token, courseId: fix.course._id, buffer: PDF_BYTES, filename: "rb1.pdf" })).body.data._id;
+        const p2 = (await uploadStaffFile({ token: fix.instAuth.token, courseId: fix.course._id, buffer: PDF_BYTES, filename: "rb2.pdf" })).body.data._id;
+        const aid = (await createAssignmentViaApi(fix.instAuth.token, fix.course._id)).body.data._id;
+        await assertAssignmentRollbackPreservation({ instToken: fix.instAuth.token, modId: fix.mod._id, aid, p1, p2 });
+        await assertLatePromptAssetSweep({ instToken: fix.instAuth.token, courseId: fix.course._id, aid });
+        await assertReaperDeletingRecovery({ stuToken: fix.stuAuth.token, courseId: fix.course._id });
     });
 });

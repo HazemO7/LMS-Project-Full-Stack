@@ -70,11 +70,8 @@ const sweepAndDeleteAssignments = async ({ assignments, submissionFilter, delete
     await sweepSubmissionsAndAssets({ assignmentIds, promptFileIds, submissionFilter });
     await deleteAssignmentsFn();
 
-    // Post-delete sweep captures any concurrent submission created before parent deletion completed.
-    const lateSubs = await Submission.find(submissionFilter).select("_id files");
-    if (lateSubs.length > 0) {
-        await sweepSubmissionsAndAssets({ assignmentIds: [], promptFileIds: [], submissionFilter });
-    }
+    // Post-delete sweep captures any concurrent prompt attachment or submission created before parent deletion completed.
+    await sweepSubmissionsAndAssets({ assignmentIds, promptFileIds: [], submissionFilter });
 };
 
 /**

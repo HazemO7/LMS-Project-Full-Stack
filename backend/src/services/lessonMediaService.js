@@ -248,14 +248,39 @@ const markEnrolledAssetsAttached = async ({ targetIds, ownerField, ownerId, prev
     return newlyAttachedIds;
 };
 
-const stageRemovedEnrolledAssets = async (previousIds = [], targetIds = []) => {
-    const retainedSet = new Set(targetIds);
-    const removedIds = previousIds.map((id) => id.toString()).filter((id) => !retainedSet.has(id));
-    if (removedIds.length === 0) return;
+const VALID_OWNER_FIELDS = new Set(["lesson", "assignment", "submission"]);
 
-    const removedAssets = await FileAsset.find({
-        _id: { $in: removedIds },
-    }).select("_id storageKey");
+const hasValidOwnerScope = (ownerScope) => {
+    if (!ownerScope || !ownerScope.ownerId) return false;
+    return VALID_OWNER_FIELDS.has(ownerScope.ownerField);
+};
+
+const buildRemovedEnrolledAssetFilter = (removedIds, retainedIds, ownerScope) => {
+    const clauses = [];
+    if (removedIds.length > 0) {
+        clauses.push({ _id: { $in: removedIds } });
+    }
+    if (hasValidOwnerScope(ownerScope)) {
+        clauses.push({
+            [ownerScope.ownerField]: ownerScope.ownerId,
+            _id: { $nin: retainedIds },
+        });
+    }
+    if (clauses.length === 0) return null;
+    return clauses.length === 1 ? clauses[0] : { $or: clauses };
+};
+
+const stageRemovedEnrolledAssets = async (previousIds = [], targetIds = [], ownerScope = null) => {
+    const retainedIds = (targetIds || []).map((id) => id.toString());
+    const retainedSet = new Set(retainedIds);
+    const removedIds = (previousIds || [])
+        .map((id) => id.toString())
+        .filter((id) => !retainedSet.has(id));
+
+    const filter = buildRemovedEnrolledAssetFilter(removedIds, retainedIds, ownerScope);
+    if (!filter) return;
+
+    const removedAssets = await FileAsset.find(filter).select("_id storageKey");
     await stageAssetsForDeletion(removedAssets);
 };
 
@@ -270,7 +295,7 @@ const attachEnrolledAssets = ({ ownerField, ownerId, previousAttachmentIds = [],
  */
 const applyEnrolledAttachments = async ({ ownerField, ownerId, previousAttachmentIds = [], targetIds = [] }) => {
     await attachEnrolledAssets({ ownerField, ownerId, previousAttachmentIds, targetIds });
-    await stageRemovedEnrolledAssets(previousAttachmentIds, targetIds);
+    await stageRemovedEnrolledAssets(previousAttachmentIds, targetIds, { ownerField, ownerId });
 };
 
 /**
@@ -287,7 +312,10 @@ const applyLessonMediaChanges = async ({ lessonId, previousVideoFileId, previous
         previousAttachmentIds: previousIds,
         targetIds: validated.targetIds,
     });
-    await stageRemovedEnrolledAssets(previousIds, validated.targetIds);
+    await stageRemovedEnrolledAssets(previousIds, validated.targetIds, {
+        ownerField: "lesson",
+        ownerId: lessonId,
+    });
 };
 
 module.exports = {

@@ -104,11 +104,13 @@ const checkDiskHeadroomAndDirs = async (res) => {
 };
 
 const buildUploadContext = ({ mode, course, settings, ceilingBytes }) => {
+    const maxRequestBytes = ceilingBytes + MULTIPART_OVERHEAD_BYTES;
     if (mode === "submission") {
         return {
             course,
             settings,
             maxFileSizeBytes: ceilingBytes,
+            maxRequestBytes,
             mode: "submission",
             allowedKinds: SUBMISSION_ALLOWED_KINDS,
         };
@@ -118,6 +120,7 @@ const buildUploadContext = ({ mode, course, settings, ceilingBytes }) => {
         settings,
         globalCeilingBytes: ceilingBytes,
         maxFileSizeBytes: ceilingBytes,
+        maxRequestBytes,
         mode: "course",
     };
 };
