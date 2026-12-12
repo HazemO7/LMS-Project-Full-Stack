@@ -10,6 +10,9 @@ const getAssetIdString = (asset) => (asset ? asset._id.toString() : null);
 const hasThumbnailChange = (validation) => Boolean(validation && validation.changed);
 
 const assertThumbnailAssetEligible = (asset, course) => {
+    if (asset.visibility === "submission") {
+        throw new AppError("Submission files cannot be attached as course thumbnails", 403);
+    }
     if (asset.course.toString() !== course._id.toString()) {
         throw new AppError("Thumbnail file belongs to another course", 403);
     }
@@ -67,14 +70,15 @@ const shouldKeepPreviousThumbnail = (previousThumbnailId, targetId) =>
 
 const stagePreviousThumbnailIfReplaced = async (previousThumbnailId, targetId) => {
     if (shouldKeepPreviousThumbnail(previousThumbnailId, targetId)) return;
-    const previousAsset = await FileAsset.findById(previousThumbnailId).select("_id status storageKey");
-    if (isDeletableAsset(previousAsset)) {
+    const previousAsset = await FileAsset.findById(previousThumbnailId).select("_id storageKey");
+    if (previousAsset) {
         await stageAssetsForDeletion([previousAsset]);
     }
 };
 
 const buildThumbnailAttachFilter = (targetAsset, isCurrentCover) => ({
     _id: targetAsset._id,
+    visibility: { $ne: "submission" },
     status: isCurrentCover ? { $ne: "deleting" } : "pending",
 });
 
@@ -82,7 +86,7 @@ const markThumbnailAssetAttached = async (targetAsset, isCurrentCover) => {
     if (!targetAsset) return;
     const updateRes = await FileAsset.updateOne(
         buildThumbnailAttachFilter(targetAsset, isCurrentCover),
-        { $set: { status: "attached", visibility: "public", lesson: null } }
+        { $set: { status: "attached", visibility: "public", lesson: null, assignment: null, submission: null } }
     );
     if (updateRes.matchedCount !== 1) {
         throw new AppError("Referenced media file is no longer available", 409);

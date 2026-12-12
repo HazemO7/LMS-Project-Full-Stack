@@ -127,10 +127,17 @@ const enforceKindSizeCap = (kind, size, settings) => {
     }
 };
 
+const assertAllowedKind = (kind, allowedKinds) => {
+    if (!Array.isArray(allowedKinds)) return;
+    if (!allowedKinds.includes(kind)) {
+        throw new AppError("File type is not allowed for this upload.", 415);
+    }
+};
+
 /**
  * Validates an uploaded temp file's non-empty size, magic bytes, extension, and per-kind cap.
  */
-const validateUploadedFile = async ({ tmpPath, originalName, size, settings }) => {
+const validateUploadedFile = async ({ tmpPath, originalName, size, settings, allowedKinds }) => {
     if (!Number.isFinite(size) || size <= 0) {
         throw new AppError("Uploaded file must not be empty.", 415);
     }
@@ -141,6 +148,7 @@ const validateUploadedFile = async ({ tmpPath, originalName, size, settings }) =
     if (!detected) {
         throw new AppError("Unsupported or spoofed file content.", 415);
     }
+    assertAllowedKind(detected.kind, allowedKinds);
 
     const ext = path.extname(sanitizedName).toLowerCase();
     if (!detected.allowedExts.includes(ext)) {

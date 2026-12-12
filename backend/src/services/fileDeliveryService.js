@@ -1,4 +1,6 @@
 const path = require("path");
+const User = require("../models/User");
+const Enrollment = require("../models/Enrollment");
 const { isAdminRole } = require("../middleware/authmiddleware");
 const { MEDIA_COOKIE_NAME } = require("./authService");
 const storageService = require("./storageService");
@@ -58,7 +60,45 @@ const isRoleAllowedForAttachedAsset = (decoded, asset) => {
 const isPendingAssetUploaderOrAdmin = (decoded, asset) =>
     decoded.userId === String(asset.uploadedBy) || isAdminRole(decoded.role);
 
+const checkInstructorSubmissionAccess = (decoded, asset) => {
+    if (asset.status !== "attached") {
+        return { status: 403, message: "Access denied for pending submission media" };
+    }
+    const isOwner = Boolean(asset.course.instructor && String(asset.course.instructor) === decoded.userId);
+    return isOwner ? null : { status: 403, message: "Access denied for this submission media" };
+};
+
+const checkStudentSubmissionAccess = async (user, asset) => {
+    const isUploader = Boolean(asset.uploadedBy && String(asset.uploadedBy) === String(user._id));
+    if (!isUploader || !isPublishedOrUnsetCourse(asset.course)) {
+        return { status: 403, message: "Access denied for this submission media" };
+    }
+    const enrolled = await Enrollment.exists({ user: user._id, course: asset.course._id });
+    return enrolled ? null : { status: 403, message: "Access denied for this submission media" };
+};
+
+const resolveVerifiedSubmissionUser = async (decoded) => {
+    const user = await User.findById(decoded.userId).select("_id role isActive");
+    if (!user) return { error: { status: 401, message: "User no longer exists" } };
+    if (user.isActive === false) return { error: { status: 403, message: "Your account has been suspended" } };
+    if (user.role !== decoded.role) return { error: { status: 403, message: "Access denied for submission media" } };
+    return { user };
+};
+
+const checkSubmissionAssetAccess = async (decoded, asset) => {
+    const { user, error } = await resolveVerifiedSubmissionUser(decoded);
+    if (error) return error;
+
+    if (isAdminRole(user.role)) return null;
+    if (user.role === "instructor") return checkInstructorSubmissionAccess(decoded, asset);
+    if (user.role === "student") return checkStudentSubmissionAccess(user, asset);
+    return { status: 403, message: "Access denied for submission media" };
+};
+
 const checkAssetRoleOrPendingAccess = (decoded, asset) => {
+    if (asset.visibility === "submission") {
+        return checkSubmissionAssetAccess(decoded, asset);
+    }
     if (asset.status === "pending") {
         return isPendingAssetUploaderOrAdmin(decoded, asset)
             ? null
@@ -70,7 +110,7 @@ const checkAssetRoleOrPendingAccess = (decoded, asset) => {
     return null;
 };
 
-const authorizeProtectedAssetRequest = (req, asset) => {
+const authorizeProtectedAssetRequest = async (req, asset) => {
     const decoded = mediaTokenService.verifyMediaToken(req.cookies?.[MEDIA_COOKIE_NAME]);
     if (!decoded) {
         return { status: 401, message: "Media session required" };
@@ -84,9 +124,9 @@ const authorizeProtectedAssetRequest = (req, asset) => {
 };
 
 /**
- * Authorizes public published thumbnails or cookie-gated course/pending media requests.
+ * Authorizes public published thumbnails or cookie-gated course/pending/submission media requests.
  */
-const authorizeFileAccess = (req, asset, isPublic) => {
+const authorizeFileAccess = async (req, asset, isPublic) => {
     if (isPublic) return null;
     return authorizeProtectedAssetRequest(req, asset);
 };

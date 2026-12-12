@@ -58,6 +58,16 @@ const mediaSessionLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+// Student submission upload: 20 requests per 15 minutes per authenticated user
+const submissionUploadLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    keyGenerator: userOrIpKeyGenerator,
+    message: { status: 'fail', message: 'Too many submission upload requests. Please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 module.exports = {
     forgotPasswordLimiter,
     resetPasswordLimiter,
@@ -65,4 +75,5 @@ module.exports = {
     loginLimiter,
     uploadLimiter,
     mediaSessionLimiter,
+    submissionUploadLimiter,
 };

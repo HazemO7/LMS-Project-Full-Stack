@@ -17,6 +17,7 @@ const REAPER_BATCH_LIMIT = 100;
 const ORPHAN_LOOKUP_CHUNK_SIZE = 100;
 const TMP_MAX_AGE_MS = 2 * 3600_000;
 const PENDING_MAX_AGE_MS = 24 * 3600_000;
+const DELETING_MAX_AGE_MS = 60_000;
 const ORPHAN_MAX_AGE_MS = 3600_000;
 
 let reaperTimer = null;
@@ -75,7 +76,7 @@ const claimPendingAssetAtomically = (candidateId) =>
     runOptionalTransaction(async (session) => {
         const claimed = await FileAsset.findOneAndUpdate(
             { _id: candidateId, status: "pending" },
-            { $set: { status: "deleting", lesson: null } },
+            { $set: { status: "deleting", lesson: null, assignment: null, submission: null } },
             { returnDocument: "after" }
         );
         if (!claimed) return null;
@@ -114,6 +115,50 @@ const sweepStalePendingAssets = async (pendingMaxAgeMs, counter) => {
         }
     }
     return swept;
+};
+
+const enqueueUnqueuedDeletingAsset = async (assetId) => {
+    const claimed = await FileAsset.findOneAndUpdate(
+        { _id: assetId, status: "deleting" },
+        { $set: { lesson: null, assignment: null, submission: null } },
+        { returnDocument: "after", session: null }
+    );
+    if (!claimed) return;
+    if (await PendingDeletion.exists({ fileAssetId: claimed._id })) return;
+
+    await PendingDeletion.create([{
+        fileAssetId: claimed._id,
+        storageKey: claimed.storageKey,
+        status: "pending",
+        attempts: 0,
+        nextRetryAt: new Date(),
+    }]);
+};
+
+const findUnqueuedDeletingCandidates = async (cutoff) => {
+    const candidates = await FileAsset.find({ status: "deleting", updatedAt: { $lte: cutoff } })
+        .select("_id")
+        .limit(REAPER_BATCH_LIMIT)
+        .lean();
+    if (candidates.length === 0) return [];
+
+    const candidateIds = candidates.map((asset) => asset._id);
+    const queuedIds = await PendingDeletion.distinct("fileAssetId", { fileAssetId: { $in: candidateIds } });
+    const queuedSet = new Set(queuedIds.map((id) => String(id)));
+    return candidates.filter((asset) => !queuedSet.has(String(asset._id)));
+};
+
+const recoverUnqueuedDeletingAssets = async (deletingMaxAgeMs, counter) => {
+    const cutoff = new Date(Date.now() - deletingMaxAgeMs);
+    const unqueued = await findUnqueuedDeletingCandidates(cutoff);
+
+    for (const asset of unqueued) {
+        try {
+            await enqueueUnqueuedDeletingAsset(asset._id);
+        } catch (err) {
+            recordSweepFailure("deleting", String(asset._id), err, counter);
+        }
+    }
 };
 
 const retryPendingDeletions = async (counter) => {
@@ -190,6 +235,16 @@ const sweepOrphanDiskFiles = async (orphanMaxAgeMs, counter) => {
     return swept;
 };
 
+const resolveMaxAgeOption = (value, fallback) =>
+    value === undefined || value === null ? fallback : value;
+
+const resolveReaperMaxAges = (options) => ({
+    tmpMaxAgeMs: resolveMaxAgeOption(options.tmpMaxAgeMs, TMP_MAX_AGE_MS),
+    pendingMaxAgeMs: resolveMaxAgeOption(options.pendingMaxAgeMs, PENDING_MAX_AGE_MS),
+    deletingMaxAgeMs: resolveMaxAgeOption(options.deletingMaxAgeMs, DELETING_MAX_AGE_MS),
+    orphanMaxAgeMs: resolveMaxAgeOption(options.orphanMaxAgeMs, ORPHAN_MAX_AGE_MS),
+});
+
 /**
  * Executes one non-transactional media reaper pass under the "media_reaper" lease lock.
  */
@@ -198,13 +253,15 @@ const runReaperCycle = async (options = {}) => {
     const acquired = await acquireLeaseLock(REAPER_LOCK_KEY, ownerToken, REAPER_LOCK_LEASE_MS);
     if (!acquired) return { skipped: true };
 
+    const ages = resolveReaperMaxAges(options);
     const counter = { failures: 0 };
     try {
         await storageService.ensureUploadDirs();
-        const tmpSwept = await sweepExpiredTempFiles(options.tmpMaxAgeMs ?? TMP_MAX_AGE_MS, counter);
-        const pendingSwept = await sweepStalePendingAssets(options.pendingMaxAgeMs ?? PENDING_MAX_AGE_MS, counter);
+        const tmpSwept = await sweepExpiredTempFiles(ages.tmpMaxAgeMs, counter);
+        const pendingSwept = await sweepStalePendingAssets(ages.pendingMaxAgeMs, counter);
+        await recoverUnqueuedDeletingAssets(ages.deletingMaxAgeMs, counter);
         const pendingRetried = await retryPendingDeletions(counter);
-        const orphanSwept = await sweepOrphanDiskFiles(options.orphanMaxAgeMs ?? ORPHAN_MAX_AGE_MS, counter);
+        const orphanSwept = await sweepOrphanDiskFiles(ages.orphanMaxAgeMs, counter);
         return { skipped: false, tmpSwept, pendingSwept, pendingRetried, orphanSwept, failures: counter.failures };
     } finally {
         await releaseLeaseLock(REAPER_LOCK_KEY, ownerToken);

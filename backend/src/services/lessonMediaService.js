@@ -4,6 +4,8 @@ const AppError = require("../utils/AppError");
 const { stageAssetsForDeletion, assertActorOwnsPendingAsset } = require("./mediaCleanupService");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+const DEFAULT_MAX_ATTACHMENTS = 10;
+
 const isValidObjectId = (id) => typeof id === "string" && OBJECT_ID_REGEX.test(id);
 
 const normalizeAttachmentId = (rawId) => {
@@ -36,9 +38,9 @@ const resolveCandidateVideoId = (parsedVideo, existingLesson) => {
     return existingLesson.videoFile.toString();
 };
 
-const resolveCandidateAttachments = (parsedAttachments, existingLesson) => {
+const resolveCandidateAttachments = (parsedAttachments, existingIds) => {
     if (parsedAttachments !== null) return parsedAttachments;
-    return (existingLesson?.attachments || []).map((id) => id.toString());
+    return (existingIds || []).map((id) => id.toString());
 };
 
 const resolveLessonMediaIds = ({ body, existingLesson }) => {
@@ -46,7 +48,7 @@ const resolveLessonMediaIds = ({ body, existingLesson }) => {
     const parsedAttachments = parseAttachmentIdList(body.attachments);
     return {
         candidateVideoId: resolveCandidateVideoId(parsedVideo, existingLesson),
-        candidateAttachments: resolveCandidateAttachments(parsedAttachments, existingLesson),
+        candidateAttachments: resolveCandidateAttachments(parsedAttachments, existingLesson?.attachments),
     };
 };
 
@@ -69,37 +71,39 @@ const inferVideoSourceType = ({ body, existingLesson, candidateVideoId }) => {
     return "none";
 };
 
-const isOwnedBySameLesson = (asset, existingLessonId) => {
-    if (!existingLessonId || !asset.lesson) return false;
-    return asset.lesson.toString() === existingLessonId;
+const isOwnedBySameOwner = (asset, ownerField, existingOwnerId) => {
+    if (!existingOwnerId || !asset[ownerField]) return false;
+    return asset[ownerField].toString() === existingOwnerId;
 };
 
-const assertPendingOrSameLessonAsset = (asset, ctx) => {
+const assertPendingOrSameOwnerAsset = (asset, ctx) => {
     if (asset.status === "pending") {
         assertActorOwnsPendingAsset(asset, ctx.actor, ctx.isAdmin);
         return;
     }
-    if (!isOwnedBySameLesson(asset, ctx.existingLessonId)) {
+    if (!isOwnedBySameOwner(asset, ctx.ownerField, ctx.existingOwnerId)) {
         throw new AppError("File is already attached to another resource", 409);
     }
 };
 
-const assertAssetKindAndCourse = (asset, ctx) => {
+const assertEnrolledAssetEligibility = (asset, ctx) => {
+    if (asset.visibility === "submission") {
+        throw new AppError("Submission files cannot be attached to course materials", 403);
+    }
     if (asset.course.toString() !== ctx.courseIdStr) {
         throw new AppError("Referenced media file belongs to another course", 403);
     }
-    if (ctx.videoFileId !== asset._id.toString()) return;
-    if (asset.kind !== "video") {
+    if (ctx.videoFileId === asset._id.toString() && asset.kind !== "video") {
         throw new AppError("Lesson videoFile must reference a video asset", 400);
     }
 };
 
-const assertAssetAttachableToLesson = ({ asset, ctx }) => {
+const assertAssetAttachable = ({ asset, ctx }) => {
     if (!asset || asset.status === "deleting") {
         throw new AppError("Referenced media file was not found", 404);
     }
-    assertAssetKindAndCourse(asset, ctx);
-    assertPendingOrSameLessonAsset(asset, ctx);
+    assertEnrolledAssetEligibility(asset, ctx);
+    assertPendingOrSameOwnerAsset(asset, ctx);
 };
 
 const requiresAttachedCourse = ({ videoSourceType, effectiveVideoId, candidateAttachments }) => {
@@ -129,13 +133,13 @@ const assertLessonMediaPreconditions = (params) => {
     assertLessonVideoRules(params);
 };
 
-const validateLessonTargetAssets = async ({ targetIds, ctx }) => {
+const validateTargetAssets = async ({ targetIds, ctx }) => {
     if (targetIds.length === 0) return;
     const assets = await FileAsset.find({ _id: { $in: targetIds } });
     if (assets.length !== targetIds.length) {
         throw new AppError("Referenced media file was not found", 404);
     }
-    assets.forEach((asset) => assertAssetAttachableToLesson({ asset, ctx }));
+    assets.forEach((asset) => assertAssetAttachable({ asset, ctx }));
 };
 
 /**
@@ -150,14 +154,17 @@ const validateLessonMediaInput = async ({ body, existingLesson, courseId, actor,
 
     const targetIds = effectiveVideoId ? [effectiveVideoId, ...candidateAttachments] : [...candidateAttachments];
     if (targetIds.length > 0) {
-        const ctx = {
-            courseIdStr: courseId.toString(),
-            existingLessonId: existingLesson ? existingLesson._id.toString() : null,
-            videoFileId: effectiveVideoId,
-            actor,
-            isAdmin,
-        };
-        await validateLessonTargetAssets({ targetIds, ctx });
+        await validateTargetAssets({
+            targetIds,
+            ctx: {
+                ownerField: "lesson",
+                courseIdStr: courseId.toString(),
+                existingOwnerId: existingLesson ? existingLesson._id.toString() : null,
+                videoFileId: effectiveVideoId,
+                actor,
+                isAdmin,
+            },
+        });
     }
 
     return {
@@ -168,42 +175,155 @@ const validateLessonMediaInput = async ({ body, existingLesson, courseId, actor,
     };
 };
 
-const markLessonAssetsAttached = async (targetIds, lessonId) => {
-    if (targetIds.length === 0) return;
-    const updateRes = await FileAsset.updateMany(
-        {
-            _id: { $in: targetIds },
-            $or: [{ status: "pending" }, { status: "attached", lesson: lessonId }],
+/**
+ * Reusable enrolled attachment validator for lessons or assignment prompts (rejecting visibility: "submission").
+ */
+const validateEnrolledAttachments = async ({
+    rawAttachments,
+    existingAttachmentIds = [],
+    existingOwnerId = null,
+    ownerField = "assignment",
+    courseId,
+    actor,
+    isAdmin,
+    maxCount = DEFAULT_MAX_ATTACHMENTS,
+}) => {
+    const parsed = parseAttachmentIdList(rawAttachments);
+    const attachmentIds = resolveCandidateAttachments(parsed, existingAttachmentIds);
+    if (attachmentIds.length > maxCount) {
+        throw new AppError(`Cannot attach more than ${maxCount} files`, 400);
+    }
+    await validateTargetAssets({
+        targetIds: attachmentIds,
+        ctx: {
+            ownerField,
+            courseIdStr: courseId.toString(),
+            existingOwnerId: existingOwnerId ? existingOwnerId.toString() : null,
+            videoFileId: null,
+            actor,
+            isAdmin,
         },
-        { $set: { status: "attached", visibility: "enrolled", lesson: lessonId } }
-    );
+    });
+    return attachmentIds;
+};
+
+const buildOwnerAttachSet = (ownerField, ownerId) => ({
+    status: "attached",
+    visibility: "enrolled",
+    lesson: ownerField === "lesson" ? ownerId : null,
+    assignment: ownerField === "assignment" ? ownerId : null,
+    submission: null,
+});
+
+const revertNewlyAttachedEnrolledAssets = async ({ ownerField, ownerId, newlyAttachedIds = [] }) => {
+    if (newlyAttachedIds.length === 0) return;
+    await FileAsset.updateMany(
+        { _id: { $in: newlyAttachedIds }, status: "attached", [ownerField]: ownerId },
+        { $set: { status: "pending", lesson: null, assignment: null, submission: null } }
+    ).catch(() => {});
+};
+
+const markEnrolledAssetsAttached = async ({ targetIds, ownerField, ownerId, previousAttachmentIds = [] }) => {
+    if (targetIds.length === 0) return [];
+    const previousSet = new Set(previousAttachmentIds.map((id) => id.toString()));
+    const newlyAttachedIds = targetIds.filter((id) => !previousSet.has(id));
+    let updateRes;
+    try {
+        updateRes = await FileAsset.updateMany(
+            {
+                _id: { $in: targetIds },
+                visibility: { $ne: "submission" },
+                $or: [{ status: "pending" }, { status: "attached", [ownerField]: ownerId }],
+            },
+            { $set: buildOwnerAttachSet(ownerField, ownerId) }
+        );
+    } catch (error) {
+        await revertNewlyAttachedEnrolledAssets({ ownerField, ownerId, newlyAttachedIds });
+        throw error;
+    }
     if (updateRes.matchedCount !== targetIds.length) {
+        await revertNewlyAttachedEnrolledAssets({ ownerField, ownerId, newlyAttachedIds });
         throw new AppError("Referenced media file is no longer available", 409);
     }
+    return newlyAttachedIds;
+};
+
+const VALID_OWNER_FIELDS = new Set(["lesson", "assignment", "submission"]);
+
+const hasValidOwnerScope = (ownerScope) => {
+    if (!ownerScope || !ownerScope.ownerId) return false;
+    return VALID_OWNER_FIELDS.has(ownerScope.ownerField);
+};
+
+const buildRemovedEnrolledAssetFilter = (removedIds, retainedIds, ownerScope) => {
+    const clauses = [];
+    if (removedIds.length > 0) {
+        clauses.push({ _id: { $in: removedIds } });
+    }
+    if (hasValidOwnerScope(ownerScope)) {
+        clauses.push({
+            [ownerScope.ownerField]: ownerScope.ownerId,
+            _id: { $nin: retainedIds },
+        });
+    }
+    if (clauses.length === 0) return null;
+    return clauses.length === 1 ? clauses[0] : { $or: clauses };
+};
+
+const stageRemovedEnrolledAssets = async (previousIds = [], targetIds = [], ownerScope = null) => {
+    const retainedIds = (targetIds || []).map((id) => id.toString());
+    const retainedSet = new Set(retainedIds);
+    const removedIds = (previousIds || [])
+        .map((id) => id.toString())
+        .filter((id) => !retainedSet.has(id));
+
+    const filter = buildRemovedEnrolledAssetFilter(removedIds, retainedIds, ownerScope);
+    if (!filter) return;
+
+    const removedAssets = await FileAsset.find(filter).select("_id storageKey");
+    await stageAssetsForDeletion(removedAssets);
+};
+
+/**
+ * Attaches enrolled assets for an owner (reverting newly attached IDs on partial match failure).
+ */
+const attachEnrolledAssets = ({ ownerField, ownerId, previousAttachmentIds = [], targetIds = [] }) =>
+    markEnrolledAssetsAttached({ targetIds, ownerField, ownerId, previousAttachmentIds });
+
+/**
+ * Atomically attaches enrolled assets for an owner (lesson or assignment) and stages removed assets.
+ */
+const applyEnrolledAttachments = async ({ ownerField, ownerId, previousAttachmentIds = [], targetIds = [] }) => {
+    await attachEnrolledAssets({ ownerField, ownerId, previousAttachmentIds, targetIds });
+    await stageRemovedEnrolledAssets(previousAttachmentIds, targetIds, { ownerField, ownerId });
 };
 
 /**
  * Transitions attached Lesson FileAssets and stages removed/replaced Lesson assets for post-commit unlink.
  */
 const applyLessonMediaChanges = async ({ lessonId, previousVideoFileId, previousAttachmentIds, validated }) => {
-    await markLessonAssetsAttached(validated.targetIds, lessonId);
-
-    const retainedSet = new Set(validated.targetIds);
     const previousIds = [
         ...(previousVideoFileId ? [previousVideoFileId.toString()] : []),
         ...(previousAttachmentIds || []).map((id) => id.toString()),
     ];
-    const removedIds = previousIds.filter((id) => !retainedSet.has(id));
-    if (removedIds.length === 0) return;
-
-    const removedAssets = await FileAsset.find({
-        _id: { $in: removedIds },
-        status: { $ne: "deleting" },
-    }).select("_id storageKey");
-    await stageAssetsForDeletion(removedAssets);
+    await attachEnrolledAssets({
+        ownerField: "lesson",
+        ownerId: lessonId,
+        previousAttachmentIds: previousIds,
+        targetIds: validated.targetIds,
+    });
+    await stageRemovedEnrolledAssets(previousIds, validated.targetIds, {
+        ownerField: "lesson",
+        ownerId: lessonId,
+    });
 };
 
 module.exports = {
     validateLessonMediaInput,
     applyLessonMediaChanges,
+    validateEnrolledAttachments,
+    attachEnrolledAssets,
+    revertNewlyAttachedEnrolledAssets,
+    stageRemovedEnrolledAssets,
+    applyEnrolledAttachments,
 };
