@@ -98,10 +98,8 @@ export const getSubmissionStatusMeta = (status) =>
   SUBMISSION_STATUS_META[status] || SUBMISSION_STATUS_META.not_submitted;
 
 export const getGraderDisplayName = (gradedBy, t) => {
-  if (gradedBy && typeof gradedBy === 'object' && gradedBy.name) {
-    return gradedBy.name;
-  }
-  return t('grading.deletedGrader');
+  if (!gradedBy || typeof gradedBy !== 'object') return t('grading.deletedGrader');
+  return gradedBy.name || t('grading.deletedGrader');
 };
 
 const classifySubmissionFile = (item, buckets) => {
@@ -167,13 +165,15 @@ const parseStrictNumber = (rawValue) => {
 
 const isValidMaxPoints = (rawValue) => {
   const maxPoints = parseStrictNumber(rawValue);
-  return maxPoints !== null && maxPoints >= 1 && maxPoints <= 1000;
+  if (maxPoints === null) return false;
+  return maxPoints >= 1 && maxPoints <= 1000;
 };
 
 const isValidOrder = (rawValue) => {
   const normalized = rawValue === '' ? '0' : rawValue;
   const order = parseStrictNumber(normalized);
-  return order !== null && Number.isInteger(order) && order >= 0;
+  if (order === null) return false;
+  return Number.isInteger(order) && order >= 0;
 };
 
 const validateAssignmentNumbers = (formState, t) => {
@@ -215,10 +215,19 @@ export const validateAssignmentForm = (formState, t) => {
 };
 
 const parseOrderNumber = (rawOrder) => (rawOrder === '' ? 0 : Number(rawOrder));
-const resolveDueDateIso = (rawDueDate) =>
-  rawDueDate ? fromDatetimeLocalValue(rawDueDate) : null;
 
-export const buildAssignmentPayload = (formState, { courseId, isEdit }) => {
+const resolveDueDateIso = (rawDueDate, initialDueDate) => {
+  if (!rawDueDate) return null;
+  if (initialDueDate && rawDueDate === toDatetimeLocalValue(initialDueDate)) {
+    return initialDueDate;
+  }
+  return fromDatetimeLocalValue(rawDueDate);
+};
+
+export const buildAssignmentPayload = (
+  formState,
+  { courseId, isEdit, initialDueDate = null }
+) => {
   const payload = {
     module: formState.module || null,
     order: parseOrderNumber(formState.order),
@@ -226,7 +235,7 @@ export const buildAssignmentPayload = (formState, { courseId, isEdit }) => {
     instructions: String(formState.instructions || '').trim(),
     attachments: dedupeAssetIds(formState.attachments),
     maxPoints: Number(formState.maxPoints),
-    dueDate: resolveDueDateIso(formState.dueDate),
+    dueDate: resolveDueDateIso(formState.dueDate, initialDueDate),
     allowLateSubmission: Boolean(formState.allowLateSubmission),
     isPublished: Boolean(formState.isPublished),
   };
@@ -241,8 +250,10 @@ const validateSubmissionLengths = (cleanText, cleanUrl, t) => {
   return '';
 };
 
-const hasAnySubmissionInput = (cleanText, cleanUrl, fileIds) =>
-  Boolean(cleanText || cleanUrl || fileIds.length > 0);
+const hasAnySubmissionInput = (cleanText, cleanUrl, fileIds) => {
+  if (cleanText || cleanUrl) return true;
+  return fileIds.length > 0;
+};
 
 export const validateStudentSubmission = ({ text, externalUrl, files, t }) => {
   const cleanText = String(text || '').trim();

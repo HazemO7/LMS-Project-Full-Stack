@@ -7,7 +7,20 @@ const normalizeArrayResponse = (res) => {
   return [];
 };
 
-const isCurrentScopedReq = (scopeGenRef, reqIdRef, scopeGen, reqId) => {
+const getItemId = (item) => item._id || item.id;
+
+const filterDeletedItems = (list, deletedIds) => {
+  if (deletedIds.size === 0) return list;
+  return list.filter((item) => !deletedIds.has(getItemId(item)));
+};
+
+const isActiveCourseScope = (activeCourseIdRef, id) => {
+  if (!activeCourseIdRef) return true;
+  return activeCourseIdRef.current === id;
+};
+
+const isCurrentScopedReq = ({ scopeGenRef, reqIdRef, activeCourseIdRef, scopeGen, reqId, id }) => {
+  if (!isActiveCourseScope(activeCourseIdRef, id)) return false;
   if (scopeGenRef.current !== scopeGen) return false;
   return reqIdRef.current === reqId;
 };
@@ -15,33 +28,60 @@ const isCurrentScopedReq = (scopeGenRef, reqIdRef, scopeGen, reqId) => {
 const formatLoadError = (err, fallbackError) =>
   (err && err.message) || fallbackError;
 
-const useScopedListState = ({ id, scopeGenRef, fetchFn, fallbackError }) => {
+const runScopedListFetch = async ({
+  id,
+  scopeGen,
+  scopeGenRef,
+  activeCourseIdRef,
+  reqIdRef,
+  deletedIdsRef,
+  fetchFn,
+  fallbackError,
+  setters,
+}) => {
+  if (!isActiveCourseScope(activeCourseIdRef, id)) return false;
+  const reqId = ++reqIdRef.current;
+  const scopeCheck = { scopeGenRef, reqIdRef, activeCourseIdRef, scopeGen, reqId, id };
+  try {
+    const res = await fetchFn(id);
+    if (!isCurrentScopedReq(scopeCheck)) return false;
+    setters.setItems(filterDeletedItems(normalizeArrayResponse(res), deletedIdsRef.current));
+    setters.setError('');
+    setters.setLoaded(true);
+    return true;
+  } catch (err) {
+    if (!isCurrentScopedReq(scopeCheck)) return false;
+    setters.setError(formatLoadError(err, fallbackError));
+    setters.setLoaded(true);
+    return false;
+  }
+};
+
+const useScopedListState = ({ id, scopeGenRef, activeCourseIdRef, fetchFn, fallbackError }) => {
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const reqIdRef = useRef(0);
+  const deletedIdsRef = useRef(new Set());
 
   const loadSafely = useCallback(
-    async (scopeGen = scopeGenRef.current) => {
-      const reqId = ++reqIdRef.current;
-      try {
-        const res = await fetchFn(id);
-        if (!isCurrentScopedReq(scopeGenRef, reqIdRef, scopeGen, reqId)) return false;
-        setItems(normalizeArrayResponse(res));
-        setError('');
-        setLoaded(true);
-        return true;
-      } catch (err) {
-        if (!isCurrentScopedReq(scopeGenRef, reqIdRef, scopeGen, reqId)) return false;
-        setError(formatLoadError(err, fallbackError));
-        setLoaded(true);
-        return false;
-      }
-    },
-    [id, scopeGenRef, fetchFn, fallbackError]
+    (scopeGen = scopeGenRef.current) =>
+      runScopedListFetch({
+        id,
+        scopeGen,
+        scopeGenRef,
+        activeCourseIdRef,
+        reqIdRef,
+        deletedIdsRef,
+        fetchFn,
+        fallbackError,
+        setters: { setItems, setError, setLoaded },
+      }),
+    [id, scopeGenRef, activeCourseIdRef, fetchFn, fallbackError]
   );
 
   const resetForFetch = useCallback(() => {
+    deletedIdsRef.current.clear();
     reqIdRef.current += 1;
     setItems([]);
     setLoaded(false);
@@ -49,14 +89,15 @@ const useScopedListState = ({ id, scopeGenRef, fetchFn, fallbackError }) => {
   }, []);
 
   const clearOnDenied = useCallback(() => {
+    deletedIdsRef.current.clear();
     setItems([]);
     setLoaded(true);
     setError('');
   }, []);
 
   const removeById = useCallback((targetId) => {
-    reqIdRef.current += 1;
-    setItems((prev) => prev.filter((item) => (item._id || item.id) !== targetId));
+    deletedIdsRef.current.add(targetId);
+    setItems((prev) => prev.filter((item) => getItemId(item) !== targetId));
   }, []);
 
   const refresh = useCallback(() => loadSafely(), [loadSafely]);
@@ -72,10 +113,11 @@ const useScopedListState = ({ id, scopeGenRef, fetchFn, fallbackError }) => {
 /**
  * Manages course quiz list fetching, error state, and optimistic quiz deletion guards.
  */
-export const useCourseQuizState = (id, scopeGenRef) => {
+export const useCourseQuizState = (id, scopeGenRef, activeCourseIdRef = null) => {
   const state = useScopedListState({
     id,
     scopeGenRef,
+    activeCourseIdRef,
     fetchFn: quizzesAPI.listByCourse,
     fallbackError: 'Failed to load course quizzes',
   });
@@ -94,10 +136,11 @@ export const useCourseQuizState = (id, scopeGenRef) => {
 /**
  * Manages course assignment list fetching, error state, and optimistic deletion guards.
  */
-export const useCourseAssignmentState = (id, scopeGenRef) => {
+export const useCourseAssignmentState = (id, scopeGenRef, activeCourseIdRef = null) => {
   const state = useScopedListState({
     id,
     scopeGenRef,
+    activeCourseIdRef,
     fetchFn: assignmentsAPI.listByCourse,
     fallbackError: 'Failed to load course assignments',
   });
@@ -113,10 +156,37 @@ export const useCourseAssignmentState = (id, scopeGenRef) => {
   };
 };
 
+const runProgressFetch = async ({
+  id,
+  currentUserRole,
+  scopeGen,
+  scopeGenRef,
+  activeCourseIdRef,
+  progressReqIdRef,
+  setProgressData,
+}) => {
+  if (!isActiveCourseScope(activeCourseIdRef, id)) return null;
+  const reqId = ++progressReqIdRef.current;
+  const scopeCheck = { scopeGenRef, reqIdRef: progressReqIdRef, activeCourseIdRef, scopeGen, reqId, id };
+  if (currentUserRole !== 'student') {
+    if (isCurrentScopedReq(scopeCheck)) setProgressData(null);
+    return null;
+  }
+  const pData = await progressAPI.getCourseProgress(id).catch(() => null);
+  if (!isCurrentScopedReq(scopeCheck)) return null;
+  if (pData) setProgressData(pData);
+  return pData;
+};
+
 /**
  * Manages serialized student progress fetches per course scope.
  */
-export const useCourseProgressState = (id, currentUserRole, scopeGenRef) => {
+export const useCourseProgressState = (
+  id,
+  currentUserRole,
+  scopeGenRef,
+  activeCourseIdRef = null
+) => {
   const [progressData, setProgressData] = useState(null);
   const progressReqIdRef = useRef(0);
 
@@ -133,20 +203,17 @@ export const useCourseProgressState = (id, currentUserRole, scopeGenRef) => {
   }, []);
 
   const refresh = useCallback(
-    async (scopeGen = scopeGenRef.current) => {
-      const reqId = ++progressReqIdRef.current;
-      if (currentUserRole !== 'student') {
-        if (isCurrentScopedReq(scopeGenRef, progressReqIdRef, scopeGen, reqId)) {
-          setProgressData(null);
-        }
-        return null;
-      }
-      const pData = await progressAPI.getCourseProgress(id).catch(() => null);
-      if (!isCurrentScopedReq(scopeGenRef, progressReqIdRef, scopeGen, reqId)) return null;
-      if (pData) setProgressData(pData);
-      return pData;
-    },
-    [id, currentUserRole, scopeGenRef]
+    (scopeGen = scopeGenRef.current) =>
+      runProgressFetch({
+        id,
+        currentUserRole,
+        scopeGen,
+        scopeGenRef,
+        activeCourseIdRef,
+        progressReqIdRef,
+        setProgressData,
+      }),
+    [id, currentUserRole, scopeGenRef, activeCourseIdRef]
   );
 
   const actions = useMemo(() => ({ bumpReqId, clearOnDenied, refresh }), [bumpReqId, clearOnDenied, refresh]);

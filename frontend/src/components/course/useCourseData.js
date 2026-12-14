@@ -51,11 +51,13 @@ const handleCourseLoadFailure = async ({
 const executeCourseFetch = async ({
   id,
   scopeGenRef,
+  activeCourseIdRef,
   coreActions,
   quizActions,
   assignmentActions,
   progressActions,
 }) => {
+  activeCourseIdRef.current = id;
   const scopeGen = ++scopeGenRef.current;
   coreActions.beginFetch();
   quizActions.resetForFetch();
@@ -111,16 +113,22 @@ const useCourseCoreState = () => {
  */
 export const useCourseData = ({ id, currentUserRole, userLoading }) => {
   const scopeGenRef = useRef(0);
+  const activeCourseIdRef = useRef(id);
   const core = useCourseCoreState();
-  const quizState = useCourseQuizState(id, scopeGenRef);
-  const assignmentState = useCourseAssignmentState(id, scopeGenRef);
-  const progressState = useCourseProgressState(id, currentUserRole, scopeGenRef);
+  const quizState = useCourseQuizState(id, scopeGenRef, activeCourseIdRef);
+  const assignmentState = useCourseAssignmentState(id, scopeGenRef, activeCourseIdRef);
+  const progressState = useCourseProgressState(id, currentUserRole, scopeGenRef, activeCourseIdRef);
+
+  useEffect(() => {
+    activeCourseIdRef.current = id;
+  }, [id]);
 
   const fetchCourseData = useCallback(
     () =>
       executeCourseFetch({
         id,
         scopeGenRef,
+        activeCourseIdRef,
         coreActions: core.actions,
         quizActions: quizState.actions,
         assignmentActions: assignmentState.actions,

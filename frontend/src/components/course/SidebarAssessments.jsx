@@ -9,25 +9,94 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 
+const StatusPill = ({ toneClass, dir, children }) => (
+  <span dir={dir} className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${toneClass}`}>
+    {children}
+  </span>
+);
+
+const CompletedCheckIcon = () => (
+  <CheckCircle
+    size={17}
+    weight="fill"
+    aria-hidden="true"
+    className="mt-0.5 shrink-0 text-[#059669]"
+  />
+);
+
+const DraftStatusBadge = ({ isPublished, canManage, t }) => {
+  if (!canManage || isPublished) return null;
+  return (
+    <StatusPill toneClass="bg-[#FEF3C7] text-[#92400E]">{t('courseStatus.draft')}</StatusPill>
+  );
+};
+
+const AssessmentRowButton = ({ active, onClick, icon, title, meta }) => {
+  const buttonStyle = active
+    ? 'border-s-4 border-s-[#0F766E] bg-[#CCFBF1]/60 text-[#0B3B3C]'
+    : 'bg-white text-[#335C5D] hover:bg-[#F0FDFA]';
+  const titleWeight = active ? 'font-semibold text-[#0B3B3C]' : 'font-medium';
+
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className={`flex min-h-[48px] w-full items-start gap-2.5 px-4 py-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D9488] ${buttonStyle}`}
+      >
+        {icon}
+        <div className="min-w-0 flex-1 text-start">
+          <p className={`text-sm leading-snug ${titleWeight}`}>
+            <bdi>{title}</bdi>
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#4A6F70]">
+            {meta}
+          </div>
+        </div>
+      </button>
+    </li>
+  );
+};
+
+const AssessmentSubsectionShell = ({
+  label,
+  addLabel,
+  onAdd,
+  canManage,
+  isEmpty,
+  emptyLabel,
+  children,
+}) => (
+  <div className="border-t border-[#CCFBF1]">
+    <div className="flex items-center justify-between bg-[#F0FDFA] px-4 py-2">
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-[#0F766E]">
+        {label}
+      </span>
+      {canManage && (
+        <button
+          type="button"
+          onClick={onAdd}
+          className="inline-flex min-h-[32px] items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[#0F766E] hover:bg-white hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+        >
+          <Plus size={12} weight="bold" aria-hidden="true" />
+          {addLabel}
+        </button>
+      )}
+    </div>
+
+    {isEmpty ? (
+      <p className="px-4 py-2.5 text-xs text-[#4A6F70]">{emptyLabel}</p>
+    ) : (
+      <ul className="divide-y divide-[#CCFBF1]">{children}</ul>
+    )}
+  </div>
+);
+
 const QuizStatusIcon = ({ passed, inProgress, active }) => {
-  if (passed) {
-    return (
-      <CheckCircle
-        size={17}
-        weight="fill"
-        aria-hidden="true"
-        className="mt-0.5 shrink-0 text-[#059669]"
-      />
-    );
-  }
+  if (passed) return <CompletedCheckIcon />;
   if (inProgress) {
     return (
-      <Clock
-        size={16}
-        weight="fill"
-        aria-hidden="true"
-        className="mt-0.5 shrink-0 text-[#D97706]"
-      />
+      <Clock size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-[#D97706]" />
     );
   }
   return (
@@ -40,43 +109,25 @@ const QuizStatusIcon = ({ passed, inProgress, active }) => {
   );
 };
 
-const DraftStatusBadge = ({ isPublished, canManage, t }) => {
-  if (!canManage || isPublished) return null;
-  return (
-    <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
-      {t('courseStatus.draft')}
-    </span>
-  );
-};
+const hasBestPercentage = (quiz) =>
+  quiz.bestPercentage !== null && quiz.bestPercentage !== undefined;
 
 const StudentQuizBadge = ({ quiz, isStudent, t }) => {
   if (!isStudent) return null;
   if (quiz.hasInProgressAttempt) {
     return (
-      <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
-        {t('quiz.inProgressBadge')}
-      </span>
+      <StatusPill toneClass="bg-[#FEF3C7] text-[#92400E]">{t('quiz.inProgressBadge')}</StatusPill>
     );
   }
-  if (quiz.bestPercentage !== null && quiz.bestPercentage !== undefined) {
+  if (hasBestPercentage(quiz)) {
     return (
-      <span
-        dir="ltr"
-        className="font-mono-tabular rounded bg-[#CCFBF1] px-1.5 py-0.5 text-[10px] font-semibold text-[#0F766E]"
-      >
+      <StatusPill dir="ltr" toneClass="font-mono-tabular bg-[#CCFBF1] text-[#0F766E]">
         {quiz.bestPercentage}%
-      </span>
+      </StatusPill>
     );
   }
   return null;
 };
-
-const QuizStatusBadge = ({ quiz, canManage, isStudent, t }) => (
-  <>
-    <DraftStatusBadge isPublished={quiz.isPublished} canManage={canManage} t={t} />
-    <StudentQuizBadge quiz={quiz} isStudent={isStudent} t={t} />
-  </>
-);
 
 const QuizMetaLine = ({ quiz, canManage, isStudent, formatCount, t }) => {
   const questionLabel = formatCount(quiz.questionCount ?? 0, 'question');
@@ -85,12 +136,13 @@ const QuizMetaLine = ({ quiz, canManage, isStudent, formatCount, t }) => {
     : t('quiz.untimedShort');
 
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#4A6F70]">
+    <>
       <span>{questionLabel}</span>
       <span aria-hidden="true">·</span>
       <span>{timeLabel}</span>
-      <QuizStatusBadge quiz={quiz} canManage={canManage} isStudent={isStudent} t={t} />
-    </div>
+      <DraftStatusBadge isPublished={quiz.isPublished} canManage={canManage} t={t} />
+      <StudentQuizBadge quiz={quiz} isStudent={isStudent} t={t} />
+    </>
   );
 };
 
@@ -106,60 +158,39 @@ export const QuizListItem = ({
 }) => {
   const qId = quiz._id || quiz.id;
   const active = qId === selectedQuizId;
-  const buttonStyle = active
-    ? 'border-s-4 border-s-[#0F766E] bg-[#CCFBF1]/60 text-[#0B3B3C]'
-    : 'bg-white text-[#335C5D] hover:bg-[#F0FDFA]';
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelectQuiz?.(qId)}
-        className={`flex min-h-[48px] w-full items-start gap-2.5 px-4 py-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D9488] ${buttonStyle}`}
-      >
+    <AssessmentRowButton
+      active={active}
+      onClick={() => onSelectQuiz?.(qId)}
+      title={quiz.title}
+      icon={
         <QuizStatusIcon
           passed={passed}
           inProgress={Boolean(isStudent && quiz.hasInProgressAttempt)}
           active={active}
         />
-        <div className="min-w-0 flex-1 text-start">
-          <p className={`text-sm leading-snug ${active ? 'font-semibold text-[#0B3B3C]' : 'font-medium'}`}>
-            <bdi>{quiz.title}</bdi>
-          </p>
-          <QuizMetaLine
-            quiz={quiz}
-            canManage={canManage}
-            isStudent={isStudent}
-            formatCount={formatCount}
-            t={t}
-          />
-        </div>
-      </button>
-    </li>
+      }
+      meta={
+        <QuizMetaLine
+          quiz={quiz}
+          canManage={canManage}
+          isStudent={isStudent}
+          formatCount={formatCount}
+          t={t}
+        />
+      }
+    />
   );
 };
 
 const AssignmentStatusIcon = ({ completed, resubmitRequested, active }) => {
   if (resubmitRequested) {
     return (
-      <Warning
-        size={16}
-        weight="fill"
-        aria-hidden="true"
-        className="mt-0.5 shrink-0 text-[#D97706]"
-      />
+      <Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-[#D97706]" />
     );
   }
-  if (completed) {
-    return (
-      <CheckCircle
-        size={17}
-        weight="fill"
-        aria-hidden="true"
-        className="mt-0.5 shrink-0 text-[#059669]"
-      />
-    );
-  }
+  if (completed) return <CompletedCheckIcon />;
   return (
     <FileText
       size={16}
@@ -170,16 +201,17 @@ const AssignmentStatusIcon = ({ completed, resubmitRequested, active }) => {
   );
 };
 
+const hasSubmissionScore = (sub) => {
+  if (sub?.status !== 'graded') return false;
+  return sub.score !== null && sub.score !== undefined;
+};
+
 const StudentGradedAssignmentBadge = ({ sub, maxPoints }) => {
-  if (sub?.status !== 'graded') return null;
-  if (sub.score === null || sub.score === undefined) return null;
+  if (!hasSubmissionScore(sub)) return null;
   return (
-    <span
-      dir="ltr"
-      className="font-mono-tabular rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-semibold text-[#065F46]"
-    >
+    <StatusPill dir="ltr" toneClass="font-mono-tabular bg-[#D1FAE5] text-[#065F46]">
       {sub.score}/{maxPoints ?? 100}
-    </span>
+    </StatusPill>
   );
 };
 
@@ -191,9 +223,9 @@ const StudentAssignmentBadge = ({ assignment, resubmitRequested, isStudent, t })
   const subStatus = getSubStatus(assignment);
   if (resubmitRequested || subStatus === 'resubmit_requested') {
     return (
-      <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
+      <StatusPill toneClass="bg-[#FEF3C7] text-[#92400E]">
         {t('submission.statusResubmitRequested')}
-      </span>
+      </StatusPill>
     );
   }
   if (subStatus === 'graded') {
@@ -201,37 +233,20 @@ const StudentAssignmentBadge = ({ assignment, resubmitRequested, isStudent, t })
   }
   if (subStatus === 'submitted') {
     return (
-      <span className="rounded bg-[#CCFBF1] px-1.5 py-0.5 text-[10px] font-semibold text-[#0F766E]">
-        {t('submission.statusSubmitted')}
-      </span>
+      <StatusPill toneClass="bg-[#CCFBF1] text-[#0F766E]">{t('submission.statusSubmitted')}</StatusPill>
     );
   }
   return null;
 };
-
-const AssignmentStatusBadge = ({ assignment, resubmitRequested, canManage, isStudent, t }) => (
-  <>
-    <DraftStatusBadge isPublished={assignment.isPublished} canManage={canManage} t={t} />
-    <StudentAssignmentBadge
-      assignment={assignment}
-      resubmitRequested={resubmitRequested}
-      isStudent={isStudent}
-      t={t}
-    />
-  </>
-);
-
-const getAssignmentPoints = (assignment) => assignment.maxPoints ?? 100;
-const getAssignmentPendingCount = (assignment) => assignment.pendingGradingCount ?? 0;
 
 const PendingGradingCountBadge = ({ pendingCount, canManage, t }) => {
   if (!canManage || pendingCount <= 0) return null;
   return (
     <>
       <span aria-hidden="true">·</span>
-      <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
+      <StatusPill toneClass="bg-[#FEF3C7] text-[#92400E]">
         {t('assignment.pendingShortBadge', { count: pendingCount })}
-      </span>
+      </StatusPill>
     </>
   );
 };
@@ -244,21 +259,21 @@ const AssignmentMetaLine = ({
   formatCount,
   t,
 }) => (
-  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#4A6F70]">
-    <span>{formatCount(getAssignmentPoints(assignment), 'point')}</span>
+  <>
+    <span>{formatCount(assignment.maxPoints ?? 100, 'point')}</span>
     <PendingGradingCountBadge
-      pendingCount={getAssignmentPendingCount(assignment)}
+      pendingCount={assignment.pendingGradingCount ?? 0}
       canManage={canManage}
       t={t}
     />
-    <AssignmentStatusBadge
+    <DraftStatusBadge isPublished={assignment.isPublished} canManage={canManage} t={t} />
+    <StudentAssignmentBadge
       assignment={assignment}
       resubmitRequested={resubmitRequested}
-      canManage={canManage}
       isStudent={isStudent}
       t={t}
     />
-  </div>
+  </>
 );
 
 export const AssignmentListItem = ({
@@ -274,37 +289,30 @@ export const AssignmentListItem = ({
 }) => {
   const aId = assignment._id || assignment.id;
   const active = aId === selectedAssignmentId;
-  const buttonStyle = active
-    ? 'border-s-4 border-s-[#0F766E] bg-[#CCFBF1]/60 text-[#0B3B3C]'
-    : 'bg-white text-[#335C5D] hover:bg-[#F0FDFA]';
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelectAssignment?.(aId)}
-        className={`flex min-h-[48px] w-full items-start gap-2.5 px-4 py-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D9488] ${buttonStyle}`}
-      >
+    <AssessmentRowButton
+      active={active}
+      onClick={() => onSelectAssignment?.(aId)}
+      title={assignment.title}
+      icon={
         <AssignmentStatusIcon
           completed={completed}
           resubmitRequested={resubmitRequested}
           active={active}
         />
-        <div className="min-w-0 flex-1 text-start">
-          <p className={`text-sm leading-snug ${active ? 'font-semibold text-[#0B3B3C]' : 'font-medium'}`}>
-            <bdi>{assignment.title}</bdi>
-          </p>
-          <AssignmentMetaLine
-            assignment={assignment}
-            resubmitRequested={resubmitRequested}
-            canManage={canManage}
-            isStudent={isStudent}
-            formatCount={formatCount}
-            t={t}
-          />
-        </div>
-      </button>
-    </li>
+      }
+      meta={
+        <AssignmentMetaLine
+          assignment={assignment}
+          resubmitRequested={resubmitRequested}
+          canManage={canManage}
+          isStudent={isStudent}
+          formatCount={formatCount}
+          t={t}
+        />
+      }
+    />
   );
 };
 
@@ -323,46 +331,31 @@ export const SidebarQuizzesSubsection = ({
   if (quizzes.length === 0 && !canManage) return null;
 
   return (
-    <div className="border-t border-[#CCFBF1]">
-      <div className="flex items-center justify-between bg-[#F0FDFA] px-4 py-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-[#0F766E]">
-          {t('quiz.sectionLabel')}
-        </span>
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => onAddQuiz?.(moduleId)}
-            className="inline-flex min-h-[32px] items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[#0F766E] hover:bg-white hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-          >
-            <Plus size={12} weight="bold" aria-hidden="true" />
-            {t('quiz.addQuizShort')}
-          </button>
-        )}
-      </div>
-
-      {quizzes.length === 0 ? (
-        <p className="px-4 py-2.5 text-xs text-[#4A6F70]">{t('quiz.noneInSection')}</p>
-      ) : (
-        <ul className="divide-y divide-[#CCFBF1]">
-          {quizzes.map((quiz) => {
-            const qId = quiz._id || quiz.id;
-            return (
-              <QuizListItem
-                key={qId}
-                quiz={quiz}
-                selectedQuizId={selectedQuizId}
-                passed={Boolean(isQuizPassed(qId) || quiz.passed)}
-                canManage={canManage}
-                isStudent={isStudent}
-                onSelectQuiz={onSelectQuiz}
-                formatCount={formatCount}
-                t={t}
-              />
-            );
-          })}
-        </ul>
-      )}
-    </div>
+    <AssessmentSubsectionShell
+      label={t('quiz.sectionLabel')}
+      addLabel={t('quiz.addQuizShort')}
+      onAdd={() => onAddQuiz?.(moduleId)}
+      canManage={canManage}
+      isEmpty={quizzes.length === 0}
+      emptyLabel={t('quiz.noneInSection')}
+    >
+      {quizzes.map((quiz) => {
+        const qId = quiz._id || quiz.id;
+        return (
+          <QuizListItem
+            key={qId}
+            quiz={quiz}
+            selectedQuizId={selectedQuizId}
+            passed={Boolean(isQuizPassed(qId) || quiz.passed)}
+            canManage={canManage}
+            isStudent={isStudent}
+            onSelectQuiz={onSelectQuiz}
+            formatCount={formatCount}
+            t={t}
+          />
+        );
+      })}
+    </AssessmentSubsectionShell>
   );
 };
 
@@ -383,7 +376,7 @@ const resolveAssignmentFlags = ({
   return { aId, resubmitRequested, completed };
 };
 
-const AssignmentsSubsectionBody = ({
+export const SidebarAssignmentsSubsection = ({
   assignments,
   selectedAssignmentId,
   isAssignmentCompleted,
@@ -391,14 +384,22 @@ const AssignmentsSubsectionBody = ({
   canManage,
   isStudent,
   onSelectAssignment,
+  onAddAssignment,
+  moduleId,
   formatCount,
   t,
 }) => {
-  if (assignments.length === 0) {
-    return <p className="px-4 py-2.5 text-xs text-[#4A6F70]">{t('assignment.noneInSection')}</p>;
-  }
+  if (assignments.length === 0 && !canManage) return null;
+
   return (
-    <ul className="divide-y divide-[#CCFBF1]">
+    <AssessmentSubsectionShell
+      label={t('assignment.sectionLabel')}
+      addLabel={t('assignment.addAssignmentShort')}
+      onAdd={() => onAddAssignment?.(moduleId)}
+      canManage={canManage}
+      isEmpty={assignments.length === 0}
+      emptyLabel={t('assignment.noneInSection')}
+    >
       {assignments.map((assignment) => {
         const flags = resolveAssignmentFlags({
           assignment,
@@ -420,55 +421,7 @@ const AssignmentsSubsectionBody = ({
           />
         );
       })}
-    </ul>
-  );
-};
-
-export const SidebarAssignmentsSubsection = ({
-  assignments,
-  selectedAssignmentId,
-  isAssignmentCompleted,
-  isAssignmentResubmitRequested,
-  canManage,
-  isStudent,
-  onSelectAssignment,
-  onAddAssignment,
-  moduleId,
-  formatCount,
-  t,
-}) => {
-  if (assignments.length === 0 && !canManage) return null;
-
-  return (
-    <div className="border-t border-[#CCFBF1]">
-      <div className="flex items-center justify-between bg-[#F0FDFA] px-4 py-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-[#0F766E]">
-          {t('assignment.sectionLabel')}
-        </span>
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => onAddAssignment?.(moduleId)}
-            className="inline-flex min-h-[32px] items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[#0F766E] hover:bg-white hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-          >
-            <Plus size={12} weight="bold" aria-hidden="true" />
-            {t('assignment.addAssignmentShort')}
-          </button>
-        )}
-      </div>
-
-      <AssignmentsSubsectionBody
-        assignments={assignments}
-        selectedAssignmentId={selectedAssignmentId}
-        isAssignmentCompleted={isAssignmentCompleted}
-        isAssignmentResubmitRequested={isAssignmentResubmitRequested}
-        canManage={canManage}
-        isStudent={isStudent}
-        onSelectAssignment={onSelectAssignment}
-        formatCount={formatCount}
-        t={t}
-      />
-    </div>
+    </AssessmentSubsectionShell>
   );
 };
 

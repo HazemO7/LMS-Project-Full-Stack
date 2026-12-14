@@ -540,6 +540,16 @@ const renderLessonWorkspace = ({
   );
 };
 
+const WorkspaceSelectionLoading = ({ panelClass, t }) => (
+  <section aria-label={t('common.loading')} className={panelClass}>
+    <div className="space-y-4 p-6 sm:p-8" role="status" aria-busy="true">
+      <span className="sr-only">{t('common.loading')}</span>
+      <div className="h-8 w-56 animate-pulse rounded-lg bg-[#E6F7F5]" />
+      <div className="h-44 animate-pulse rounded-xl bg-[#F0FDFA]" />
+    </div>
+  </section>
+);
+
 const CourseWorkspaceMain = ({
   courseId,
   modulesEmpty,
@@ -558,12 +568,16 @@ const CourseWorkspaceMain = ({
 }) => {
   const panelClass = getWorkspacePanelClass(focusMode);
 
+  if (!nav.isSelectionSettled) {
+    return <WorkspaceSelectionLoading panelClass={panelClass} t={t} />;
+  }
+
   if (nav.activeItem?.type === 'assignment') {
     return (
       <section aria-label={t('assignment.activeAssignmentAria')} className={panelClass}>
         <div className="p-6 sm:p-8">
           <AssignmentWorkspace
-            key={nav.activeItem.id}
+            key={`${courseId}-${nav.activeItem.id}`}
             assignmentId={nav.activeItem.id}
             courseId={courseId}
             moduleTitle={nav.activeItem.moduleTitle}
@@ -596,7 +610,7 @@ const CourseWorkspaceMain = ({
       <section aria-label={t('quiz.activeQuizAria')} className={panelClass}>
         <div className="p-6 sm:p-8">
           <QuizWorkspace
-            key={nav.activeItem.id}
+            key={`${courseId}-${nav.activeItem.id}`}
             quizId={nav.activeItem.id}
             moduleTitle={nav.activeItem.moduleTitle}
             canManage={canManage}

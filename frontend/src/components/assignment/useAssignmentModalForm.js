@@ -67,6 +67,39 @@ const handleModalSaveFailure = ({ err, mountedRef, inFlightFilesRef, setError })
   setError(err.message || 'Failed to save assignment');
 };
 
+const executeAssignmentSave = async ({
+  isEdit,
+  assignmentId,
+  payload,
+  refs,
+  callbacks,
+  setError,
+}) => {
+  refs.inFlightFilesRef.current = new Set(payload.attachments);
+  refs.savingRef.current = true;
+  callbacks.setSaving(true);
+  setError('');
+  try {
+    const saved = await submitAssignmentRequest({ isEdit, assignmentId, payload });
+    refs.inFlightFilesRef.current = new Set();
+    cleanupSavedPending(refs.pendingIdsRef, payload.attachments);
+    if (refs.mountedRef.current) {
+      callbacks.onSaved(saved, isEdit);
+      callbacks.onHide();
+    }
+  } catch (err) {
+    handleModalSaveFailure({
+      err,
+      mountedRef: refs.mountedRef,
+      inFlightFilesRef: refs.inFlightFilesRef,
+      setError,
+    });
+  } finally {
+    refs.savingRef.current = false;
+    if (refs.mountedRef.current) callbacks.setSaving(false);
+  }
+};
+
 /**
  * Manages assignment creation/editing form state, pending attachment cleanup, and API submission.
  */
@@ -126,25 +159,19 @@ export const useAssignmentModalForm = ({
     if (savingRef.current) return;
     if (!validateModalSubmit({ isUploading, formState, setNotesTab, setError, t })) return;
 
-    const payload = buildAssignmentPayload(formState, { courseId, isEdit });
-    inFlightFilesRef.current = new Set(payload.attachments);
-    savingRef.current = true;
-    callbacks.setSaving(true);
-    setError('');
-    try {
-      const saved = await submitAssignmentRequest({ isEdit, assignmentId, payload });
-      inFlightFilesRef.current = new Set();
-      cleanupSavedPending(pendingIdsRef, payload.attachments);
-      if (mountedRef.current) {
-        callbacks.onSaved(saved, isEdit);
-        callbacks.onHide();
-      }
-    } catch (err) {
-      handleModalSaveFailure({ err, mountedRef, inFlightFilesRef, setError });
-    } finally {
-      savingRef.current = false;
-      if (mountedRef.current) callbacks.setSaving(false);
-    }
+    const payload = buildAssignmentPayload(formState, {
+      courseId,
+      isEdit,
+      initialDueDate: (initialAssignment && initialAssignment.dueDate) || null,
+    });
+    await executeAssignmentSave({
+      isEdit,
+      assignmentId,
+      payload,
+      refs: { pendingIdsRef, inFlightFilesRef, savingRef, mountedRef },
+      callbacks,
+      setError,
+    });
   };
 
   return {

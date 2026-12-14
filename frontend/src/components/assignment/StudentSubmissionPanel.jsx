@@ -1,22 +1,16 @@
 import React from 'react';
-import { CheckCircle, Clock, Lock, Warning } from '@phosphor-icons/react';
-import { filesAPI } from '../../services/api';
+import { CheckCircle, Lock, Warning } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
-import { FileUploader } from '../media/FileUploader';
 import { SubmissionFilesPreview } from './SubmissionFilesPreview';
-import { useStudentSubmission } from './useStudentSubmission';
+import { StudentSubmissionForm } from './StudentSubmissionForm';
+import { useDeadlineClock } from './useStudentSubmission';
 import {
   computeSubmissionLockState,
   formatAssignmentDate,
   getEntityId,
   getGraderDisplayName,
   getSubmissionStatusMeta,
-  MAX_SUBMISSION_FILES,
-  SUBMISSION_FILE_ACCEPT,
 } from './assignmentHelpers';
-
-const INPUT_CLASS =
-  'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
 
 const SubmissionLateRevisionBadges = ({ submission, t }) => {
   const count = submission ? submission.submissionCount : 0;
@@ -116,146 +110,39 @@ const GradedOutcomeCard = ({ submission, maxPoints, lang, t }) => {
   );
 };
 
+const ResubmitRequestedCard = ({ feedback, t }) => (
+  <div className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] p-4 text-start">
+    <div className="flex items-center gap-2 text-sm font-semibold text-[#92400E]">
+      <Warning size={18} weight="fill" aria-hidden="true" />
+      <span>{t('submission.resubmitBannerTitle')}</span>
+    </div>
+    <p className="mt-1 text-xs text-[#92400E]">{t('submission.resubmitBypassNote')}</p>
+    <FeedbackQuoteBox
+      feedback={feedback}
+      borderClass="border-[#FDE68A]"
+      titleClass="text-[#92400E]"
+      t={t}
+    />
+  </div>
+);
+
+const PreviousFeedbackCard = ({ feedback, t }) => (
+  <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-3.5 text-start">
+    <p className="text-xs font-semibold text-[#0F766E]">{t('submission.previousFeedbackLabel')}</p>
+    <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm text-[#0D2E2F]">
+      {feedback}
+    </p>
+  </div>
+);
+
 const ResubmitFeedbackBanner = ({ submission, t }) => {
   if (submission?.status === 'resubmit_requested') {
-    return (
-      <div className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] p-4 text-start">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[#92400E]">
-          <Warning size={18} weight="fill" aria-hidden="true" />
-          <span>{t('submission.resubmitBannerTitle')}</span>
-        </div>
-        <p className="mt-1 text-xs text-[#92400E]">{t('submission.resubmitBypassNote')}</p>
-        <FeedbackQuoteBox
-          feedback={submission.feedback}
-          borderClass="border-[#FDE68A]"
-          titleClass="text-[#92400E]"
-          t={t}
-        />
-      </div>
-    );
+    return <ResubmitRequestedCard feedback={submission.feedback} t={t} />;
   }
-
   if (submission?.status === 'submitted' && submission.feedback) {
-    return (
-      <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-3.5 text-start">
-        <p className="text-xs font-semibold text-[#0F766E]">{t('submission.previousFeedbackLabel')}</p>
-        <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm text-[#0D2E2F]">
-          {submission.feedback}
-        </p>
-      </div>
-    );
+    return <PreviousFeedbackCard feedback={submission.feedback} t={t} />;
   }
-
   return null;
-};
-
-const getSubmitButtonLabel = ({ submitting, isResubmitRequested, hasSubmission, t }) => {
-  if (submitting) return t('submission.submittingBtn');
-  if (isResubmitRequested) return t('submission.resubmitBtn');
-  if (hasSubmission) return t('submission.updateBtn');
-  return t('submission.submitBtn');
-};
-
-const StudentSubmissionForm = ({
-  assignment,
-  courseId,
-  submission,
-  lockState,
-  onSubmissionSaved,
-  t,
-  tServer,
-}) => {
-  const assignmentId = getEntityId(assignment);
-  const state = useStudentSubmission({ assignmentId, submission, onSubmissionSaved, t });
-  const showLateWarning =
-    lockState.isPastDue && assignment.allowLateSubmission && !lockState.isResubmitRequested;
-
-  return (
-    <form onSubmit={state.handleSubmit} className="space-y-4">
-      {state.error && (
-        <AlertBanner variant="error" onDismiss={() => state.setError('')}>
-          {tServer(state.error)}
-        </AlertBanner>
-      )}
-
-      {showLateWarning && (
-        <AlertBanner variant="warning">
-          <div className="flex items-center gap-2">
-            <Clock size={16} aria-hidden="true" className="shrink-0" />
-            <span>{t('submission.willBeMarkedLateNotice')}</span>
-          </div>
-        </AlertBanner>
-      )}
-
-      <div>
-        <label htmlFor="submission-text" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
-          {t('submission.textResponseLabel')}{' '}
-          <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
-        </label>
-        <textarea
-          id="submission-text"
-          rows={4}
-          dir="auto"
-          maxLength={20000}
-          disabled={state.submitting}
-          value={state.text}
-          onChange={(e) => state.setText(e.target.value)}
-          placeholder={t('submission.textResponsePlaceholder')}
-          className={INPUT_CLASS}
-        />
-      </div>
-
-      <div>
-        <label htmlFor="submission-url" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
-          {t('submission.externalUrlLabel')}{' '}
-          <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
-        </label>
-        <input
-          id="submission-url"
-          type="url"
-          dir="ltr"
-          maxLength={2000}
-          disabled={state.submitting}
-          value={state.externalUrl}
-          onChange={(e) => state.setExternalUrl(e.target.value)}
-          placeholder="https://..."
-          className={`min-h-[44px] ${INPUT_CLASS}`}
-        />
-      </div>
-
-      <div className="rounded-xl border border-[#CCFBF1] bg-[#F0FDFA]/40 p-4">
-        <FileUploader
-          courseId={courseId}
-          uploadFn={filesAPI.uploadSubmission}
-          maxFiles={MAX_SUBMISSION_FILES}
-          accept={SUBMISSION_FILE_ACCEPT}
-          label={t('submission.filesLabel')}
-          helperText={t('submission.filesHint', { max: MAX_SUBMISSION_FILES })}
-          multiple
-          existingFiles={state.files}
-          onUploaded={state.handleFileUploaded}
-          onRemove={state.handleFileRemoved}
-          onUploadingChange={state.setIsUploading}
-          disabled={state.submitting}
-        />
-      </div>
-
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={state.submitting || state.isUploading}
-          className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] disabled:opacity-60"
-        >
-          {getSubmitButtonLabel({
-            submitting: state.submitting,
-            isResubmitRequested: lockState.isResubmitRequested,
-            hasSubmission: Boolean(submission),
-            t,
-          })}
-        </button>
-      </div>
-    </form>
-  );
 };
 
 const LockedSubmissionView = ({ submission, lockState, mediaSession, t }) => (
@@ -301,7 +188,8 @@ export const StudentSubmissionPanel = ({
   tServer,
   lang,
 }) => {
-  const lockState = computeSubmissionLockState({ assignment, submission });
+  const { nowMs, refreshNow } = useDeadlineClock(assignment?.dueDate);
+  const lockState = computeSubmissionLockState({ assignment, submission, nowMs });
   const formKey = buildSubmissionFormKey(assignment, submission);
 
   return (
@@ -325,6 +213,7 @@ export const StudentSubmissionPanel = ({
           submission={submission}
           lockState={lockState}
           onSubmissionSaved={onSubmissionSaved}
+          onDeadlineReached={refreshNow}
           t={t}
           tServer={tServer}
         />

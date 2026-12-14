@@ -1948,6 +1948,10 @@ const SERVER_MESSAGE_AR = {
     'يجب التسجيل في الكورس أولاً لتسليم هذا التكليف.',
   'You must be enrolled in this published course to upload submission files':
     'يجب أن تكون مسجّلاً في هذا الكورس المنشور لرفع ملفات التسليم.',
+  'You must be enrolled to upload submission files':
+    'يجب التسجيل في الكورس لرفع ملفات التسليم.',
+  'Too many submission upload requests. Please try again later.':
+    'طلبات رفع ملفات التسليم كثيرة جداً. يرجى المحاولة مرة أخرى لاحقاً.',
   'Not authorized to upload submission files': 'غير مصرح لك برفع ملفات التسليم.',
   'Submission not found': 'التسليم غير موجود.',
   'Invalid assignment ID': 'معرّف التكليف غير صالح.',

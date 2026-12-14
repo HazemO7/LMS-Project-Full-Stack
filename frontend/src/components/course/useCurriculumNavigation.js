@@ -193,15 +193,30 @@ const getCompletedAssignmentIds = (progressData) => {
   return (assignments && assignments.completedIds) || [];
 };
 
+const getResubmitAssignmentIds = (progressData) => {
+  const assignments = progressData && progressData.assignments;
+  return (assignments && assignments.resubmitRequestedIds) || [];
+};
+
 const buildCompletionSets = (progressData) => ({
   lessons: new Set(getCompletedLessonIds(progressData)),
   quizzes: new Set(getPassedQuizIds(progressData)),
   assignments: new Set(getCompletedAssignmentIds(progressData)),
+  resubmitAssignments: new Set(getResubmitAssignmentIds(progressData)),
 });
 
-const isAssignmentItemCompleted = (item, completedAssignments) => {
-  if (completedAssignments.has(item.id)) return true;
-  const status = item.assignment?.mySubmission?.status;
+const getAssignmentStatus = (item) =>
+  (item.assignment && item.assignment.mySubmission && item.assignment.mySubmission.status) || '';
+
+const isAssignmentResubmissionPending = (item, sets) => {
+  if (getAssignmentStatus(item) === 'resubmit_requested') return true;
+  return sets.resubmitAssignments.has(item.id);
+};
+
+const isAssignmentItemCompleted = (item, sets) => {
+  if (isAssignmentResubmissionPending(item, sets)) return false;
+  if (sets.assignments.has(item.id)) return true;
+  const status = getAssignmentStatus(item);
   return status === 'submitted' || status === 'graded';
 };
 
@@ -211,7 +226,7 @@ const isQuizCompleted = (item, passedQuizzes) =>
 const isItemCompleted = (item, sets) => {
   if (item.type === 'lesson') return sets.lessons.has(item.id);
   if (item.type === 'quiz') return isQuizCompleted(item, sets.quizzes);
-  return isAssignmentItemCompleted(item, sets.assignments);
+  return isAssignmentItemCompleted(item, sets);
 };
 
 const resolveInitialItem = (items, progressData) => {
@@ -221,15 +236,13 @@ const resolveInitialItem = (items, progressData) => {
   return firstPending || items[0];
 };
 
-const resolveActiveItem = ({ items, urlAssignmentId, urlQuizId, urlLessonId, progressData }) => {
+const findUrlMatchedItem = (items, { urlAssignmentId, urlQuizId, urlLessonId }) => {
   if (items.length === 0) return null;
   const fromAssignment = findItemByTypeAndId(items, 'assignment', urlAssignmentId);
   if (fromAssignment) return fromAssignment;
   const fromQuiz = findItemByTypeAndId(items, 'quiz', urlQuizId);
   if (fromQuiz) return fromQuiz;
-  const fromLesson = findItemByTypeAndId(items, 'lesson', urlLessonId);
-  if (fromLesson) return fromLesson;
-  return resolveInitialItem(items, progressData);
+  return findItemByTypeAndId(items, 'lesson', urlLessonId);
 };
 
 const findActiveIndex = (items, activeItem) => {
@@ -267,11 +280,19 @@ const shouldPinAutoSelection = ({
   return Boolean(quizzesLoaded && assignmentsLoaded);
 };
 
-const buildNavOutputs = ({ items, activeItem, prevItem, nextItem, actions }) => ({
+const buildNavOutputs = ({
   items,
   activeItem,
   prevItem,
   nextItem,
+  isSelectionSettled,
+  actions,
+}) => ({
+  items,
+  activeItem,
+  prevItem,
+  nextItem,
+  isSelectionSettled,
   selectedLessonId: getSelectedIdForType(activeItem, 'lesson'),
   selectedQuizId: getSelectedIdForType(activeItem, 'quiz'),
   selectedAssignmentId: getSelectedIdForType(activeItem, 'assignment'),
@@ -334,6 +355,22 @@ const useAutoPinSelection = ({
   }, [urlSelection, activeItem, quizzesLoaded, assignmentsLoaded, setSearchParams]);
 };
 
+const resolveSelectionState = ({
+  items,
+  urlSelection,
+  progressData,
+  quizzesLoaded,
+  assignmentsLoaded,
+}) => {
+  const areQuizzesLoaded = quizzesLoaded !== false;
+  const areAssignmentsLoaded = assignmentsLoaded !== false;
+  const matchedUrlItem = findUrlMatchedItem(items, urlSelection);
+  const activeItem = matchedUrlItem || resolveInitialItem(items, progressData || null);
+  const isSelectionSettled =
+    Boolean(matchedUrlItem) || (areQuizzesLoaded && areAssignmentsLoaded);
+  return { areQuizzesLoaded, areAssignmentsLoaded, activeItem, isSelectionSettled };
+};
+
 /**
  * Manages ?lesson=, ?quiz=, and ?assignment= selection and unified Prev/Next traversal.
  */
@@ -352,28 +389,31 @@ export const useCurriculumNavigation = ({
     () => flattenCurriculumItems(modules, quizzes, assignments),
     [modules, quizzes, assignments]
   );
-  const activeItem = resolveActiveItem({
+  const selection = resolveSelectionState({
     items,
-    ...urlSelection,
-    progressData: progressData || null,
+    urlSelection,
+    progressData,
+    quizzesLoaded,
+    assignmentsLoaded,
   });
 
   useAutoPinSelection({
     urlSelection,
-    activeItem,
-    quizzesLoaded: quizzesLoaded !== false,
-    assignmentsLoaded: assignmentsLoaded !== false,
+    activeItem: selection.activeItem,
+    quizzesLoaded: selection.areQuizzesLoaded,
+    assignmentsLoaded: selection.areAssignmentsLoaded,
     setSearchParams,
   });
 
   const actions = useCurriculumActions(setSearchParams);
-  const { prevItem, nextItem } = getAdjacentItems(items, activeItem);
+  const { prevItem, nextItem } = getAdjacentItems(items, selection.activeItem);
 
   return buildNavOutputs({
     items,
-    activeItem,
+    activeItem: selection.activeItem,
     prevItem,
     nextItem,
+    isSelectionSettled: selection.isSelectionSettled,
     actions,
   });
 };

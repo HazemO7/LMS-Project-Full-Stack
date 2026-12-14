@@ -137,9 +137,13 @@ const SubmissionMediaFilesBlock = ({ files, mediaSession, t }) => {
   );
 };
 
+const hasSubmissionContent = (text, externalUrl, files) => {
+  if (text || externalUrl) return true;
+  return Array.isArray(files) && files.length > 0;
+};
+
 export const SubmissionFilesPreview = ({ text, externalUrl, files = [], mediaSession, t }) => {
-  const hasFiles = Array.isArray(files) && files.length > 0;
-  if (!text && !externalUrl && !hasFiles) {
+  if (!hasSubmissionContent(text, externalUrl, files)) {
     return <p className="text-xs text-[#4A6F70]">{t('submission.noContentRecorded')}</p>;
   }
 
