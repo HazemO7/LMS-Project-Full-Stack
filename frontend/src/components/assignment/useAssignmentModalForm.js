@@ -100,6 +100,69 @@ const executeAssignmentSave = async ({
   }
 };
 
+const applyFieldUpdate = (prev, field, valueOrUpdater) => ({
+  ...prev,
+  [field]: typeof valueOrUpdater === 'function' ? valueOrUpdater(prev[field]) : valueOrUpdater,
+});
+
+const useAttachmentFieldHandlers = (setField, pendingIdsRef) => {
+  const handleAttachmentUploaded = useCallback(
+    (asset) => {
+      trackPendingAsset(pendingIdsRef, asset);
+      setField('attachments', (prev = []) => [...prev, asset]);
+    },
+    [setField, pendingIdsRef]
+  );
+
+  const handleAttachmentRemoved = useCallback(
+    (removed) => {
+      const removedId = getEntityId(removed);
+      setField('attachments', (prev = []) => prev.filter((item) => getEntityId(item) !== removedId));
+    },
+    [setField]
+  );
+
+  return { handleAttachmentUploaded, handleAttachmentRemoved };
+};
+
+const submitAssignmentModalIfValid = async ({
+  e,
+  courseId,
+  initialAssignment,
+  assignmentId,
+  isEdit,
+  fields,
+  refs,
+  setters,
+  callbacks,
+  t,
+}) => {
+  e.preventDefault();
+  if (refs.savingRef.current) return;
+  const ok = validateModalSubmit({
+    isUploading: fields.isUploading,
+    formState: fields.formState,
+    setNotesTab: setters.setNotesTab,
+    setError: setters.setError,
+    t,
+  });
+  if (!ok) return;
+
+  const payload = buildAssignmentPayload(fields.formState, {
+    courseId,
+    isEdit,
+    initialDueDate: (initialAssignment && initialAssignment.dueDate) || null,
+  });
+  await executeAssignmentSave({
+    isEdit,
+    assignmentId,
+    payload,
+    refs,
+    callbacks,
+    setError: setters.setError,
+  });
+};
+
 /**
  * Manages assignment creation/editing form state, pending attachment cleanup, and API submission.
  */
@@ -127,52 +190,29 @@ export const useAssignmentModalForm = ({
   usePendingCleanupLifecycle(pendingIdsRef, inFlightFilesRef, mountedRef);
 
   const setField = useCallback((field, valueOrUpdater) => {
-    setFormState((prev) => ({
-      ...prev,
-      [field]: typeof valueOrUpdater === 'function' ? valueOrUpdater(prev[field]) : valueOrUpdater,
-    }));
+    setFormState((prev) => applyFieldUpdate(prev, field, valueOrUpdater));
   }, []);
 
-  const handleAttachmentUploaded = useCallback(
-    (asset) => {
-      trackPendingAsset(pendingIdsRef, asset);
-      setField('attachments', (prev = []) => [...prev, asset]);
-    },
-    [setField]
-  );
-
-  const handleAttachmentRemoved = useCallback(
-    (removed) => {
-      const removedId = getEntityId(removed);
-      setField('attachments', (prev = []) => prev.filter((item) => getEntityId(item) !== removedId));
-    },
-    [setField]
-  );
+  const attachmentHandlers = useAttachmentFieldHandlers(setField, pendingIdsRef);
 
   const cleanupBeforeClose = useCallback(() => {
     cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile, inFlightFilesRef.current);
     pendingIdsRef.current = [];
   }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (savingRef.current) return;
-    if (!validateModalSubmit({ isUploading, formState, setNotesTab, setError, t })) return;
-
-    const payload = buildAssignmentPayload(formState, {
+  const handleSubmit = (e) =>
+    submitAssignmentModalIfValid({
+      e,
       courseId,
-      isEdit,
-      initialDueDate: (initialAssignment && initialAssignment.dueDate) || null,
-    });
-    await executeAssignmentSave({
-      isEdit,
+      initialAssignment,
       assignmentId,
-      payload,
+      isEdit,
+      fields: { isUploading, formState },
       refs: { pendingIdsRef, inFlightFilesRef, savingRef, mountedRef },
+      setters: { setNotesTab, setError },
       callbacks,
-      setError,
+      t,
     });
-  };
 
   return {
     isEdit,
@@ -184,8 +224,7 @@ export const useAssignmentModalForm = ({
     isUploading,
     setIsUploading,
     setField,
-    handleAttachmentUploaded,
-    handleAttachmentRemoved,
+    ...attachmentHandlers,
     cleanupBeforeClose,
     handleSubmit,
   };
