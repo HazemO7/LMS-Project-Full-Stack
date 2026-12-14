@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -7,12 +7,10 @@ import {
   Play,
   Trash,
 } from '@phosphor-icons/react';
-import { quizzesAPI } from '../../services/api';
-import { useToast } from '../../context/ToastContext';
 import { AlertBanner } from '../ui/AlertBanner';
 import { QuizPlayer } from './QuizPlayer';
 import { QuizResultsPanel } from './QuizResultsPanel';
-import { clearQuizDraft } from './quizHelpers';
+import { useQuizWorkspace } from './useQuizWorkspace';
 
 const QuizMetadataStrip = ({ quiz, formatCount, t }) => {
   const timeText = quiz.timeLimitMinutes
@@ -57,9 +55,7 @@ const QuizHeaderSection = ({ quiz, moduleTitle, canManage, onEdit, onDelete, t }
         {canManage && (
           <span
             className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${
-              quiz.isPublished
-                ? 'bg-[#D1FAE5] text-[#065F46]'
-                : 'bg-[#FEF3C7] text-[#92400E]'
+              quiz.isPublished ? 'bg-[#D1FAE5] text-[#065F46]' : 'bg-[#FEF3C7] text-[#92400E]'
             }`}
           >
             {quiz.isPublished ? t('courseStatus.published') : t('courseStatus.draft')}
@@ -196,73 +192,106 @@ const StudentIntroCard = ({ quiz, startingAttempt, onStartAttempt, formatCount, 
   </div>
 );
 
-const TOAST_BY_OUTCOME = {
-  expired: { key: 'quiz.toastExpired', variant: 'warning' },
-  auto: { key: 'quiz.toastAutoSubmitted', variant: 'info' },
-  passed: { key: 'quiz.toastPassed', variant: 'success' },
-  submitted: { key: 'quiz.toastSubmitted', variant: 'info' },
+const QuizWorkspaceLoading = ({ t }) => (
+  <div className="space-y-4 py-8" role="status" aria-busy="true">
+    <span className="sr-only">{t('common.loading')}</span>
+    <div className="h-8 w-48 animate-pulse rounded-lg bg-[#E6F7F5]" />
+    <div className="h-32 animate-pulse rounded-xl bg-[#F0FDFA]" />
+  </div>
+);
+
+const QuizWorkspaceError = ({ message, onRetry, t, tServer }) => (
+  <div className="space-y-4">
+    <AlertBanner variant="error">{tServer(message)}</AlertBanner>
+    <button
+      type="button"
+      onClick={onRetry}
+      className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]"
+    >
+      {t('common.retry')}
+    </button>
+  </div>
+);
+
+const canStudentRetake = (quiz, isStudent) => {
+  if (!isStudent) return false;
+  const attemptsUsed = quiz.attemptsUsed ?? quiz.attempts?.length ?? 0;
+  const maxAttempts = quiz.maxAttempts ?? 0;
+  return maxAttempts === 0 || attemptsUsed < maxAttempts;
 };
 
-const getSubmissionToast = (attempt, wasAutoSubmit) => {
-  if (attempt.status === 'expired') return TOAST_BY_OUTCOME.expired;
-  if (wasAutoSubmit) return TOAST_BY_OUTCOME.auto;
-  if (attempt.passed) return TOAST_BY_OUTCOME.passed;
-  return TOAST_BY_OUTCOME.submitted;
+const shouldShowStudentIntro = ({ isStudent, selectedAttempt, needsReconcile }) => {
+  if (!isStudent || selectedAttempt) return false;
+  return !needsReconcile;
 };
 
-const resolveExpiredResumeState = async ({ detail, quizId, attemptData, actions }) => {
-  clearQuizDraft(detail.inProgressAttemptId);
-  const refreshedRes = await quizzesAPI.getById(quizId);
-  const refreshed = refreshedRes.data || refreshedRes;
-  actions.onQuizStateChanged();
-  actions.onRefreshProgress();
-  return {
-    detail: refreshed,
-    activeSession: null,
-    selectedAttempt: attemptData.attempt || refreshed.attempts?.[0] || null,
-    canRevealAnswers: Boolean(attemptData.canRevealAnswers ?? refreshed.canRevealAnswers),
-  };
-};
+const QuizWorkspaceOverview = ({
+  state,
+  moduleTitle,
+  canManage,
+  isStudent,
+  navigation,
+  actions,
+  t,
+  formatCount,
+}) => {
+  const { quiz } = state;
+  const showIntro = shouldShowStudentIntro({
+    isStudent,
+    selectedAttempt: state.selectedAttempt,
+    needsReconcile: state.needsReconcile,
+  });
+  const showResults = Boolean(isStudent) && Boolean(state.selectedAttempt);
 
-const resolveFinalizedState = async (detail) => {
-  const latest = Array.isArray(detail.attempts) ? detail.attempts[0] : null;
-  if (!latest || !detail.canRevealAnswers || latest.status !== 'submitted') {
-    return {
-      detail,
-      activeSession: null,
-      selectedAttempt: latest,
-      canRevealAnswers: Boolean(detail.canRevealAnswers),
-    };
-  }
-  const fullAttemptRes = await quizzesAPI.getAttempt(latest._id || latest.id);
-  const fullData = fullAttemptRes.data || fullAttemptRes;
-  return {
-    detail,
-    activeSession: null,
-    selectedAttempt: fullData.attempt || latest,
-    canRevealAnswers: Boolean(fullData.canRevealAnswers ?? detail.canRevealAnswers),
-  };
-};
-
-const resolveInitialStudentState = async ({ detail, quizId, actions }) => {
-  if (!detail.inProgressAttemptId) {
-    return resolveFinalizedState(detail);
-  }
-  const attemptRes = await quizzesAPI.getAttempt(detail.inProgressAttemptId);
-  const attemptData = attemptRes.data || attemptRes;
-  if (attemptData.attempt?.status !== 'in_progress') {
-    return resolveExpiredResumeState({ detail, quizId, attemptData, actions });
-  }
-  return {
-    detail,
-    activeSession: {
-      attempt: attemptData.attempt,
-      questions: attemptData.questions || [],
-      serverNow: attemptData.serverNow,
-    },
-    selectedAttempt: null,
-    canRevealAnswers: false,
-  };
+  return (
+    <>
+      <QuizHeaderSection
+        quiz={quiz}
+        moduleTitle={moduleTitle}
+        canManage={canManage}
+        onEdit={actions.onEditQuiz}
+        onDelete={actions.onDeleteQuiz}
+        t={t}
+      />
+      <QuizMetadataStrip quiz={quiz} formatCount={formatCount} t={t} />
+      {canManage && (
+        <InstructorQuestionPreviewList
+          questions={quiz.questions || []}
+          formatCount={formatCount}
+          t={t}
+        />
+      )}
+      {showIntro && (
+        <StudentIntroCard
+          quiz={quiz}
+          startingAttempt={state.startingAttempt}
+          onStartAttempt={state.handleStartAttempt}
+          formatCount={formatCount}
+          t={t}
+        />
+      )}
+      {showResults && (
+        <QuizResultsPanel
+          quiz={quiz}
+          activeAttempt={state.selectedAttempt}
+          attempts={quiz.attempts || []}
+          canRevealAnswers={state.canRevealAnswers}
+          canRetake={canStudentRetake(quiz, isStudent)}
+          loadingAttempt={state.loadingAttempt}
+          startingAttempt={state.startingAttempt}
+          onSelectAttempt={state.handleSelectAttempt}
+          onStartAttempt={state.handleStartAttempt}
+          t={t}
+        />
+      )}
+      <QuizNavigationFooter
+        prevItem={navigation.prevItem}
+        nextItem={navigation.nextItem}
+        onSelectItem={navigation.onSelectItem}
+        t={t}
+      />
+    </>
+  );
 };
 
 export const QuizWorkspace = ({
@@ -277,283 +306,51 @@ export const QuizWorkspace = ({
   formatCount,
   tServer,
 }) => {
-  const { addToast } = useToast();
-  const [quiz, setQuiz] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [reloadError, setReloadError] = useState('');
-  const [needsReconcile, setNeedsReconcile] = useState(false);
-  const [activeSession, setActiveSession] = useState(null);
-  const [selectedAttempt, setSelectedAttempt] = useState(null);
-  const [canRevealAnswers, setCanRevealAnswers] = useState(false);
-  const [loadingAttempt, setLoadingAttempt] = useState(false);
-  const [startingAttempt, setStartingAttempt] = useState(false);
-  const [reloadTick, setReloadTick] = useState(0);
-  const actionsRef = useRef(actions);
-  const mountedRef = useRef(true);
-  const detailRequestIdRef = useRef(0);
-  const selectRequestIdRef = useRef(0);
+  const state = useQuizWorkspace({ quizId, isStudent, refreshVersion, actions, t });
 
-  useEffect(() => {
-    actionsRef.current = actions;
-  }, [actions]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const refreshQuizDetailSilently = useCallback(async () => {
-    const reqId = ++detailRequestIdRef.current;
-    try {
-      const res = await quizzesAPI.getById(quizId);
-      if (!mountedRef.current || reqId !== detailRequestIdRef.current) return;
-      const detail = res.data || res;
-      setQuiz(detail);
-      if (detail.canRevealAnswers !== undefined) {
-        setCanRevealAnswers(Boolean(detail.canRevealAnswers));
-      }
-    } catch {
-      // Keep current attempt result visible if background refresh fails
-    }
-  }, [quizId]);
-
-  const loadQuizWorkspace = useCallback(
-    async (isCancelled) => {
-      const reqId = ++detailRequestIdRef.current;
-      selectRequestIdRef.current += 1;
-      setLoading(true);
-      setLoadingAttempt(false);
-      setError('');
-      setReloadError('');
-      try {
-        const res = await quizzesAPI.getById(quizId);
-        const detail = res.data || res;
-        if (isCancelled() || reqId !== detailRequestIdRef.current) return;
-
-        if (!isStudent) {
-          setQuiz(detail);
-          setActiveSession(null);
-          setSelectedAttempt(null);
-          setNeedsReconcile(false);
-          return;
-        }
-
-        const resolved = await resolveInitialStudentState({
-          detail,
-          quizId,
-          actions: actionsRef.current,
-        });
-        if (isCancelled() || reqId !== detailRequestIdRef.current) return;
-        setQuiz(resolved.detail);
-        setActiveSession(resolved.activeSession);
-        setSelectedAttempt(resolved.selectedAttempt);
-        setCanRevealAnswers(resolved.canRevealAnswers);
-        setNeedsReconcile(false);
-      } catch (err) {
-        if (!isCancelled() && reqId === detailRequestIdRef.current) {
-          setReloadError(err.message || 'Failed to load quiz');
-        }
-      } finally {
-        if (!isCancelled() && reqId === detailRequestIdRef.current) setLoading(false);
-      }
-    },
-    [quizId, isStudent]
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    loadQuizWorkspace(() => cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [loadQuizWorkspace, refreshVersion, reloadTick]);
-
-  const handleStartAttempt = async () => {
-    const reqId = ++detailRequestIdRef.current;
-    selectRequestIdRef.current += 1;
-    setStartingAttempt(true);
-    setError('');
-    setReloadError('');
-    try {
-      const res = await quizzesAPI.startAttempt(quizId);
-      if (!mountedRef.current || reqId !== detailRequestIdRef.current) return;
-      const session = res.data || res;
-      setActiveSession({
-        attempt: session.attempt,
-        questions: session.questions || [],
-        serverNow: session.serverNow,
-      });
-      actionsRef.current.onQuizStateChanged();
-    } catch (err) {
-      if (mountedRef.current && reqId === detailRequestIdRef.current) {
-        setError(err.message || 'Failed to start quiz attempt');
-      }
-    } finally {
-      if (mountedRef.current && reqId === detailRequestIdRef.current) {
-        setStartingAttempt(false);
-      }
-    }
-  };
-
-  const handleSelectAttempt = async (attemptId) => {
-    const reqId = ++selectRequestIdRef.current;
-    setLoadingAttempt(true);
-    setError('');
-    try {
-      const res = await quizzesAPI.getAttempt(attemptId);
-      if (!mountedRef.current || reqId !== selectRequestIdRef.current) return;
-      const data = res.data || res;
-      setSelectedAttempt(data.attempt);
-      if (data.canRevealAnswers !== undefined) {
-        setCanRevealAnswers(Boolean(data.canRevealAnswers));
-      }
-    } catch (err) {
-      if (mountedRef.current && reqId === selectRequestIdRef.current) {
-        setError(err.message || 'Failed to load quiz attempt');
-      }
-    } finally {
-      if (mountedRef.current && reqId === selectRequestIdRef.current) {
-        setLoadingAttempt(false);
-      }
-    }
-  };
-
-  const handleSubmitted = (result, { wasAutoSubmit }) => {
-    detailRequestIdRef.current += 1;
-    selectRequestIdRef.current += 1;
-    const attempt = result.attempt || result;
-    setActiveSession(null);
-    setSelectedAttempt(attempt);
-    setCanRevealAnswers(Boolean(result.canRevealAnswers));
-    setNeedsReconcile(false);
-
-    const toastMeta = getSubmissionToast(attempt, wasAutoSubmit);
-    addToast(t(toastMeta.key, { pct: attempt.percentage ?? 0 }), toastMeta.variant);
-
-    actionsRef.current.onQuizStateChanged();
-    actionsRef.current.onRefreshProgress();
-    refreshQuizDetailSilently();
-  };
-
-  const handlePlayerError = (err, { alreadyFinalized } = {}) => {
-    setError(err.message || 'Failed to submit quiz attempt');
-    if (alreadyFinalized) {
-      detailRequestIdRef.current += 1;
-      selectRequestIdRef.current += 1;
-      setActiveSession(null);
-      setNeedsReconcile(true);
-      actionsRef.current.onQuizStateChanged();
-      actionsRef.current.onRefreshProgress();
-      setReloadTick((prev) => prev + 1);
-    }
-  };
-
-  if (loading) {
+  if (state.loading) return <QuizWorkspaceLoading t={t} />;
+  if (!state.quiz || state.reloadError) {
     return (
-      <div className="space-y-4 py-8" role="status" aria-busy="true">
-        <span className="sr-only">{t('common.loading')}</span>
-        <div className="h-8 w-48 animate-pulse rounded-lg bg-[#E6F7F5]" />
-        <div className="h-32 animate-pulse rounded-xl bg-[#F0FDFA]" />
-      </div>
+      <QuizWorkspaceError
+        message={state.reloadError || state.error || 'Quiz not found'}
+        onRetry={state.retryLoad}
+        t={t}
+        tServer={tServer}
+      />
     );
   }
-
-  if (!quiz || reloadError) {
-    return (
-      <div className="space-y-4">
-        <AlertBanner variant="error">{tServer(reloadError || error || 'Quiz not found')}</AlertBanner>
-        <button
-          type="button"
-          onClick={() => setReloadTick((prev) => prev + 1)}
-          className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]"
-        >
-          {t('common.retry')}
-        </button>
-      </div>
-    );
-  }
-
-  const attemptsUsed = quiz.attemptsUsed ?? quiz.attempts?.length ?? 0;
-  const maxAttempts = quiz.maxAttempts ?? 0;
-  const canRetake = Boolean(isStudent && (maxAttempts === 0 || attemptsUsed < maxAttempts));
 
   return (
     <div className="space-y-6">
-      {error && (
-        <AlertBanner variant="error" onDismiss={() => setError('')}>
-          {tServer(error)}
+      {state.error && (
+        <AlertBanner variant="error" onDismiss={() => state.setError('')}>
+          {tServer(state.error)}
         </AlertBanner>
       )}
-
-      {activeSession ? (
+      {state.activeSession ? (
         <QuizPlayer
-          key={activeSession.attempt._id || activeSession.attempt.id}
-          quiz={quiz}
-          attempt={activeSession.attempt}
-          questions={activeSession.questions}
-          serverNow={activeSession.serverNow}
-          onSubmitted={handleSubmitted}
-          onError={handlePlayerError}
+          key={state.activeSession.attempt._id || state.activeSession.attempt.id}
+          quiz={state.quiz}
+          attempt={state.activeSession.attempt}
+          questions={state.activeSession.questions}
+          serverNow={state.activeSession.serverNow}
+          onSubmitted={state.handleSubmitted}
+          onError={state.handlePlayerError}
           t={t}
           formatCount={formatCount}
           tServer={tServer}
         />
       ) : (
-        <>
-          <QuizHeaderSection
-            quiz={quiz}
-            moduleTitle={moduleTitle}
-            canManage={canManage}
-            onEdit={actions.onEditQuiz}
-            onDelete={actions.onDeleteQuiz}
-            t={t}
-          />
-
-          <QuizMetadataStrip quiz={quiz} formatCount={formatCount} t={t} />
-
-          {canManage && (
-            <InstructorQuestionPreviewList
-              questions={quiz.questions || []}
-              formatCount={formatCount}
-              t={t}
-            />
-          )}
-
-          {isStudent && !selectedAttempt && !needsReconcile && (
-            <StudentIntroCard
-              quiz={quiz}
-              startingAttempt={startingAttempt}
-              onStartAttempt={handleStartAttempt}
-              formatCount={formatCount}
-              t={t}
-            />
-          )}
-
-          {isStudent && selectedAttempt && (
-            <QuizResultsPanel
-              quiz={quiz}
-              activeAttempt={selectedAttempt}
-              attempts={quiz.attempts || []}
-              canRevealAnswers={canRevealAnswers}
-              canRetake={canRetake}
-              loadingAttempt={loadingAttempt}
-              startingAttempt={startingAttempt}
-              onSelectAttempt={handleSelectAttempt}
-              onStartAttempt={handleStartAttempt}
-              t={t}
-            />
-          )}
-
-          <QuizNavigationFooter
-            prevItem={navigation.prevItem}
-            nextItem={navigation.nextItem}
-            onSelectItem={navigation.onSelectItem}
-            t={t}
-          />
-        </>
+        <QuizWorkspaceOverview
+          state={state}
+          moduleTitle={moduleTitle}
+          canManage={canManage}
+          isStudent={isStudent}
+          navigation={navigation}
+          actions={actions}
+          t={t}
+          formatCount={formatCount}
+        />
       )}
     </div>
   );

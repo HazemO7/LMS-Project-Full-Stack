@@ -1,31 +1,35 @@
 # Quiz Components
 
 ## Overview
-Auto-graded quiz authoring, timed/untimed attempt player with server clock calibration and browser draft recovery, results and answer-key review panel, and quiz workspace orchestrator under `frontend/src/components/quiz`.
+Auto-graded quiz authoring, timed/untimed attempt player with server clock calibration and browser draft recovery, results and answer-key review panel, workspace orchestrator, hooks, and helpers under `frontend/src/components/quiz`.
 
 ## Interface
 - `[quizHelpers.js:QUIZ_DRAFT_PREFIX]`, `[quizHelpers.js:COUNTDOWN_MILESTONES]`: Exported constants (`'foundry_quiz_draft_'`, `[300, 60, 30, 0]`).
 - `[quizHelpers.js:getDraftStorageKey]`, `[quizHelpers.js:saveQuizDraft]`, `[quizHelpers.js:loadQuizDraft]`, `[quizHelpers.js:clearQuizDraft]`, `[quizHelpers.js:pruneDraftToQuestions]`: Exported `sessionStorage` draft persistence helpers scoped by `attemptId`.
 - `[quizHelpers.js:computeClockOffsetMs]`, `[quizHelpers.js:computeRemainingSeconds]`, `[quizHelpers.js:formatCountdown]`, `[quizHelpers.js:findCrossedMilestone]`: Exported server-calibrated timer and milestone detection helpers.
 - `[quizHelpers.js:toggleOptionSelection]`, `[quizHelpers.js:buildAnswersPayload]`: Exported answer-map mutation and submission payload helpers.
-- `[quizHelpers.js:createEmptyOption]`, `[quizHelpers.js:createEmptyQuestion]`, `[quizHelpers.js:adaptQuestionForType]`, `[quizHelpers.js:hydrateQuizForm]`, `[quizHelpers.js:computeFormTotalPoints]`, `[quizHelpers.js:validateQuizForm]`, `[quizHelpers.js:buildQuizPayload]`: Exported builder form state, validation, and payload serialization helpers.
+- `[quizBuilderHelpers.js:createEmptyOption]`, `[quizBuilderHelpers.js:createEmptyQuestion]`, `[quizBuilderHelpers.js:adaptQuestionForType]`, `[quizBuilderHelpers.js:hydrateQuizForm]`, `[quizBuilderHelpers.js:computeFormTotalPoints]`, `[quizBuilderHelpers.js:validateQuizForm]`, `[quizBuilderHelpers.js:buildQuizPayload]`: Exported builder form state, strict numeric validation, and payload serialization helpers.
+- `[QuizBuilderFields.jsx:QuestionEditorCard]`, `[QuizBuilderFields.jsx:QuizSettingsFields]`: Exported quiz authoring form fieldsets (`step="any"` on `passingScore`, `htmlFor`/`id` per question field).
 - `[QuizBuilderModal.jsx:QuizBuilderModal]`: Exported React modal accepting `{ show, onHide, courseId, modules = [], defaultModuleId = null, initialQuiz = null, onSaved }`.
+- `[useQuizPlayer.js:useQuizPlayer]`: Exported hook `({ attempt, questions, serverNow, onSubmitted, onError, t })` managing clock calibration, draft recovery, unified countdown/bounded auto-submit retries, and submission locking.
 - `[QuizPlayer.jsx:QuizPlayer]`: Exported React component accepting `{ quiz, attempt, questions = [], serverNow, onSubmitted, onError, t, formatCount, tServer }`.
-- `[QuizResultsPanel.jsx:QuizResultsPanel]`: Exported React component accepting `{ quiz, activeAttempt, attempts = [], canRevealAnswers = false, canRetake = false, loadingAttempt = false, startingAttempt = false, onSelectAttempt, onStartAttempt, t, formatCount }`.
+- `[QuizResultsPanel.jsx:QuizResultsPanel]`: Exported React component accepting `{ quiz, activeAttempt, attempts = [], canRevealAnswers = false, canRetake = false, loadingAttempt = false, startingAttempt = false, onSelectAttempt, onStartAttempt, t }`.
+- `[useQuizWorkspace.js:useQuizWorkspace]`: Exported hook `({ quizId, isStudent, refreshVersion, actions, t })` orchestrating quiz detail/attempt loading, active-attempt auto-resume, stale-request guards, and submission/expiry sync.
 - `[QuizWorkspace.jsx:QuizWorkspace]`: Exported React component accepting `{ quizId, moduleTitle, canManage, isStudent, refreshVersion = 0, navigation, actions, t, formatCount, tServer }`.
 
 ## Invariants
-- `[quizHelpers.js:buildQuizPayload]`: Always omits `course` when `isEdit` is true, and strictly omits `questions` and `passingScore` when `isEdit && isLocked` (`hasAttempts === true`).
-- `[QuizBuilderModal.jsx:QuizBuilderModal]`: Fetches full quiz details via `quizzesAPI.getById` when editing a list projection lacking `questions`; renders a structural-lock warning banner and disables `passingScore` and all question/option fields when `hasAttempts === true` or after a `409 Conflict` response.
-- `[QuizPlayer.jsx:QuizPlayer]`: Calibrates countdown against `serverNow` once per attempt mount; restores and prunes `sessionStorage` drafts under `foundry_quiz_draft_${attemptId}`; renders timers and counts in `dir="ltr" font-mono-tabular`; emits polite `aria-live` announcements strictly at milestones `5m`, `1m`, `30s`, and `0s`; auto-submits once at calibrated `00:00` and clears drafts on submit or `409`.
-- `[QuizResultsPanel.jsx:QuizResultsPanel]`: Renders `gradedItems`, `correctOptionIds`, per-question correctness, and `explanation` strictly when `canRevealAnswers === true`; otherwise displays the answer-key lock banner.
-- `[QuizWorkspace.jsx:QuizWorkspace]`: Auto-resumes an active `in_progress` attempt on mount via `quizzesAPI.getAttempt(inProgressAttemptId)`, handling lazy expiry transitions cleanly; on initial finalized load, calls `getAttempt` only when `canRevealAnswers === true` and the newest attempt has `status === 'submitted'` (an `expired` newest attempt returns its summary without calling `getAttempt`); updates parent sidebar and unified progress on submission or expiry and ignores stale out-of-order detail/attempt responses.
+- `[quizHelpers.js:findCrossedMilestone]`: Returns the smallest (most recent) milestone in `COUNTDOWN_MILESTONES` crossed between `prevSec` and `nextSec`.
+- `[quizBuilderHelpers.js:buildQuizPayload]`: Always omits `course` when `isEdit` is true, and strictly omits `questions` and `passingScore` when `isEdit && isLocked` (`hasAttempts === true`); parses numeric fields via `parseNumberInput` so fractional `passingScore` and exponential strings remain consistent with validation.
+- `[QuizBuilderModal.jsx:QuizBuilderModal]`: Fetches full quiz details via `quizzesAPI.getById` when editing a list projection lacking `questions`, blocking saves with a retryable error state if loading fails; disables form controls while `saving` is true; renders a structural-lock warning banner and disables `passingScore` and all question/option fields when `hasAttempts === true` or after a `409 Conflict` response.
+- `[useQuizPlayer.js:useQuizPlayer]` & `[QuizPlayer.jsx:QuizPlayer]`: Calibrate countdown against `serverNow` once per attempt mount; restore and prune `sessionStorage` drafts under `foundry_quiz_draft_${attemptId}`; disable answer inputs while `submitting` is true; render timers and counts in `dir="ltr" font-mono-tabular`; emit polite `aria-live` announcements strictly at milestones `5m`, `1m`, `30s`, and `0s`; install the `500ms` countdown interval even when initially at `0` on mount so bounded auto-submit retries fire uniformly inside the grace window; clear drafts on submit or `409`.
+- `[QuizResultsPanel.jsx:QuizResultsPanel]`: Renders `gradedItems`, `correctOptionIds`, per-question correctness, and `explanation` strictly when `canRevealAnswers === true` (with numeric `earned/points` ratios and `sr-only` loading text); otherwise displays the answer-key lock banner.
+- `[useQuizWorkspace.js:useQuizWorkspace]` & `[QuizWorkspace.jsx:QuizWorkspace]`: Auto-resume an active `in_progress` attempt on mount via `quizzesAPI.getAttempt(inProgressAttemptId)`, handling lazy expiry transitions cleanly; on initial finalized load, refresh the parent quiz list and progress when `latest?.status === 'expired'` and call `getAttempt` only when `canRevealAnswers === true` and the newest attempt has `status === 'submitted'`; guard detail, start, and history requests with monotonic IDs and clear `loadingAttempt` on history invalidation.
 
 ## Side Effects
 - `[quizHelpers.js:saveQuizDraft]`, `[quizHelpers.js:loadQuizDraft]`, `[quizHelpers.js:clearQuizDraft]`: Read, write, and delete `foundry_quiz_draft_<attemptId>` entries in `window.sessionStorage`.
 - `[QuizBuilderModal.jsx:QuizBuilderModal]`: Calls `quizzesAPI.getById`, `quizzesAPI.create`, and `quizzesAPI.update`.
-- `[QuizPlayer.jsx:QuizPlayer]`: Runs a `500ms` `window.setInterval` countdown timer when `attempt.expiresAt` is set and submits via `quizzesAPI.submitAttempt`.
-- `[QuizWorkspace.jsx:QuizWorkspace]`: Calls `quizzesAPI.getById`, `quizzesAPI.startAttempt`, and `quizzesAPI.getAttempt`, and triggers toast notifications via `useToast()`.
+- `[useQuizPlayer.js:useQuizPlayer]`: Runs a `500ms` `window.setInterval` (and immediate `setTimeout(0)` when expired on mount) when `attempt.expiresAt` is set and submits via `quizzesAPI.submitAttempt`.
+- `[useQuizWorkspace.js:useQuizWorkspace]`: Calls `quizzesAPI.getById`, `quizzesAPI.startAttempt`, and `quizzesAPI.getAttempt`, and triggers toast notifications via `useToast()`.
 
 ## Verification
 - Run: `npm run lint && npm run build` (from `frontend/`)

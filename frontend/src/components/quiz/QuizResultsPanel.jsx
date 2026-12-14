@@ -202,6 +202,40 @@ const GradedQuestionItem = ({ item, index, t }) => {
   );
 };
 
+const LockedAnswersNotice = ({ maxAttempts, t }) => {
+  const lockMsg =
+    (maxAttempts ?? 0) > 0
+      ? t('quiz.answersLockedUntilPassOrCap')
+      : t('quiz.answersLockedUntilPass');
+
+  return (
+    <AlertBanner variant="info">
+      <span className="inline-flex items-center gap-1.5">
+        <Lock size={15} aria-hidden="true" />
+        {lockMsg}
+      </span>
+    </AlertBanner>
+  );
+};
+
+const ReviewLoadingSpinner = ({ t }) => (
+  <div className="flex items-center justify-center py-8" role="status">
+    <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#0D9488] border-t-transparent" />
+    <span className="sr-only">{t('common.loading')}</span>
+  </div>
+);
+
+const GradedItemsList = ({ gradedItems, t }) => (
+  <div className="space-y-3">
+    <h3 className="font-display text-sm font-semibold text-[#0D2E2F]">
+      {t('quiz.answerKeyHeading')}
+    </h3>
+    {gradedItems.map((item, idx) => (
+      <GradedQuestionItem key={item.questionId || idx} item={item} index={idx} t={t} />
+    ))}
+  </div>
+);
+
 const AnswerKeyReviewSection = ({
   quiz,
   activeAttempt,
@@ -209,53 +243,15 @@ const AnswerKeyReviewSection = ({
   loadingAttempt,
   t,
 }) => {
-  if (!canRevealAnswers) {
-    const lockMsg =
-      (quiz.maxAttempts ?? 0) > 0
-        ? t('quiz.answersLockedUntilPassOrCap')
-        : t('quiz.answersLockedUntilPass');
-    return (
-      <AlertBanner variant="info">
-        <span className="inline-flex items-center gap-1.5">
-          <Lock size={15} aria-hidden="true" />
-          {lockMsg}
-        </span>
-      </AlertBanner>
-    );
-  }
-
-  if (loadingAttempt) {
-    return (
-      <div className="flex items-center justify-center py-8" role="status">
-        <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#0D9488] border-t-transparent" />
-        <span className="sr-only">{t('common.loading')}</span>
-      </div>
-    );
-  }
+  if (!canRevealAnswers) return <LockedAnswersNotice maxAttempts={quiz.maxAttempts} t={t} />;
+  if (loadingAttempt) return <ReviewLoadingSpinner t={t} />;
 
   const gradedItems = Array.isArray(activeAttempt?.gradedItems) ? activeAttempt.gradedItems : [];
-  if (gradedItems.length === 0) {
-    if (activeAttempt?.status === 'expired') {
-      return <AlertBanner variant="warning">{t('quiz.noGradedItemsExpired')}</AlertBanner>;
-    }
-    return null;
+  if (gradedItems.length > 0) return <GradedItemsList gradedItems={gradedItems} t={t} />;
+  if (activeAttempt?.status === 'expired') {
+    return <AlertBanner variant="warning">{t('quiz.noGradedItemsExpired')}</AlertBanner>;
   }
-
-  return (
-    <div className="space-y-3">
-      <h3 className="font-display text-sm font-semibold text-[#0D2E2F]">
-        {t('quiz.answerKeyHeading')}
-      </h3>
-      {gradedItems.map((item, idx) => (
-        <GradedQuestionItem
-          key={item.questionId || idx}
-          item={item}
-          index={idx}
-          t={t}
-        />
-      ))}
-    </div>
-  );
+  return null;
 };
 
 export const QuizResultsPanel = ({

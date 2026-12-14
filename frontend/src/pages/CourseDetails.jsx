@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -27,6 +27,7 @@ import { EditLessonModal } from '../components/EditLessonModal';
 import { CourseHeader } from '../components/course/CourseHeader';
 import { CourseEnrollmentGate } from '../components/course/CourseEnrollmentGate';
 import { CourseSyllabusSidebar } from '../components/course/CourseSyllabusSidebar';
+import { useCourseData } from '../components/course/useCourseData';
 import { useCurriculumNavigation } from '../components/course/useCurriculumNavigation';
 import { QuizWorkspace } from '../components/quiz/QuizWorkspace';
 import { QuizBuilderModal } from '../components/quiz/QuizBuilderModal';
@@ -36,18 +37,6 @@ import { LessonAttachmentsSection } from '../components/media/LessonAttachmentsS
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { getYouTubeEmbedUrl, isDemoPlaceholderVideo } from '../utils/youtube';
-
-const isAccessDeniedError = (err) => {
-  if (err.status === 403) return true;
-  const msg = (err.message || '').toLowerCase();
-  return msg.includes('enrolled') || msg.includes('access denied');
-};
-
-const normalizeQuizList = (res) => {
-  if (Array.isArray(res)) return res;
-  if (Array.isArray(res?.data)) return res.data;
-  return [];
-};
 
 const appendModuleToCourse = (course, newModule) => ({
   ...course,
@@ -96,129 +85,6 @@ const updateLessonInCourse = (course, updatedLesson) => ({
       : [],
   })),
 });
-
-const useCourseData = ({ id, currentUserRole, userLoading }) => {
-  const [course, setCourse] = useState(null);
-  const [quizzes, setQuizzes] = useState([]);
-  const [quizzesError, setQuizzesError] = useState('');
-  const [progressData, setProgressData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [accessDenied, setAccessDenied] = useState(false);
-
-  const courseScopeRef = useRef({ courseId: id, gen: 0 });
-  const quizReqIdRef = useRef(0);
-
-  const loadOverviewFallback = useCallback(
-    async (scopeGen) => {
-      try {
-        const basicData = await coursesAPI.getById(id);
-        if (courseScopeRef.current.gen !== scopeGen) return;
-        setCourse(basicData.data || basicData);
-      } catch {
-        if (courseScopeRef.current.gen === scopeGen) {
-          setError('Failed to load course overview.');
-        }
-      }
-    },
-    [id]
-  );
-
-  const loadQuizzesSafely = useCallback(
-    async (scopeGen = courseScopeRef.current.gen) => {
-      const reqId = ++quizReqIdRef.current;
-      try {
-        const qRes = await quizzesAPI.listByCourse(id);
-        if (courseScopeRef.current.gen !== scopeGen || reqId !== quizReqIdRef.current) {
-          return false;
-        }
-        setQuizzes(normalizeQuizList(qRes));
-        setQuizzesError('');
-        return true;
-      } catch (err) {
-        if (courseScopeRef.current.gen === scopeGen && reqId === quizReqIdRef.current) {
-          setQuizzesError(err?.message || 'Failed to load course quizzes');
-        }
-        return false;
-      }
-    },
-    [id]
-  );
-
-  const refreshQuizzes = useCallback(() => loadQuizzesSafely(), [loadQuizzesSafely]);
-
-  const refreshProgress = useCallback(async () => {
-    if (currentUserRole !== 'student') return;
-    const scopeGen = courseScopeRef.current.gen;
-    const pData = await progressAPI.getCourseProgress(id).catch(() => null);
-    if (pData && courseScopeRef.current.gen === scopeGen) {
-      setProgressData(pData);
-    }
-  }, [id, currentUserRole]);
-
-  const fetchCourseData = useCallback(async () => {
-    const scopeGen = courseScopeRef.current.gen + 1;
-    courseScopeRef.current = { courseId: id, gen: scopeGen };
-    quizReqIdRef.current += 1;
-
-    setLoading(true);
-    setError('');
-    setQuizzes([]);
-    setQuizzesError('');
-    try {
-      const courseData = await coursesAPI.getByIdFull(id);
-      if (courseScopeRef.current.gen !== scopeGen) return;
-      setCourse(courseData.course || courseData.data || courseData);
-      setAccessDenied(false);
-
-      loadQuizzesSafely(scopeGen);
-      if (currentUserRole === 'student') {
-        const pData = await progressAPI.getCourseProgress(id).catch(() => null);
-        if (courseScopeRef.current.gen === scopeGen) setProgressData(pData);
-      } else {
-        setProgressData(null);
-      }
-    } catch (err) {
-      if (courseScopeRef.current.gen !== scopeGen) return;
-      if (isAccessDeniedError(err)) {
-        setAccessDenied(true);
-        setQuizzes([]);
-        setQuizzesError('');
-        await loadOverviewFallback(scopeGen);
-      } else {
-        setError(err.message || 'Failed to fetch course details.');
-      }
-    } finally {
-      if (courseScopeRef.current.gen === scopeGen) {
-        setLoading(false);
-      }
-    }
-  }, [id, currentUserRole, loadOverviewFallback, loadQuizzesSafely]);
-
-  useEffect(() => {
-    if (!userLoading) {
-      fetchCourseData();
-    }
-  }, [userLoading, fetchCourseData]);
-
-  return {
-    course,
-    setCourse,
-    quizzes,
-    setQuizzes,
-    quizzesError,
-    setQuizzesError,
-    progressData,
-    setProgressData,
-    loading,
-    error,
-    setError,
-    accessDenied,
-    fetchCourseData,
-    refreshQuizzes,
-    refreshProgress,
-  };
-};
 
 const CourseDetailsSkeleton = () => (
   <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8" role="status" aria-busy="true">
@@ -623,6 +489,7 @@ export const CourseDetails = () => {
     modules,
     quizzes: data.quizzes,
     progressData: data.progressData,
+    quizzesLoaded: data.quizzesLoaded,
   });
 
   const [enrolling, setEnrolling] = useState(false);
@@ -675,7 +542,7 @@ export const CourseDetails = () => {
       const courseId = data.course._id || data.course.id;
       const wasDone = isLessonCompleted(lessonId);
       await progressAPI.completeLesson(lessonId, courseId);
-      data.setProgressData(await progressAPI.getCourseProgress(courseId));
+      await data.refreshProgress();
       const key = wasDone ? 'player.progressMarkedUndone' : 'player.progressMarkedDone';
       addToast(t(key, { title: lesson.title }), 'success');
     } catch (err) {
@@ -696,7 +563,7 @@ export const CourseDetails = () => {
         await data.refreshQuizzes();
       } else if (deleteTarget.type === 'quiz') {
         await quizzesAPI.delete(deleteTarget.id);
-        data.setQuizzes((prev) => prev.filter((q) => (q._id || q.id) !== deleteTarget.id));
+        data.removeQuizById(deleteTarget.id);
         addToast(t('quiz.toastDeleted', { title: deleteTarget.title }), 'success');
       } else {
         await lessonsAPI.delete(deleteTarget.id);
