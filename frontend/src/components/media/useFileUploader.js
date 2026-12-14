@@ -1,25 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
+import { filesAPI } from '../../services/api';
 import {
   abortActiveUpload,
+  isAtMaxFiles,
   normalizeExistingFiles,
   notifyUploadingState,
   performAssetRemoval,
   performBatchUpload,
 } from './fileUploaderActions';
 
-const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange }) => {
+const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange, uploadFn }) => {
   const fileInputRef = useRef(null);
   const abortControllerRef = useRef(null);
   const mountedRef = useRef(true);
   const onUploadedRef = useRef(onUploaded);
   const onRemoveRef = useRef(onRemove);
   const onUploadingChangeRef = useRef(onUploadingChange);
+  const uploadFnRef = useRef(uploadFn || filesAPI.upload);
 
   useEffect(() => {
     onUploadedRef.current = onUploaded;
     onRemoveRef.current = onRemove;
     onUploadingChangeRef.current = onUploadingChange;
-  }, [onUploaded, onRemove, onUploadingChange]);
+    uploadFnRef.current = uploadFn || filesAPI.upload;
+  }, [onUploaded, onRemove, onUploadingChange, uploadFn]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -38,10 +42,21 @@ const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange }) => {
     onUploadedRef,
     onRemoveRef,
     onUploadingChangeRef,
+    uploadFnRef,
   };
 };
 
-const useUploadBatch = ({ courseId, accept, multiple, disabled, refs, setError, t }) => {
+const useUploadBatch = ({
+  courseId,
+  accept,
+  multiple,
+  disabled,
+  existingCount,
+  maxFiles,
+  refs,
+  setError,
+  t,
+}) => {
   const [uploadingFile, setUploadingFile] = useState('');
   const [progress, setProgress] = useState(0);
   const { abortControllerRef } = refs;
@@ -53,6 +68,8 @@ const useUploadBatch = ({ courseId, accept, multiple, disabled, refs, setError, 
       courseId,
       multiple,
       disabled,
+      existingCount,
+      maxFiles,
       refs,
       setUploadingFile,
       setProgress,
@@ -74,12 +91,20 @@ const useAssetRemoval = ({ refs, setError, t }) => {
   return { removingId, handleRemoveAsset };
 };
 
+const isDropZoneDisabled = ({ isBusy, courseId, atMaxFiles }) =>
+  isBusy || !courseId || atMaxFiles;
+
+const resolveRemoveHandler = (onRemove, removal) =>
+  onRemove ? removal.handleRemoveAsset : null;
+
 export const useFileUploader = ({
   courseId,
   accept,
   multiple,
   disabled,
   existingFiles,
+  uploadFn = filesAPI.upload,
+  maxFiles = Infinity,
   onUploaded,
   onRemove,
   onUploadingChange,
@@ -87,8 +112,20 @@ export const useFileUploader = ({
 }) => {
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState('');
-  const refs = useUploaderRefs({ onUploaded, onRemove, onUploadingChange });
-  const upload = useUploadBatch({ courseId, accept, multiple, disabled, refs, setError, t });
+  const normalizedFiles = normalizeExistingFiles(existingFiles);
+  const atMaxFiles = isAtMaxFiles(normalizedFiles.length, maxFiles);
+  const refs = useUploaderRefs({ onUploaded, onRemove, onUploadingChange, uploadFn });
+  const upload = useUploadBatch({
+    courseId,
+    accept,
+    multiple,
+    disabled: disabled || atMaxFiles,
+    existingCount: normalizedFiles.length,
+    maxFiles,
+    refs,
+    setError,
+    t,
+  });
   const removal = useAssetRemoval({ refs, setError, t });
   const { onUploadingChangeRef } = refs;
   const isMutating = Boolean(upload.uploadingFile || removal.removingId);
@@ -97,7 +134,6 @@ export const useFileUploader = ({
     notifyUploadingState(onUploadingChangeRef, isMutating);
   }, [onUploadingChangeRef, isMutating]);
 
-  const normalizedFiles = normalizeExistingFiles(existingFiles);
   const isBusy = disabled || isMutating;
 
   return {
@@ -108,8 +144,8 @@ export const useFileUploader = ({
     setError,
     normalizedFiles,
     isBusy,
-    isDropDisabled: isBusy || !courseId,
-    onRemoveAsset: onRemove ? removal.handleRemoveAsset : null,
+    isDropDisabled: isDropZoneDisabled({ isBusy, courseId, atMaxFiles }),
+    onRemoveAsset: resolveRemoveHandler(onRemove, removal),
     ...upload,
     ...removal,
   };

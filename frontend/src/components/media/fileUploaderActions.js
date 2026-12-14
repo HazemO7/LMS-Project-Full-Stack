@@ -10,10 +10,20 @@ export const isPreviewableImage = (asset, sessionReady) => {
   return Boolean(getAssetId(asset));
 };
 
-export const getDropZoneBorderClass = (dragActive) =>
-  dragActive
+export const isAtMaxFiles = (existingCount, maxFiles) =>
+  Number.isFinite(maxFiles) && existingCount >= maxFiles;
+
+const hasExceededMaxFiles = (existingCount, batchLength, maxFiles) =>
+  Number.isFinite(maxFiles) && existingCount + batchLength > maxFiles;
+
+export const getDropZoneBorderClass = (dragActive, disabled = false) => {
+  if (disabled) {
+    return 'border-[#CCFBF1] bg-[#F0FDFA]/40 opacity-60 cursor-not-allowed';
+  }
+  return dragActive
     ? 'border-[#0D9488] bg-[#CCFBF1]/40'
     : 'border-[#99F6E4] bg-[#F0FDFA]/50 hover:border-[#0D9488]';
+};
 
 export const triggerFilePicker = (fileInputRef) => {
   if (fileInputRef.current) fileInputRef.current.click();
@@ -29,20 +39,26 @@ const parseAcceptTokens = (accept) =>
     .map((token) => token.trim().toLowerCase())
     .filter(Boolean);
 
+const matchesMimeToken = (rawType, token) => {
+  const mime = (rawType || '').toLowerCase();
+  if (token.endsWith('/*')) return mime.startsWith(token.slice(0, -1));
+  return mime === token;
+};
+
 const matchesAcceptToken = (file, token) => {
   if (token === '*' || token === '*/*') return true;
   if (token.startsWith('.')) {
     return (file.name || '').toLowerCase().endsWith(token);
   }
-  const mime = (file.type || '').toLowerCase();
-  if (token.endsWith('/*')) return mime.startsWith(token.slice(0, -1));
-  return mime === token;
+  return matchesMimeToken(file.type, token);
 };
+
+const hasRejectedFileType = (file, tokens) => !tokens.some((token) => matchesAcceptToken(file, token));
 
 export const isFileAccepted = (file, accept) => {
   const tokens = parseAcceptTokens(accept);
   if (tokens.length === 0) return true;
-  return tokens.some((token) => matchesAcceptToken(file, token));
+  return !hasRejectedFileType(file, tokens);
 };
 
 const hasRejectedFiles = (batch, accept) =>
@@ -95,8 +111,9 @@ const unwrapUploadedAsset = (res) => (res && res.data ? res.data : res);
 const runSingleUpload = async ({ file, courseId, refs, onProgress }) => {
   const controller = new AbortController();
   refs.abortControllerRef.current = controller;
+  const uploadFn = refs.uploadFnRef?.current || filesAPI.upload;
   try {
-    const res = await filesAPI.upload(file, courseId, onProgress, { signal: controller.signal });
+    const res = await uploadFn(file, courseId, onProgress, { signal: controller.signal });
     finalizeUploadedAsset({
       asset: unwrapUploadedAsset(res),
       mountedRef: refs.mountedRef,
@@ -130,12 +147,24 @@ const reportUploadFailure = ({ err, mountedRef, setError, t }) => {
   setError(err.message || t('media.uploadFailed'));
 };
 
+const validateUploadBatch = ({ batch, existingCount, maxFiles, accept, t }) => {
+  if (hasExceededMaxFiles(existingCount, batch.length, maxFiles)) {
+    return t('media.maxFilesExceeded', { max: maxFiles });
+  }
+  if (hasRejectedFiles(batch, accept)) {
+    return t('media.invalidFileType');
+  }
+  return '';
+};
+
 export const performBatchUpload = async ({
   fileList,
   accept,
   courseId,
   multiple,
   disabled,
+  existingCount = 0,
+  maxFiles = Infinity,
   refs,
   setUploadingFile,
   setProgress,
@@ -145,8 +174,9 @@ export const performBatchUpload = async ({
   const batch = selectUploadBatch(fileList, { courseId, multiple, disabled });
   if (batch.length === 0) return;
 
-  if (hasRejectedFiles(batch, accept)) {
-    setError(t('media.invalidFileType'));
+  const batchError = validateUploadBatch({ batch, existingCount, maxFiles, accept, t });
+  if (batchError) {
+    setError(batchError);
     clearFileInputValue(refs.fileInputRef);
     return;
   }

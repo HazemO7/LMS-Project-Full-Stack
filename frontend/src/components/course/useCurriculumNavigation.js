@@ -1,44 +1,47 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+const SUPPORTED_ITEM_TYPES = new Set(['lesson', 'quiz', 'assignment']);
+
 const getEntityId = (entity) => entity?._id || entity?.id || null;
 
-const getModuleRefId = (quiz) => {
-  if (!quiz?.module) return null;
-  if (typeof quiz.module === 'object') return getEntityId(quiz.module);
-  return quiz.module;
+const getModuleRefId = (item) => {
+  if (!item?.module) return null;
+  if (typeof item.module === 'object') return getEntityId(item.module);
+  return item.module;
 };
 
+const getSortOrder = (item) => (item?.order ?? 0);
+const getCreatedTimestamp = (item) => String(item?.createdAt || '');
+
 const compareByOrderThenCreated = (a, b) => {
-  const orderDiff = (a?.order ?? 0) - (b?.order ?? 0);
+  const orderDiff = getSortOrder(a) - getSortOrder(b);
   if (orderDiff !== 0) return orderDiff;
-  return String(a?.createdAt || '').localeCompare(String(b?.createdAt || ''));
+  return getCreatedTimestamp(a).localeCompare(getCreatedTimestamp(b));
 };
 
 /**
  * Sorts assessments deterministically by order ascending, then createdAt ascending.
  */
 export const sortQuizzes = (quizzes = []) => [...quizzes].sort(compareByOrderThenCreated);
+export const sortAssignments = (assignments = []) => [...assignments].sort(compareByOrderThenCreated);
 
-const addQuizToGroup = (byModule, courseFinal, quiz) => {
-  if (!quiz || typeof quiz !== 'object') return;
-  const modId = getModuleRefId(quiz);
+const addAssessmentToGroup = (byModule, courseFinal, item) => {
+  if (!item || typeof item !== 'object') return;
+  const modId = getModuleRefId(item);
   if (!modId) {
-    courseFinal.push(quiz);
+    courseFinal.push(item);
     return;
   }
   const bucket = byModule.get(modId) || [];
-  bucket.push(quiz);
+  bucket.push(item);
   byModule.set(modId, bucket);
 };
 
-/**
- * Groups quizzes into per-module buckets and course-final assessments (module === null).
- */
-export const groupQuizzesByModule = (quizzes = []) => {
+const groupAssessmentsByModule = (items = []) => {
   const byModule = new Map();
   const courseFinal = [];
-  quizzes.forEach((quiz) => addQuizToGroup(byModule, courseFinal, quiz));
+  items.forEach((item) => addAssessmentToGroup(byModule, courseFinal, item));
 
   byModule.forEach((bucket, key) => {
     byModule.set(key, sortQuizzes(bucket));
@@ -46,6 +49,12 @@ export const groupQuizzesByModule = (quizzes = []) => {
 
   return { byModule, courseFinal: sortQuizzes(courseFinal) };
 };
+
+/**
+ * Groups quizzes and assignments into per-module buckets and course-final assessments (module === null).
+ */
+export const groupQuizzesByModule = (quizzes = []) => groupAssessmentsByModule(quizzes);
+export const groupAssignmentsByModule = (assignments = []) => groupAssessmentsByModule(assignments);
 
 const toLessonEntry = (lessonObj, mod, moduleId) => {
   if (typeof lessonObj !== 'object' || lessonObj === null) return null;
@@ -84,29 +93,77 @@ const toQuizEntry = (quizObj, moduleId, moduleTitle) => {
   };
 };
 
-const appendQuizItems = (list, quizList, moduleId, moduleTitle) => {
-  quizList.forEach((quizObj) => {
-    const entry = toQuizEntry(quizObj, moduleId, moduleTitle);
+const toAssignmentEntry = (assignmentObj, moduleId, moduleTitle) => {
+  const id = getEntityId(assignmentObj);
+  if (!id) return null;
+  return {
+    type: 'assignment',
+    id,
+    assignmentId: id,
+    assignment: assignmentObj,
+    title: assignmentObj.title,
+    moduleId,
+    moduleTitle,
+  };
+};
+
+const appendMappedItems = ({ list, items, mapper, moduleId, moduleTitle }) => {
+  items.forEach((itemObj) => {
+    const entry = mapper(itemObj, moduleId, moduleTitle);
     if (entry) list.push(entry);
   });
 };
 
-const appendModuleEntries = (list, mod, byModule) => {
+const appendModuleEntries = ({ list, mod, quizzesByModule, assignmentsByModule }) => {
   if (typeof mod !== 'object' || mod === null) return;
   const moduleId = getEntityId(mod);
   if (!moduleId) return;
   appendLessonItems(list, mod, moduleId);
-  appendQuizItems(list, byModule.get(moduleId) || [], moduleId, mod.title);
+  appendMappedItems({
+    list,
+    items: quizzesByModule.get(moduleId) || [],
+    mapper: toQuizEntry,
+    moduleId,
+    moduleTitle: mod.title,
+  });
+  appendMappedItems({
+    list,
+    items: assignmentsByModule.get(moduleId) || [],
+    mapper: toAssignmentEntry,
+    moduleId,
+    moduleTitle: mod.title,
+  });
 };
 
 /**
- * Flattens course modules (Lessons -> Quizzes) followed by Course Final quizzes.
+ * Flattens course modules (Lessons -> Quizzes -> Assignments) followed by Course Final assessments.
  */
-export const flattenCurriculumItems = (modules = [], quizzes = []) => {
-  const { byModule, courseFinal } = groupQuizzesByModule(quizzes);
+export const flattenCurriculumItems = (modules = [], quizzes = [], assignments = []) => {
+  const quizGroups = groupQuizzesByModule(quizzes);
+  const assignmentGroups = groupAssignmentsByModule(assignments);
   const items = [];
-  modules.forEach((mod) => appendModuleEntries(items, mod, byModule));
-  appendQuizItems(items, courseFinal, null, null);
+  modules.forEach((mod) =>
+    appendModuleEntries({
+      list: items,
+      mod,
+      quizzesByModule: quizGroups.byModule,
+      assignmentsByModule: assignmentGroups.byModule,
+    })
+  );
+  appendMappedItems({
+    list: items,
+    items: quizGroups.courseFinal,
+    mapper: toQuizEntry,
+    moduleId: null,
+    moduleTitle: null,
+  });
+  appendMappedItems({
+    list: items,
+    items: assignmentGroups.courseFinal,
+    mapper: toAssignmentEntry,
+    moduleId: null,
+    moduleTitle: null,
+  });
   return items;
 };
 
@@ -120,33 +177,72 @@ const findItemByTypeAndId = (items, type, id) => {
   return items.find((item) => isMatchingItem(item, type, id)) || null;
 };
 
-const getCompletedLessonSet = (progressData) =>
-  new Set(progressData?.lessons?.completedIds || progressData?.completedLessons || []);
+const getCompletedLessonIds = (progressData) => {
+  const lessons = progressData && progressData.lessons;
+  if (lessons && lessons.completedIds) return lessons.completedIds;
+  return (progressData && progressData.completedLessons) || [];
+};
 
-const getPassedQuizSet = (progressData) =>
-  new Set(progressData?.quizzes?.passedIds || []);
+const getPassedQuizIds = (progressData) => {
+  const quizzes = progressData && progressData.quizzes;
+  return (quizzes && quizzes.passedIds) || [];
+};
 
-const isItemCompleted = (item, completedLessonSet, passedQuizSet) => {
-  if (item.type === 'lesson') return completedLessonSet.has(item.id);
-  if (passedQuizSet.has(item.id)) return true;
-  return Boolean(item.quiz?.passed);
+const getCompletedAssignmentIds = (progressData) => {
+  const assignments = progressData && progressData.assignments;
+  return (assignments && assignments.completedIds) || [];
+};
+
+const getResubmitAssignmentIds = (progressData) => {
+  const assignments = progressData && progressData.assignments;
+  return (assignments && assignments.resubmitRequestedIds) || [];
+};
+
+const buildCompletionSets = (progressData) => ({
+  lessons: new Set(getCompletedLessonIds(progressData)),
+  quizzes: new Set(getPassedQuizIds(progressData)),
+  assignments: new Set(getCompletedAssignmentIds(progressData)),
+  resubmitAssignments: new Set(getResubmitAssignmentIds(progressData)),
+});
+
+const getAssignmentStatus = (item) =>
+  (item.assignment && item.assignment.mySubmission && item.assignment.mySubmission.status) || '';
+
+const isAssignmentResubmissionPending = (item, sets) => {
+  if (getAssignmentStatus(item) === 'resubmit_requested') return true;
+  return sets.resubmitAssignments.has(item.id);
+};
+
+const isAssignmentItemCompleted = (item, sets) => {
+  if (isAssignmentResubmissionPending(item, sets)) return false;
+  if (sets.assignments.has(item.id)) return true;
+  const status = getAssignmentStatus(item);
+  return status === 'submitted' || status === 'graded';
+};
+
+const isQuizCompleted = (item, passedQuizzes) =>
+  passedQuizzes.has(item.id) || Boolean(item.quiz?.passed);
+
+const isItemCompleted = (item, sets) => {
+  if (item.type === 'lesson') return sets.lessons.has(item.id);
+  if (item.type === 'quiz') return isQuizCompleted(item, sets.quizzes);
+  return isAssignmentItemCompleted(item, sets);
 };
 
 const resolveInitialItem = (items, progressData) => {
   if (items.length === 0) return null;
-  const completedLessons = getCompletedLessonSet(progressData);
-  const passedQuizzes = getPassedQuizSet(progressData);
-  const firstPending = items.find((item) => !isItemCompleted(item, completedLessons, passedQuizzes));
+  const sets = buildCompletionSets(progressData);
+  const firstPending = items.find((item) => !isItemCompleted(item, sets));
   return firstPending || items[0];
 };
 
-const resolveActiveItem = ({ items, urlQuizId, urlLessonId, progressData }) => {
+const findUrlMatchedItem = (items, { urlAssignmentId, urlQuizId, urlLessonId }) => {
   if (items.length === 0) return null;
+  const fromAssignment = findItemByTypeAndId(items, 'assignment', urlAssignmentId);
+  if (fromAssignment) return fromAssignment;
   const fromQuiz = findItemByTypeAndId(items, 'quiz', urlQuizId);
   if (fromQuiz) return fromQuiz;
-  const fromLesson = findItemByTypeAndId(items, 'lesson', urlLessonId);
-  if (fromLesson) return fromLesson;
-  return resolveInitialItem(items, progressData);
+  return findItemByTypeAndId(items, 'lesson', urlLessonId);
 };
 
 const findActiveIndex = (items, activeItem) => {
@@ -163,46 +259,59 @@ const getAdjacentItems = (items, activeItem) => {
   };
 };
 
-const isSupportedItemType = (type) => type === 'lesson' || type === 'quiz';
-
 const getSelectedIdForType = (activeItem, type) =>
   activeItem?.type === type ? activeItem.id : null;
 
 const countByType = (items, type) => items.filter((item) => item.type === type).length;
 
-const hasUrlSelection = (urlQuizId, urlLessonId) => Boolean(urlQuizId) || Boolean(urlLessonId);
+const hasUrlSelection = ({ urlAssignmentId, urlQuizId, urlLessonId }) =>
+  Boolean(urlAssignmentId) || Boolean(urlQuizId) || Boolean(urlLessonId);
 
-const shouldPinAutoSelection = ({ urlQuizId, urlLessonId, activeItem, quizzesLoaded }) => {
-  if (hasUrlSelection(urlQuizId, urlLessonId)) return false;
+const shouldPinAutoSelection = ({
+  urlAssignmentId,
+  urlQuizId,
+  urlLessonId,
+  activeItem,
+  quizzesLoaded,
+  assignmentsLoaded,
+}) => {
+  if (hasUrlSelection({ urlAssignmentId, urlQuizId, urlLessonId })) return false;
   if (!activeItem) return false;
-  if (activeItem.type === 'quiz') return true;
-  return Boolean(quizzesLoaded);
+  return Boolean(quizzesLoaded && assignmentsLoaded);
 };
 
-/**
- * Manages ?lesson= and ?quiz= curriculum selection and unified Prev/Next traversal.
- */
-export const useCurriculumNavigation = ({
-  modules = [],
-  quizzes = [],
-  progressData = null,
-  quizzesLoaded = true,
-}) => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const urlQuizId = searchParams.get('quiz');
-  const urlLessonId = searchParams.get('lesson');
+const buildNavOutputs = ({
+  items,
+  activeItem,
+  prevItem,
+  nextItem,
+  isSelectionSettled,
+  actions,
+}) => ({
+  items,
+  activeItem,
+  prevItem,
+  nextItem,
+  isSelectionSettled,
+  selectedLessonId: getSelectedIdForType(activeItem, 'lesson'),
+  selectedQuizId: getSelectedIdForType(activeItem, 'quiz'),
+  selectedAssignmentId: getSelectedIdForType(activeItem, 'assignment'),
+  lessonCount: countByType(items, 'lesson'),
+  quizCount: countByType(items, 'quiz'),
+  assignmentCount: countByType(items, 'assignment'),
+  ...actions,
+});
 
-  const items = useMemo(() => flattenCurriculumItems(modules, quizzes), [modules, quizzes]);
-  const activeItem = resolveActiveItem({ items, urlQuizId, urlLessonId, progressData });
+const readUrlSelection = (searchParams) => ({
+  urlAssignmentId: searchParams.get('assignment'),
+  urlQuizId: searchParams.get('quiz'),
+  urlLessonId: searchParams.get('lesson'),
+});
 
-  useEffect(() => {
-    if (!shouldPinAutoSelection({ urlQuizId, urlLessonId, activeItem, quizzesLoaded })) return;
-    setSearchParams({ [activeItem.type]: activeItem.id }, { replace: true });
-  }, [urlQuizId, urlLessonId, activeItem, quizzesLoaded, setSearchParams]);
-
+const useCurriculumActions = (setSearchParams) => {
   const selectItem = useCallback(
     (type, id, shouldScroll = false) => {
-      if (id && isSupportedItemType(type)) setSearchParams({ [type]: id }, { replace: true });
+      if (id && SUPPORTED_ITEM_TYPES.has(type)) setSearchParams({ [type]: id }, { replace: true });
       if (shouldScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [setSearchParams]
@@ -218,19 +327,93 @@ export const useCurriculumNavigation = ({
     [selectItem]
   );
 
-  const { prevItem, nextItem } = getAdjacentItems(items, activeItem);
+  const selectAssignment = useCallback(
+    (assignmentId, shouldScroll = false) => selectItem('assignment', assignmentId, shouldScroll),
+    [selectItem]
+  );
 
-  return {
+  return { selectItem, selectLesson, selectQuiz, selectAssignment };
+};
+
+const useAutoPinSelection = ({
+  urlSelection,
+  activeItem,
+  quizzesLoaded,
+  assignmentsLoaded,
+  setSearchParams,
+}) => {
+  useEffect(() => {
+    const canPin = shouldPinAutoSelection({
+      ...urlSelection,
+      activeItem,
+      quizzesLoaded,
+      assignmentsLoaded,
+    });
+    if (canPin) {
+      setSearchParams({ [activeItem.type]: activeItem.id }, { replace: true });
+    }
+  }, [urlSelection, activeItem, quizzesLoaded, assignmentsLoaded, setSearchParams]);
+};
+
+const resolveSelectionState = ({
+  items,
+  urlSelection,
+  progressData,
+  quizzesLoaded,
+  assignmentsLoaded,
+}) => {
+  const areQuizzesLoaded = quizzesLoaded !== false;
+  const areAssignmentsLoaded = assignmentsLoaded !== false;
+  const matchedUrlItem = findUrlMatchedItem(items, urlSelection);
+  const activeItem = matchedUrlItem || resolveInitialItem(items, progressData || null);
+  const isSelectionSettled =
+    Boolean(matchedUrlItem) || (areQuizzesLoaded && areAssignmentsLoaded);
+  return { areQuizzesLoaded, areAssignmentsLoaded, activeItem, isSelectionSettled };
+};
+
+/**
+ * Manages ?lesson=, ?quiz=, and ?assignment= selection and unified Prev/Next traversal.
+ */
+export const useCurriculumNavigation = ({
+  modules = [],
+  quizzes = [],
+  assignments = [],
+  progressData,
+  quizzesLoaded,
+  assignmentsLoaded,
+}) => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlSelection = useMemo(() => readUrlSelection(searchParams), [searchParams]);
+
+  const items = useMemo(
+    () => flattenCurriculumItems(modules, quizzes, assignments),
+    [modules, quizzes, assignments]
+  );
+  const selection = resolveSelectionState({
     items,
-    activeItem,
+    urlSelection,
+    progressData,
+    quizzesLoaded,
+    assignmentsLoaded,
+  });
+
+  useAutoPinSelection({
+    urlSelection,
+    activeItem: selection.activeItem,
+    quizzesLoaded: selection.areQuizzesLoaded,
+    assignmentsLoaded: selection.areAssignmentsLoaded,
+    setSearchParams,
+  });
+
+  const actions = useCurriculumActions(setSearchParams);
+  const { prevItem, nextItem } = getAdjacentItems(items, selection.activeItem);
+
+  return buildNavOutputs({
+    items,
+    activeItem: selection.activeItem,
     prevItem,
     nextItem,
-    selectedLessonId: getSelectedIdForType(activeItem, 'lesson'),
-    selectedQuizId: getSelectedIdForType(activeItem, 'quiz'),
-    lessonCount: countByType(items, 'lesson'),
-    quizCount: countByType(items, 'quiz'),
-    selectItem,
-    selectLesson,
-    selectQuiz,
-  };
+    isSelectionSettled: selection.isSelectionSettled,
+    actions,
+  });
 };

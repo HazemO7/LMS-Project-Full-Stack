@@ -151,6 +151,69 @@ const attachUploadAuthHeader = (xhr) => {
   }
 };
 
+const bindAbortSignal = (signal, handleAbort) => {
+  if (signal) signal.addEventListener('abort', handleAbort, { once: true });
+};
+
+const attachUploadProgressHandler = (xhr, watchdog, onProgress) => {
+  xhr.upload.onprogress = (e) => {
+    watchdog.arm();
+    if (e.lengthComputable && typeof onProgress === 'function') {
+      onProgress(Math.round((e.loaded / e.total) * 100));
+    }
+  };
+};
+
+const attachUploadCompletionHandlers = ({ xhr, cleanup, watchdog, resolve, reject }) => {
+  xhr.onload = () => {
+    cleanup();
+    const data = parseXhrJson(xhr.responseText);
+    if (xhr.status >= 200 && xhr.status < 300) {
+      resolve(data);
+    } else {
+      reject(createUploadError(data, xhr.status));
+    }
+  };
+  xhr.onerror = () => {
+    cleanup();
+    reject(new Error('Network error: Cannot connect to the server. Make sure the backend API is running.'));
+  };
+  xhr.onabort = () => {
+    cleanup();
+    reject(makeUploadAbortError(watchdog.didTimeout()));
+  };
+};
+
+const uploadFileToEndpoint = (endpointPath, { file, courseId, onProgress, options = {} }) =>
+  new Promise((resolve, reject) => {
+    const { signal, stallTimeoutMs = 120_000 } = options;
+    if (signal?.aborted) {
+      reject(makeUploadAbortError(false));
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const watchdog = createStallWatchdog(xhr, stallTimeoutMs);
+    const handleAbort = () => xhr.abort();
+    const cleanup = () => {
+      watchdog.clear();
+      if (signal) signal.removeEventListener('abort', handleAbort);
+    };
+    bindAbortSignal(signal, handleAbort);
+
+    xhr.open('POST', `${BASE_URL}${endpointPath}?courseId=${encodeURIComponent(courseId)}`);
+    xhr.withCredentials = true;
+    attachUploadAuthHeader(xhr);
+    attachUploadProgressHandler(xhr, watchdog, onProgress);
+    attachUploadCompletionHandlers({ xhr, cleanup, watchdog, resolve, reject });
+
+    xhr.send(formData);
+    watchdog.arm();
+  });
+
 export const filesAPI = {
   getFileUrl: (fileId, options = {}) => {
     const id = extractFileId(fileId);
@@ -172,59 +235,9 @@ export const filesAPI = {
       true
     ),
   upload: (file, courseId, onProgress, options = {}) =>
-    new Promise((resolve, reject) => {
-      const { signal, stallTimeoutMs = 120_000 } = options;
-      if (signal?.aborted) {
-        reject(makeUploadAbortError(false));
-        return;
-      }
-
-      const xhr = new XMLHttpRequest();
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const watchdog = createStallWatchdog(xhr, stallTimeoutMs);
-      const handleAbort = () => xhr.abort();
-      const cleanup = () => {
-        watchdog.clear();
-        if (signal) signal.removeEventListener('abort', handleAbort);
-      };
-      if (signal) signal.addEventListener('abort', handleAbort, { once: true });
-
-      xhr.open('POST', `${BASE_URL}/files/upload?courseId=${encodeURIComponent(courseId)}`);
-      xhr.withCredentials = true;
-      attachUploadAuthHeader(xhr);
-
-      xhr.upload.onprogress = (e) => {
-        watchdog.arm();
-        if (e.lengthComputable && typeof onProgress === 'function') {
-          onProgress(Math.round((e.loaded / e.total) * 100));
-        }
-      };
-
-      xhr.onload = () => {
-        cleanup();
-        const data = parseXhrJson(xhr.responseText);
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve(data);
-        } else {
-          reject(createUploadError(data, xhr.status));
-        }
-      };
-
-      xhr.onerror = () => {
-        cleanup();
-        reject(new Error('Network error: Cannot connect to the server. Make sure the backend API is running.'));
-      };
-
-      xhr.onabort = () => {
-        cleanup();
-        reject(makeUploadAbortError(watchdog.didTimeout()));
-      };
-
-      xhr.send(formData);
-      watchdog.arm();
-    }),
+    uploadFileToEndpoint('/files/upload', { file, courseId, onProgress, options }),
+  uploadSubmission: (file, courseId, onProgress, options = {}) =>
+    uploadFileToEndpoint('/files/submission-upload', { file, courseId, onProgress, options }),
 };
 
 export const coursesAPI = {
@@ -295,6 +308,49 @@ export const quizzesAPI = {
       `/quizzes/attempts/${encodeURIComponent(attemptId)}/submit`,
       jsonOptions('POST', { answers }),
       'Failed to submit quiz attempt'
+    ),
+};
+
+export const assignmentsAPI = {
+  listByCourse: (courseId) =>
+    requestJson(
+      `/courses/${encodeURIComponent(courseId)}/assignments`,
+      { headers: getHeaders() },
+      'Failed to load course assignments'
+    ),
+  getById: (id) =>
+    requestJson(
+      `/assignments/${encodeURIComponent(id)}`,
+      { headers: getHeaders() },
+      'Failed to load assignment'
+    ),
+  create: (assignmentData) =>
+    requestJson('/assignments', jsonOptions('POST', assignmentData), 'Failed to create assignment'),
+  update: (id, assignmentData) =>
+    requestJson(
+      `/assignments/${encodeURIComponent(id)}`,
+      jsonOptions('PUT', assignmentData),
+      'Failed to update assignment'
+    ),
+  delete: (id) =>
+    requestJson(`/assignments/${encodeURIComponent(id)}`, jsonOptions('DELETE'), 'Failed to delete assignment'),
+  upsertSubmission: (assignmentId, payload) =>
+    requestJson(
+      `/assignments/${encodeURIComponent(assignmentId)}/submission`,
+      jsonOptions('PUT', payload),
+      'Failed to submit assignment'
+    ),
+  listSubmissions: (assignmentId, status = 'all') =>
+    requestJson(
+      `/assignments/${encodeURIComponent(assignmentId)}/submissions?status=${encodeURIComponent(status || 'all')}`,
+      { headers: getHeaders() },
+      'Failed to load submissions'
+    ),
+  gradeSubmission: (submissionId, payload) =>
+    requestJson(
+      `/assignments/submissions/${encodeURIComponent(submissionId)}/grade`,
+      jsonOptions('PATCH', payload),
+      'Failed to save grade'
     ),
 };
 
