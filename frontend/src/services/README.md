@@ -1,7 +1,7 @@
 # API Services
 
 ## Overview
-Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed resource wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `progressAPI`, `usersAPI`, `adminAPI`) over `fetch` and `XMLHttpRequest`.
+Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed resource wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `quizzesAPI`, `progressAPI`, `usersAPI`, `adminAPI`) over `fetch` and `XMLHttpRequest`.
 
 ## Interface
 - `[api.js:authAPI]`: Exported object with async methods `login(credentials)`, `register(userData)`, `logout(tokenOverride)`, `forgotPassword(email)`, `resetPassword(token, password)`, `changePassword({ currentPassword, newPassword })`.
@@ -9,6 +9,7 @@ Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed r
 - `[api.js:coursesAPI]`: Exported object with async methods `getAll(page = 1, limit = 10, search = '', options = {})`, `getMyCourses()`, `getById(id)`, `getByIdFull(id)`, `enroll(id)`, `create(courseData)`, `update(id, courseData)`, `delete(id)`.
 - `[api.js:modulesAPI]`: Exported object with async methods `create(moduleData)`, `update(id, moduleData)`, `delete(id)`.
 - `[api.js:lessonsAPI]`: Exported object with async methods `create(lessonData)`, `update(id, lessonData)`, `delete(id)`.
+- `[api.js:quizzesAPI]`: Exported object with async methods `listByCourse(courseId)`, `getById(id)`, `create(quizData)`, `update(id, quizData)`, `delete(id)`, `startAttempt(quizId)`, `getAttempt(attemptId)`, `submitAttempt(attemptId, answers)`.
 - `[api.js:progressAPI]`: Exported object with async methods `getCourseProgress(courseId)`, `completeLesson(lessonId, courseId)`.
 - `[api.js:usersAPI]`: Exported object with async methods `getMe()`, `updateMe(userData)`.
 - `[api.js:adminAPI]`: Exported object with async methods `getStats()`, `getUsers({ page = 1, limit = 10, role = 'all', status = 'all', search = '', cursor = '', cursorMode = false } = {})`, `createUser(payload)`, `updateUserRole(userId, role)`, `updateUserStatus(userId, payload)`, `deleteUser(userId)`, `getCourses({ page = 1, limit = 10, search = '' } = {})`, `transferCourse(courseId, newInstructorId)`, `getCourseEnrollments(courseId)`, `enrollUser(courseId, payload)`, `unenrollUser(courseId, userId)`, `getSettings()`, `updateSettings(payload)`, `getAuditLogs({ page = 1, limit = 15, action = 'all' } = {})`.
@@ -20,6 +21,7 @@ Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed r
 - `[api.js:coursesAPI.getAll]`: Appends `includeManageable=true` only when `options?.includeManageable` is truthy.
 - `[api.js:customFetch]`: Maps `fetch` rejections with `message === 'Failed to fetch'` or `name === 'TypeError'` to `Error('Network error: Cannot connect to the server. Make sure the backend API is running.')`.
 - `[api.js:parseError]`: Attaches `res.status` and optional `data.code`, `data.remainingAttempts`, and `data.lockedUntil` (when `!== undefined`) to thrown `Error` instances using `data.msg || data.message || fallbackMessage`; all endpoints throw `parseError` on `!res.ok` except `authAPI.logout`, which returns `{}`.
+- `[api.js:quizzesAPI]`: URL-encodes IDs via `encodeURIComponent` and attaches `getHeaders()` on all quiz and attempt endpoints; `submitAttempt` sends `{ answers }` via `POST`.
 - `[api.js:adminAPI.getUsers]`: Appends `cursor` query parameter only when `cursor` is truthy and `cursorMode=true` only when `cursorMode` is truthy.
 
 ## Side Effects

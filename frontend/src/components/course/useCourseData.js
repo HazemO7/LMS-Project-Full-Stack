@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { coursesAPI } from '../../services/api';
+import { useCourseProgressState, useCourseQuizState } from './useCourseQuizzesProgress';
+
+const isDeniedMessage = (msg) => msg.includes('enrolled') || msg.includes('access denied');
+
+const isAccessDeniedError = (err) => {
+  if (err?.status === 403) return true;
+  return isDeniedMessage(String(err?.message || '').toLowerCase());
+};
+
+const extractCoursePayload = (res) => res?.course || res?.data || res;
+
+const loadCourseOverviewFallback = async ({ id, scopeGen, scopeGenRef, coreActions }) => {
+  try {
+    const basicData = await coursesAPI.getById(id);
+    if (scopeGenRef.current !== scopeGen) return;
+    coreActions.setCourse(basicData?.data || basicData);
+  } catch {
+    if (scopeGenRef.current === scopeGen) {
+      coreActions.setError('Failed to load course overview.');
+    }
+  }
+};
+
+const executeCourseFetch = async ({ id, scopeGenRef, coreActions, quizActions, progressActions }) => {
+  const scopeGen = ++scopeGenRef.current;
+  coreActions.beginFetch();
+  quizActions.resetForFetch();
+  progressActions.bumpReqId();
+
+  try {
+    const courseData = await coursesAPI.getByIdFull(id);
+    if (scopeGenRef.current !== scopeGen) return;
+    coreActions.setCourse(extractCoursePayload(courseData));
+    coreActions.setAccessDenied(false);
+    quizActions.loadSafely(scopeGen);
+    await progressActions.refresh(scopeGen);
+  } catch (err) {
+    if (scopeGenRef.current !== scopeGen) return;
+    if (!isAccessDeniedError(err)) {
+      coreActions.setError(err.message || 'Failed to fetch course details.');
+    } else {
+      coreActions.setAccessDenied(true);
+      quizActions.clearOnDenied();
+      progressActions.clearOnDenied();
+      await loadCourseOverviewFallback({ id, scopeGen, scopeGenRef, coreActions });
+    }
+  } finally {
+    if (scopeGenRef.current === scopeGen) coreActions.setLoading(false);
+  }
+};
+
+const useCourseCoreState = () => {
+  const [course, setCourse] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [accessDenied, setAccessDenied] = useState(false);
+
+  const beginFetch = useCallback(() => {
+    setLoading(true);
+    setError('');
+  }, []);
+
+  const actions = useMemo(
+    () => ({ setCourse, setLoading, setError, setAccessDenied, beginFetch }),
+    [beginFetch]
+  );
+
+  return { course, loading, error, accessDenied, setCourse, setError, actions };
+};
+
+/**
+ * Loads course detail, quizzes, and student progress with per-course and per-request ordering.
+ */
+export const useCourseData = ({ id, currentUserRole, userLoading }) => {
+  const scopeGenRef = useRef(0);
+  const core = useCourseCoreState();
+  const quizState = useCourseQuizState(id, scopeGenRef);
+  const progressState = useCourseProgressState(id, currentUserRole, scopeGenRef);
+
+  const fetchCourseData = useCallback(
+    () =>
+      executeCourseFetch({
+        id,
+        scopeGenRef,
+        coreActions: core.actions,
+        quizActions: quizState.actions,
+        progressActions: progressState.actions,
+      }),
+    [id, core.actions, quizState.actions, progressState.actions]
+  );
+
+  useEffect(() => {
+    if (!userLoading) fetchCourseData();
+  }, [userLoading, fetchCourseData]);
+
+  return {
+    course: core.course,
+    setCourse: core.setCourse,
+    quizzes: quizState.quizzes,
+    quizzesLoaded: quizState.quizzesLoaded,
+    quizzesError: quizState.quizzesError,
+    setQuizzesError: quizState.setQuizzesError,
+    progressData: progressState.progressData,
+    loading: core.loading,
+    error: core.error,
+    setError: core.setError,
+    accessDenied: core.accessDenied,
+    fetchCourseData,
+    refreshQuizzes: quizState.refreshQuizzes,
+    removeQuizById: quizState.removeQuizById,
+    refreshProgress: progressState.refreshProgress,
+  };
+};
