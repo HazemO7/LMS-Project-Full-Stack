@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { coursesAPI, progressAPI, quizzesAPI } from '../../services/api';
+import { coursesAPI } from '../../services/api';
+import { useCourseProgressState, useCourseQuizState } from './useCourseQuizzesProgress';
 
 const isDeniedMessage = (msg) => msg.includes('enrolled') || msg.includes('access denied');
 
@@ -8,18 +9,7 @@ const isAccessDeniedError = (err) => {
   return isDeniedMessage(String(err?.message || '').toLowerCase());
 };
 
-const normalizeQuizList = (res) => {
-  if (Array.isArray(res)) return res;
-  if (Array.isArray(res?.data)) return res.data;
-  return [];
-};
-
 const extractCoursePayload = (res) => res?.course || res?.data || res;
-
-const isCurrentScopedReq = (scopeGenRef, reqIdRef, scopeGen, reqId) => {
-  if (scopeGenRef.current !== scopeGen) return false;
-  return reqIdRef.current === reqId;
-};
 
 const loadCourseOverviewFallback = async ({ id, scopeGen, scopeGenRef, coreActions }) => {
   try {
@@ -77,89 +67,6 @@ const useCourseCoreState = () => {
   );
 
   return { course, loading, error, accessDenied, setCourse, setError, actions };
-};
-
-const useCourseQuizState = (id, scopeGenRef) => {
-  const [quizzes, setQuizzes] = useState([]);
-  const [quizzesLoaded, setQuizzesLoaded] = useState(false);
-  const [quizzesError, setQuizzesError] = useState('');
-  const quizReqIdRef = useRef(0);
-
-  const loadSafely = useCallback(
-    async (scopeGen = scopeGenRef.current) => {
-      const reqId = ++quizReqIdRef.current;
-      try {
-        const qRes = await quizzesAPI.listByCourse(id);
-        if (!isCurrentScopedReq(scopeGenRef, quizReqIdRef, scopeGen, reqId)) return false;
-        setQuizzes(normalizeQuizList(qRes));
-        setQuizzesError('');
-        setQuizzesLoaded(true);
-        return true;
-      } catch (err) {
-        if (!isCurrentScopedReq(scopeGenRef, quizReqIdRef, scopeGen, reqId)) return false;
-        setQuizzesError(err?.message || 'Failed to load course quizzes');
-        setQuizzesLoaded(true);
-        return false;
-      }
-    },
-    [id, scopeGenRef]
-  );
-
-  const resetForFetch = useCallback(() => {
-    quizReqIdRef.current += 1;
-    setQuizzes([]);
-    setQuizzesLoaded(false);
-    setQuizzesError('');
-  }, []);
-
-  const clearOnDenied = useCallback(() => {
-    setQuizzes([]);
-    setQuizzesLoaded(true);
-    setQuizzesError('');
-  }, []);
-
-  const removeQuizById = useCallback((quizId) => {
-    quizReqIdRef.current += 1;
-    setQuizzes((prev) => prev.filter((q) => (q._id || q.id) !== quizId));
-  }, []);
-
-  const refreshQuizzes = useCallback(() => loadSafely(), [loadSafely]);
-
-  const actions = useMemo(
-    () => ({ loadSafely, resetForFetch, clearOnDenied }),
-    [loadSafely, resetForFetch, clearOnDenied]
-  );
-
-  return { quizzes, quizzesLoaded, quizzesError, setQuizzesError, removeQuizById, refreshQuizzes, actions };
-};
-
-const useCourseProgressState = (id, currentUserRole, scopeGenRef) => {
-  const [progressData, setProgressData] = useState(null);
-  const progressReqIdRef = useRef(0);
-
-  const bumpReqId = useCallback(() => {
-    progressReqIdRef.current += 1;
-  }, []);
-
-  const refresh = useCallback(
-    async (scopeGen = scopeGenRef.current) => {
-      const reqId = ++progressReqIdRef.current;
-      if (currentUserRole !== 'student') {
-        if (isCurrentScopedReq(scopeGenRef, progressReqIdRef, scopeGen, reqId)) {
-          setProgressData(null);
-        }
-        return null;
-      }
-      const pData = await progressAPI.getCourseProgress(id).catch(() => null);
-      if (!isCurrentScopedReq(scopeGenRef, progressReqIdRef, scopeGen, reqId)) return null;
-      if (pData) setProgressData(pData);
-      return pData;
-    },
-    [id, currentUserRole, scopeGenRef]
-  );
-
-  const actions = useMemo(() => ({ bumpReqId, refresh }), [bumpReqId, refresh]);
-  return { progressData, refreshProgress: refresh, actions };
 };
 
 /**
