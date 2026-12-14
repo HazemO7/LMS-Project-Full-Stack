@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { progressAPI, quizzesAPI } from '../../services/api';
+import { assignmentsAPI, progressAPI, quizzesAPI } from '../../services/api';
 
-const normalizeQuizList = (res) => {
+const normalizeArrayResponse = (res) => {
   if (Array.isArray(res)) return res;
   if (Array.isArray(res?.data)) return res.data;
   return [];
@@ -12,61 +12,105 @@ const isCurrentScopedReq = (scopeGenRef, reqIdRef, scopeGen, reqId) => {
   return reqIdRef.current === reqId;
 };
 
-/**
- * Manages course quiz list fetching, error state, and optimistic quiz deletion guards.
- */
-export const useCourseQuizState = (id, scopeGenRef) => {
-  const [quizzes, setQuizzes] = useState([]);
-  const [quizzesLoaded, setQuizzesLoaded] = useState(false);
-  const [quizzesError, setQuizzesError] = useState('');
-  const quizReqIdRef = useRef(0);
+const formatLoadError = (err, fallbackError) =>
+  (err && err.message) || fallbackError;
+
+const useScopedListState = ({ id, scopeGenRef, fetchFn, fallbackError }) => {
+  const [items, setItems] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
+  const reqIdRef = useRef(0);
 
   const loadSafely = useCallback(
     async (scopeGen = scopeGenRef.current) => {
-      const reqId = ++quizReqIdRef.current;
+      const reqId = ++reqIdRef.current;
       try {
-        const qRes = await quizzesAPI.listByCourse(id);
-        if (!isCurrentScopedReq(scopeGenRef, quizReqIdRef, scopeGen, reqId)) return false;
-        setQuizzes(normalizeQuizList(qRes));
-        setQuizzesError('');
-        setQuizzesLoaded(true);
+        const res = await fetchFn(id);
+        if (!isCurrentScopedReq(scopeGenRef, reqIdRef, scopeGen, reqId)) return false;
+        setItems(normalizeArrayResponse(res));
+        setError('');
+        setLoaded(true);
         return true;
       } catch (err) {
-        if (!isCurrentScopedReq(scopeGenRef, quizReqIdRef, scopeGen, reqId)) return false;
-        setQuizzesError(err?.message || 'Failed to load course quizzes');
-        setQuizzesLoaded(true);
+        if (!isCurrentScopedReq(scopeGenRef, reqIdRef, scopeGen, reqId)) return false;
+        setError(formatLoadError(err, fallbackError));
+        setLoaded(true);
         return false;
       }
     },
-    [id, scopeGenRef]
+    [id, scopeGenRef, fetchFn, fallbackError]
   );
 
   const resetForFetch = useCallback(() => {
-    quizReqIdRef.current += 1;
-    setQuizzes([]);
-    setQuizzesLoaded(false);
-    setQuizzesError('');
+    reqIdRef.current += 1;
+    setItems([]);
+    setLoaded(false);
+    setError('');
   }, []);
 
   const clearOnDenied = useCallback(() => {
-    setQuizzes([]);
-    setQuizzesLoaded(true);
-    setQuizzesError('');
+    setItems([]);
+    setLoaded(true);
+    setError('');
   }, []);
 
-  const removeQuizById = useCallback((quizId) => {
-    quizReqIdRef.current += 1;
-    setQuizzes((prev) => prev.filter((q) => (q._id || q.id) !== quizId));
+  const removeById = useCallback((targetId) => {
+    reqIdRef.current += 1;
+    setItems((prev) => prev.filter((item) => (item._id || item.id) !== targetId));
   }, []);
 
-  const refreshQuizzes = useCallback(() => loadSafely(), [loadSafely]);
+  const refresh = useCallback(() => loadSafely(), [loadSafely]);
 
   const actions = useMemo(
     () => ({ loadSafely, resetForFetch, clearOnDenied }),
     [loadSafely, resetForFetch, clearOnDenied]
   );
 
-  return { quizzes, quizzesLoaded, quizzesError, setQuizzesError, removeQuizById, refreshQuizzes, actions };
+  return { items, loaded, error, setError, removeById, refresh, actions };
+};
+
+/**
+ * Manages course quiz list fetching, error state, and optimistic quiz deletion guards.
+ */
+export const useCourseQuizState = (id, scopeGenRef) => {
+  const state = useScopedListState({
+    id,
+    scopeGenRef,
+    fetchFn: quizzesAPI.listByCourse,
+    fallbackError: 'Failed to load course quizzes',
+  });
+
+  return {
+    quizzes: state.items,
+    quizzesLoaded: state.loaded,
+    quizzesError: state.error,
+    setQuizzesError: state.setError,
+    removeQuizById: state.removeById,
+    refreshQuizzes: state.refresh,
+    actions: state.actions,
+  };
+};
+
+/**
+ * Manages course assignment list fetching, error state, and optimistic deletion guards.
+ */
+export const useCourseAssignmentState = (id, scopeGenRef) => {
+  const state = useScopedListState({
+    id,
+    scopeGenRef,
+    fetchFn: assignmentsAPI.listByCourse,
+    fallbackError: 'Failed to load course assignments',
+  });
+
+  return {
+    assignments: state.items,
+    assignmentsLoaded: state.loaded,
+    assignmentsError: state.error,
+    setAssignmentsError: state.setError,
+    removeAssignmentById: state.removeById,
+    refreshAssignments: state.refresh,
+    actions: state.actions,
+  };
 };
 
 /**

@@ -185,7 +185,7 @@ const UploadDropZone = ({
       onDragOver={handleDragOver}
       onDragLeave={() => onDragChange(false)}
       onDrop={handleDrop}
-      className={`rounded-xl border-2 border-dashed p-4 text-center transition-colors ${getDropZoneBorderClass(dragActive)}`}
+      className={`rounded-xl border-2 border-dashed p-4 text-center transition-colors ${getDropZoneBorderClass(dragActive, disabled)}`}
     >
       <input
         ref={fileInputRef}
@@ -238,6 +238,8 @@ export const FileUploader = ({
   helperText,
   multiple = false,
   existingFiles = [],
+  uploadFn = filesAPI.upload,
+  maxFiles = Infinity,
   onUploaded,
   onRemove,
   onUploadingChange,
@@ -252,6 +254,8 @@ export const FileUploader = ({
     multiple,
     disabled,
     existingFiles,
+    uploadFn,
+    maxFiles,
     onUploaded,
     onRemove,
     onUploadingChange,

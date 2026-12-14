@@ -17,6 +17,33 @@ const resolveNotesTabKey = (key, current) => {
   return null;
 };
 
+const MarkdownTabButton = ({ tabId, panelId, active, label, onSelect }) => (
+  <button
+    id={tabId}
+    type="button"
+    role="tab"
+    tabIndex={active ? 0 : -1}
+    aria-selected={active}
+    aria-controls={panelId}
+    onClick={onSelect}
+    className={`min-h-[34px] rounded-md px-3 py-1 font-semibold transition-colors ${
+      active ? 'bg-[#0F766E] text-white' : 'text-[#335C5D] hover:bg-[#CCFBF1]/60'
+    }`}
+  >
+    {label}
+  </button>
+);
+
+const MarkdownPreviewBox = ({ value, t }) => (
+  <div className="min-h-[132px] rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/40 p-3.5">
+    {value.trim() ? (
+      <MarkdownRenderer content={value} />
+    ) : (
+      <p className="text-xs text-[#4A6F70]">{t('modal.notesPreviewEmpty')}</p>
+    )}
+  </div>
+);
+
 export const MarkdownNotesField = ({
   id,
   value,
@@ -25,10 +52,15 @@ export const MarkdownNotesField = ({
   onTabChange,
   disabled,
   t,
+  label,
+  placeholder,
+  name = 'content',
 }) => {
   const writeTabId = `${id}-tab-write`;
   const previewTabId = `${id}-tab-preview`;
   const panelId = `${id}-panel`;
+  const resolvedLabel = label || t('modal.lessonNotesLabel');
+  const resolvedPlaceholder = placeholder || t('modal.lessonNotesPh');
 
   const handleTabKeyDown = (e) => {
     const nextTab = resolveNotesTabKey(e.key, notesTab);
@@ -43,48 +75,30 @@ export const MarkdownNotesField = ({
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <div>
           <label htmlFor={id} className="block text-sm font-medium text-[#0D2E2F]">
-            {t('modal.lessonNotesLabel')}
+            {resolvedLabel}
           </label>
           <p className="text-[11px] text-[#4A6F70]">{t('modal.markdownHint')}</p>
         </div>
         <div
           role="tablist"
-          aria-label={t('modal.lessonNotesLabel')}
+          aria-label={resolvedLabel}
           onKeyDown={handleTabKeyDown}
           className="inline-flex rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-1 text-xs"
         >
-          <button
-            id={writeTabId}
-            type="button"
-            role="tab"
-            tabIndex={notesTab === 'write' ? 0 : -1}
-            aria-selected={notesTab === 'write'}
-            aria-controls={panelId}
-            onClick={() => onTabChange('write')}
-            className={`min-h-[34px] rounded-md px-3 py-1 font-semibold transition-colors ${
-              notesTab === 'write'
-                ? 'bg-[#0F766E] text-white'
-                : 'text-[#335C5D] hover:bg-[#CCFBF1]/60'
-            }`}
-          >
-            {t('modal.notesWriteTab')}
-          </button>
-          <button
-            id={previewTabId}
-            type="button"
-            role="tab"
-            tabIndex={notesTab === 'preview' ? 0 : -1}
-            aria-selected={notesTab === 'preview'}
-            aria-controls={panelId}
-            onClick={() => onTabChange('preview')}
-            className={`min-h-[34px] rounded-md px-3 py-1 font-semibold transition-colors ${
-              notesTab === 'preview'
-                ? 'bg-[#0F766E] text-white'
-                : 'text-[#335C5D] hover:bg-[#CCFBF1]/60'
-            }`}
-          >
-            {t('modal.notesPreviewTab')}
-          </button>
+          <MarkdownTabButton
+            tabId={writeTabId}
+            panelId={panelId}
+            active={notesTab === 'write'}
+            label={t('modal.notesWriteTab')}
+            onSelect={() => onTabChange('write')}
+          />
+          <MarkdownTabButton
+            tabId={previewTabId}
+            panelId={panelId}
+            active={notesTab === 'preview'}
+            label={t('modal.notesPreviewTab')}
+            onSelect={() => onTabChange('preview')}
+          />
         </div>
       </div>
 
@@ -96,24 +110,18 @@ export const MarkdownNotesField = ({
         {notesTab === 'write' ? (
           <textarea
             id={id}
-            name="content"
+            name={name}
             rows={5}
             dir="auto"
             required
             disabled={disabled}
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            placeholder={t('modal.lessonNotesPh')}
+            placeholder={resolvedPlaceholder}
             className={INPUT_CLASS}
           />
         ) : (
-          <div className="min-h-[132px] rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/40 p-3.5">
-            {value.trim() ? (
-              <MarkdownRenderer content={value} />
-            ) : (
-              <p className="text-xs text-[#4A6F70]">{t('modal.notesPreviewEmpty')}</p>
-            )}
-          </div>
+          <MarkdownPreviewBox value={value} t={t} />
         )}
       </div>
     </div>

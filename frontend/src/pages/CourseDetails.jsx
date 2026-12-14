@@ -13,7 +13,14 @@ import {
   VideoCameraSlash,
   X,
 } from '@phosphor-icons/react';
-import { coursesAPI, lessonsAPI, modulesAPI, progressAPI, quizzesAPI } from '../services/api';
+import {
+  assignmentsAPI,
+  coursesAPI,
+  lessonsAPI,
+  modulesAPI,
+  progressAPI,
+  quizzesAPI,
+} from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
@@ -31,6 +38,8 @@ import { useCourseData } from '../components/course/useCourseData';
 import { useCurriculumNavigation } from '../components/course/useCurriculumNavigation';
 import { QuizWorkspace } from '../components/quiz/QuizWorkspace';
 import { QuizBuilderModal } from '../components/quiz/QuizBuilderModal';
+import { AssignmentWorkspace } from '../components/assignment/AssignmentWorkspace';
+import { AssignmentModal } from '../components/assignment/AssignmentModal';
 import { VideoPlayer } from '../components/media/VideoPlayer';
 import { MarkdownRenderer } from '../components/media/MarkdownRenderer';
 import { LessonAttachmentsSection } from '../components/media/LessonAttachmentsSection';
@@ -384,29 +393,269 @@ const CourseLessonPanel = ({
   </section>
 );
 
+const DELETE_COPY_META = {
+  module: {
+    titleKey: 'player.deleteModuleTitle',
+    msgKey: 'player.deleteModuleCascadeMsg',
+    confirmKey: 'player.deleteModuleTitle',
+  },
+  quiz: {
+    titleKey: 'quiz.deleteTitle',
+    msgKey: 'quiz.deleteCascadeMsg',
+    confirmKey: 'quiz.deleteTitle',
+  },
+  assignment: {
+    titleKey: 'assignment.deleteTitle',
+    msgKey: 'assignment.deleteCascadeMsg',
+    confirmKey: 'assignment.deleteTitle',
+  },
+  lesson: {
+    titleKey: 'player.deleteLessonTitle',
+    msgKey: 'player.deleteConfirmMsg',
+    confirmKey: 'player.deleteLessonTitle',
+  },
+};
+
 const resolveDeleteDialogCopy = (deleteTarget, t) => {
   if (!deleteTarget) return { title: '', message: '', confirmLabel: '' };
-  if (deleteTarget.type === 'module') {
-    return {
-      title: t('player.deleteModuleTitle'),
-      message: t('player.deleteModuleCascadeMsg', { title: deleteTarget.title }),
-      confirmLabel: t('player.deleteModuleTitle'),
-    };
-  }
-  if (deleteTarget.type === 'quiz') {
-    return {
-      title: t('quiz.deleteTitle'),
-      message: t('quiz.deleteCascadeMsg', { title: deleteTarget.title }),
-      confirmLabel: t('quiz.deleteTitle'),
-    };
-  }
+  const meta = DELETE_COPY_META[deleteTarget.type] || DELETE_COPY_META.lesson;
   return {
-    title: t('player.deleteLessonTitle'),
-    message: t('player.deleteConfirmMsg', { title: deleteTarget.title }),
-    confirmLabel: t('player.deleteLessonTitle'),
+    title: t(meta.titleKey),
+    message: t(meta.msgKey, { title: deleteTarget.title }),
+    confirmLabel: t(meta.confirmKey),
   };
 };
 
+const buildMobileSummary = (nav, formatCount) => {
+  const parts = [formatCount(nav.lessonCount, 'lesson')];
+  if (nav.quizCount > 0) parts.push(formatCount(nav.quizCount, 'quiz'));
+  if (nav.assignmentCount > 0) parts.push(formatCount(nav.assignmentCount, 'assignment'));
+  return parts.join(' · ');
+};
+
+const executeTargetDelete = async ({ deleteTarget, data, addToast, t }) => {
+  if (deleteTarget.type === 'module') {
+    await modulesAPI.delete(deleteTarget.id);
+    data.setCourse((prev) => removeModuleFromCourse(prev, deleteTarget.id));
+    await Promise.all([data.refreshQuizzes(), data.refreshAssignments()]);
+    return;
+  }
+  if (deleteTarget.type === 'quiz') {
+    await quizzesAPI.delete(deleteTarget.id);
+    data.removeQuizById(deleteTarget.id);
+    addToast(t('quiz.toastDeleted', { title: deleteTarget.title }), 'success');
+    return;
+  }
+  if (deleteTarget.type === 'assignment') {
+    await assignmentsAPI.delete(deleteTarget.id);
+    data.removeAssignmentById(deleteTarget.id);
+    addToast(t('assignment.toastDeleted', { title: deleteTarget.title }), 'success');
+    return;
+  }
+  await lessonsAPI.delete(deleteTarget.id);
+  data.setCourse((prev) => removeLessonFromCourse(prev, deleteTarget.moduleId, deleteTarget.id));
+};
+
+const AssessmentLoadErrors = ({ data, t }) => (
+  <>
+    {data.quizzesError && (
+      <AlertBanner
+        variant="warning"
+        className="mb-6"
+        onDismiss={() => data.setQuizzesError('')}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span>{t('quiz.loadError')}</span>
+          <button
+            type="button"
+            onClick={data.refreshQuizzes}
+            className="rounded-lg border border-[#F59E0B] bg-white px-3 py-1 text-xs font-semibold text-[#92400E] hover:bg-[#FFFBEB]"
+          >
+            {t('common.retry')}
+          </button>
+        </div>
+      </AlertBanner>
+    )}
+    {data.assignmentsError && (
+      <AlertBanner
+        variant="warning"
+        className="mb-6"
+        onDismiss={() => data.setAssignmentsError('')}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span>{t('assignment.loadError')}</span>
+          <button
+            type="button"
+            onClick={data.refreshAssignments}
+            className="rounded-lg border border-[#F59E0B] bg-white px-3 py-1 text-xs font-semibold text-[#92400E] hover:bg-[#FFFBEB]"
+          >
+            {t('common.retry')}
+          </button>
+        </div>
+      </AlertBanner>
+    )}
+  </>
+);
+
+const getWorkspacePanelClass = (focusMode) =>
+  `overflow-hidden rounded-2xl border border-[#99F6E4] border-t-4 border-t-[#0F766E] bg-white shadow-xs ${
+    focusMode ? 'mx-auto w-full max-w-4xl lg:col-span-12' : 'lg:col-span-8'
+  }`;
+
+const renderLessonWorkspace = ({
+  courseId,
+  modulesEmpty,
+  focusMode,
+  canManage,
+  isStudent,
+  mediaSession,
+  nav,
+  data,
+  lessonProps,
+  t,
+}) => {
+  const activeLessonEntry = nav.activeItem?.type === 'lesson' ? nav.activeItem : null;
+  const completed = activeLessonEntry
+    ? lessonProps.isLessonCompleted(activeLessonEntry.lessonId)
+    : false;
+  return (
+    <CourseLessonPanel
+      courseId={courseId}
+      mediaSession={mediaSession}
+      focusMode={focusMode}
+      activeEntry={activeLessonEntry}
+      prevItem={nav.prevItem}
+      nextItem={nav.nextItem}
+      modulesEmpty={modulesEmpty}
+      canManage={canManage}
+      showCompletion={Boolean(isStudent && data.progressData)}
+      completed={completed}
+      markingComplete={lessonProps.markingComplete}
+      onSelectItem={nav.selectItem}
+      onEditLesson={lessonProps.onEditLesson}
+      onDeleteLesson={lessonProps.onDeleteLesson}
+      onToggleComplete={lessonProps.onToggleComplete}
+      t={t}
+    />
+  );
+};
+
+const CourseWorkspaceMain = ({
+  courseId,
+  modulesEmpty,
+  focusMode,
+  canManage,
+  isStudent,
+  mediaSession,
+  nav,
+  data,
+  quizProps,
+  assignmentProps,
+  lessonProps,
+  t,
+  formatCount,
+  tServer,
+}) => {
+  const panelClass = getWorkspacePanelClass(focusMode);
+
+  if (nav.activeItem?.type === 'assignment') {
+    return (
+      <section aria-label={t('assignment.activeAssignmentAria')} className={panelClass}>
+        <div className="p-6 sm:p-8">
+          <AssignmentWorkspace
+            key={nav.activeItem.id}
+            assignmentId={nav.activeItem.id}
+            courseId={courseId}
+            moduleTitle={nav.activeItem.moduleTitle}
+            canManage={canManage}
+            isStudent={isStudent}
+            mediaSession={mediaSession}
+            refreshVersion={assignmentProps.refreshVersion}
+            navigation={{
+              prevItem: nav.prevItem,
+              nextItem: nav.nextItem,
+              onSelectItem: nav.selectItem,
+            }}
+            actions={{
+              onAssignmentStateChanged: data.refreshAssignments,
+              onRefreshProgress: data.refreshProgress,
+              onEditAssignment: assignmentProps.onEditAssignment,
+              onDeleteAssignment: assignmentProps.onDeleteAssignment,
+            }}
+            t={t}
+            formatCount={formatCount}
+            tServer={tServer}
+          />
+        </div>
+      </section>
+    );
+  }
+
+  if (nav.activeItem?.type === 'quiz') {
+    return (
+      <section aria-label={t('quiz.activeQuizAria')} className={panelClass}>
+        <div className="p-6 sm:p-8">
+          <QuizWorkspace
+            key={nav.activeItem.id}
+            quizId={nav.activeItem.id}
+            moduleTitle={nav.activeItem.moduleTitle}
+            canManage={canManage}
+            isStudent={isStudent}
+            refreshVersion={quizProps.refreshVersion}
+            navigation={{
+              prevItem: nav.prevItem,
+              nextItem: nav.nextItem,
+              onSelectItem: nav.selectItem,
+            }}
+            actions={{
+              onQuizStateChanged: data.refreshQuizzes,
+              onRefreshProgress: data.refreshProgress,
+              onEditQuiz: quizProps.onEditQuiz,
+              onDeleteQuiz: quizProps.onDeleteQuiz,
+            }}
+            t={t}
+            formatCount={formatCount}
+            tServer={tServer}
+          />
+        </div>
+      </section>
+    );
+  }
+
+  return renderLessonWorkspace({
+    courseId,
+    modulesEmpty,
+    focusMode,
+    canManage,
+    isStudent,
+    mediaSession,
+    nav,
+    data,
+    lessonProps,
+    t,
+  });
+};
+
+const handleSavedAssessment = ({
+  savedItem,
+  isEdit,
+  refreshList,
+  bumpVersion,
+  selectItem,
+  toastKeys,
+  addToast,
+  t,
+}) => {
+  refreshList();
+  const title = (savedItem && savedItem.title) || '';
+  addToast(t(isEdit ? toastKeys.updated : toastKeys.created, { title }), 'success');
+  if (isEdit) {
+    bumpVersion((prev) => prev + 1);
+    return;
+  }
+  const newId = savedItem && (savedItem._id || savedItem.id);
+  if (newId) selectItem(newId);
+};
 const CourseModals = ({
   course,
   modules,
@@ -462,6 +711,15 @@ const CourseModals = ({
         initialQuiz={modals.editingQuiz}
         onSaved={handlers.onQuizSaved}
       />
+      <AssignmentModal
+        show={modals.showAssignment}
+        onHide={handlers.onCloseAssignment}
+        courseId={courseId}
+        modules={modules}
+        defaultModuleId={modals.assignmentModuleId}
+        initialAssignment={modals.editingAssignment}
+        onSaved={handlers.onAssignmentSaved}
+      />
       <ConfirmDialog
         open={Boolean(modals.deleteTarget)}
         onClose={handlers.onCloseDelete}
@@ -488,8 +746,10 @@ export const CourseDetails = () => {
   const nav = useCurriculumNavigation({
     modules,
     quizzes: data.quizzes,
+    assignments: data.assignments,
     progressData: data.progressData,
     quizzesLoaded: data.quizzesLoaded,
+    assignmentsLoaded: data.assignmentsLoaded,
   });
 
   const [enrolling, setEnrolling] = useState(false);
@@ -501,12 +761,16 @@ export const CourseDetails = () => {
   const [showLessonModal, setShowLessonModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showQuizModal, setShowQuizModal] = useState(false);
+  const [showAssignmentModal, setShowAssignmentModal] = useState(false);
   const [activeModuleId, setActiveModuleId] = useState(null);
   const [quizModuleId, setQuizModuleId] = useState(null);
+  const [assignmentModuleId, setAssignmentModuleId] = useState(null);
   const [editingModule, setEditingModule] = useState(null);
   const [editingLesson, setEditingLesson] = useState(null);
   const [editingQuiz, setEditingQuiz] = useState(null);
+  const [editingAssignment, setEditingAssignment] = useState(null);
   const [quizRefreshVersion, setQuizRefreshVersion] = useState(0);
+  const [assignmentRefreshVersion, setAssignmentRefreshVersion] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -516,8 +780,13 @@ export const CourseDetails = () => {
   const completedLessonIds =
     data.progressData?.lessons?.completedIds || data.progressData?.completedLessons || [];
   const passedQuizIds = data.progressData?.quizzes?.passedIds || [];
+  const completedAssignmentIds = data.progressData?.assignments?.completedIds || [];
+  const resubmitAssignmentIds = data.progressData?.assignments?.resubmitRequestedIds || [];
   const isLessonCompleted = (lessonId) => completedLessonIds.includes(lessonId);
   const isQuizPassed = (quizId) => passedQuizIds.includes(quizId);
+  const isAssignmentCompleted = (assignmentId) => completedAssignmentIds.includes(assignmentId);
+  const isAssignmentResubmitRequested = (assignmentId) =>
+    resubmitAssignmentIds.includes(assignmentId);
 
   const handleEnroll = async () => {
     setEnrolling(true);
@@ -557,20 +826,7 @@ export const CourseDetails = () => {
     setDeleting(true);
     data.setError('');
     try {
-      if (deleteTarget.type === 'module') {
-        await modulesAPI.delete(deleteTarget.id);
-        data.setCourse((prev) => removeModuleFromCourse(prev, deleteTarget.id));
-        await data.refreshQuizzes();
-      } else if (deleteTarget.type === 'quiz') {
-        await quizzesAPI.delete(deleteTarget.id);
-        data.removeQuizById(deleteTarget.id);
-        addToast(t('quiz.toastDeleted', { title: deleteTarget.title }), 'success');
-      } else {
-        await lessonsAPI.delete(deleteTarget.id);
-        data.setCourse((prev) =>
-          removeLessonFromCourse(prev, deleteTarget.moduleId, deleteTarget.id)
-        );
-      }
+      await executeTargetDelete({ deleteTarget, data, addToast, t });
       if (isStudent) {
         await data.refreshProgress();
       }
@@ -585,13 +841,8 @@ export const CourseDetails = () => {
   if (data.loading || userLoading) return <CourseDetailsSkeleton />;
   if (!data.course) return <CourseNotFound error={data.error} t={t} tServer={tServer} />;
 
-  const activeLessonEntry = nav.activeItem?.type === 'lesson' ? nav.activeItem : null;
-  const activeQuizItem = nav.activeItem?.type === 'quiz' ? nav.activeItem : null;
   const courseId = data.course._id || data.course.id;
-  const mobileSummary =
-    nav.quizCount > 0
-      ? `${formatCount(nav.lessonCount, 'lesson')} · ${formatCount(nav.quizCount, 'quiz')}`
-      : formatCount(nav.lessonCount, 'lesson');
+  const mobileSummary = buildMobileSummary(nav, formatCount);
 
   return (
     <div>
@@ -634,24 +885,7 @@ export const CourseDetails = () => {
               </AlertBanner>
             )}
 
-            {data.quizzesError && (
-              <AlertBanner
-                variant="warning"
-                className="mb-6"
-                onDismiss={() => data.setQuizzesError('')}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span>{t('quiz.loadError')}</span>
-                  <button
-                    type="button"
-                    onClick={data.refreshQuizzes}
-                    className="rounded-lg border border-[#F59E0B] bg-white px-3 py-1 text-xs font-semibold text-[#92400E] hover:bg-[#FFFBEB]"
-                  >
-                    {t('common.retry')}
-                  </button>
-                </div>
-              </AlertBanner>
-            )}
+            <AssessmentLoadErrors data={data} t={t} />
 
             <MobileSyllabusBar
               mobileSyllabusOpen={mobileSyllabusOpen}
@@ -664,6 +898,7 @@ export const CourseDetails = () => {
               <CourseSyllabusSidebar
                 modules={modules}
                 quizzes={data.quizzes}
+                assignments={data.assignments}
                 flattenedCount={nav.lessonCount}
                 canManage={canManage}
                 isStudent={isStudent}
@@ -671,8 +906,11 @@ export const CourseDetails = () => {
                 focusMode={focusMode}
                 selectedLessonId={nav.selectedLessonId}
                 selectedQuizId={nav.selectedQuizId}
+                selectedAssignmentId={nav.selectedAssignmentId}
                 isLessonCompleted={isLessonCompleted}
                 isQuizPassed={isQuizPassed}
+                isAssignmentCompleted={isAssignmentCompleted}
+                isAssignmentResubmitRequested={isAssignmentResubmitRequested}
                 mobileSyllabusOpen={mobileSyllabusOpen}
                 onSelectLesson={(lessonId) => {
                   nav.selectLesson(lessonId);
@@ -680,6 +918,10 @@ export const CourseDetails = () => {
                 }}
                 onSelectQuiz={(quizId) => {
                   nav.selectQuiz(quizId);
+                  setMobileSyllabusOpen(false);
+                }}
+                onSelectAssignment={(assignmentId) => {
+                  nav.selectAssignment(assignmentId);
                   setMobileSyllabusOpen(false);
                 }}
                 onAddModule={() => setShowModuleModal(true)}
@@ -696,78 +938,69 @@ export const CourseDetails = () => {
                   setQuizModuleId(moduleId);
                   setShowQuizModal(true);
                 }}
+                onAddAssignment={(moduleId) => {
+                  setEditingAssignment(null);
+                  setAssignmentModuleId(moduleId);
+                  setShowAssignmentModal(true);
+                }}
                 formatCount={formatCount}
                 t={t}
               />
 
-              {activeQuizItem ? (
-                <section
-                  aria-label={t('quiz.activeQuizAria')}
-                  className={`overflow-hidden rounded-2xl border border-[#99F6E4] border-t-4 border-t-[#0F766E] bg-white shadow-xs ${
-                    focusMode ? 'mx-auto w-full max-w-4xl lg:col-span-12' : 'lg:col-span-8'
-                  }`}
-                >
-                  <div className="p-6 sm:p-8">
-                    <QuizWorkspace
-                      key={activeQuizItem.id}
-                      quizId={activeQuizItem.id}
-                      moduleTitle={activeQuizItem.moduleTitle}
-                      canManage={canManage}
-                      isStudent={isStudent}
-                      refreshVersion={quizRefreshVersion}
-                      navigation={{
-                        prevItem: nav.prevItem,
-                        nextItem: nav.nextItem,
-                        onSelectItem: nav.selectItem,
-                      }}
-                      actions={{
-                        onQuizStateChanged: data.refreshQuizzes,
-                        onRefreshProgress: data.refreshProgress,
-                        onEditQuiz: (quizObj) => {
-                          setQuizModuleId(quizObj.module || null);
-                          setEditingQuiz(quizObj);
-                          setShowQuizModal(true);
-                        },
-                        onDeleteQuiz: (quizObj) =>
-                          setDeleteTarget({
-                            type: 'quiz',
-                            id: quizObj._id || quizObj.id,
-                            title: quizObj.title,
-                          }),
-                      }}
-                      t={t}
-                      formatCount={formatCount}
-                      tServer={tServer}
-                    />
-                  </div>
-                </section>
-              ) : (
-                <CourseLessonPanel
-                  courseId={courseId}
-                  mediaSession={mediaSession}
-                  focusMode={focusMode}
-                  activeEntry={activeLessonEntry}
-                  prevItem={nav.prevItem}
-                  nextItem={nav.nextItem}
-                  modulesEmpty={modules.length === 0}
-                  canManage={canManage}
-                  showCompletion={Boolean(isStudent && data.progressData)}
-                  completed={activeLessonEntry ? isLessonCompleted(activeLessonEntry.lessonId) : false}
-                  markingComplete={markingComplete}
-                  onSelectItem={nav.selectItem}
-                  onEditLesson={setEditingLesson}
-                  onDeleteLesson={(entry) =>
+              <CourseWorkspaceMain
+                courseId={courseId}
+                modulesEmpty={modules.length === 0}
+                focusMode={focusMode}
+                canManage={canManage}
+                isStudent={isStudent}
+                mediaSession={mediaSession}
+                nav={nav}
+                data={data}
+                quizProps={{
+                  refreshVersion: quizRefreshVersion,
+                  onEditQuiz: (quizObj) => {
+                    setQuizModuleId(quizObj.module || null);
+                    setEditingQuiz(quizObj);
+                    setShowQuizModal(true);
+                  },
+                  onDeleteQuiz: (quizObj) =>
+                    setDeleteTarget({
+                      type: 'quiz',
+                      id: quizObj._id || quizObj.id,
+                      title: quizObj.title,
+                    }),
+                }}
+                assignmentProps={{
+                  refreshVersion: assignmentRefreshVersion,
+                  onEditAssignment: (assignmentObj) => {
+                    setAssignmentModuleId(assignmentObj.module || null);
+                    setEditingAssignment(assignmentObj);
+                    setShowAssignmentModal(true);
+                  },
+                  onDeleteAssignment: (assignmentObj) =>
+                    setDeleteTarget({
+                      type: 'assignment',
+                      id: assignmentObj._id || assignmentObj.id,
+                      title: assignmentObj.title,
+                    }),
+                }}
+                lessonProps={{
+                  isLessonCompleted,
+                  markingComplete,
+                  onEditLesson: setEditingLesson,
+                  onDeleteLesson: (entry) =>
                     setDeleteTarget({
                       type: 'lesson',
                       id: entry.lessonId,
                       moduleId: entry.moduleId,
                       title: entry.lesson.title,
-                    })
-                  }
-                  onToggleComplete={handleToggleComplete}
-                  t={t}
-                />
-              )}
+                    }),
+                  onToggleComplete: handleToggleComplete,
+                }}
+                t={t}
+                formatCount={formatCount}
+                tServer={tServer}
+              />
             </div>
           </div>
         )}
@@ -781,11 +1014,14 @@ export const CourseDetails = () => {
           showLesson: showLessonModal,
           showEditCourse: showEditModal,
           showQuiz: showQuizModal,
+          showAssignment: showAssignmentModal,
           activeModuleId,
           quizModuleId,
+          assignmentModuleId,
           editingModule,
           editingLesson,
           editingQuiz,
+          editingAssignment,
           deleteTarget,
         }}
         deleting={deleting}
@@ -802,6 +1038,11 @@ export const CourseDetails = () => {
             setShowQuizModal(false);
             setEditingQuiz(null);
             setQuizModuleId(null);
+          },
+          onCloseAssignment: () => {
+            setShowAssignmentModal(false);
+            setEditingAssignment(null);
+            setAssignmentModuleId(null);
           },
           onCloseDelete: () => !deleting && setDeleteTarget(null),
           onModuleCreated: (newMod) => data.setCourse((prev) => appendModuleToCourse(prev, newMod)),
@@ -820,19 +1061,31 @@ export const CourseDetails = () => {
             data.setCourse((prev) => updateModuleInCourse(prev, updatedMod)),
           onLessonUpdated: (updatedLesson) =>
             data.setCourse((prev) => updateLessonInCourse(prev, updatedLesson)),
-          onQuizSaved: (savedQuiz, isEdit) => {
-            data.refreshQuizzes();
-            addToast(
-              t(isEdit ? 'quiz.toastUpdated' : 'quiz.toastCreated', { title: savedQuiz?.title || '' }),
-              'success'
-            );
-            if (isEdit) {
-              setQuizRefreshVersion((prev) => prev + 1);
-            } else {
-              const newId = savedQuiz?._id || savedQuiz?.id;
-              if (newId) nav.selectQuiz(newId);
-            }
-          },
+          onQuizSaved: (savedQuiz, isEdit) =>
+            handleSavedAssessment({
+              savedItem: savedQuiz,
+              isEdit,
+              refreshList: data.refreshQuizzes,
+              bumpVersion: setQuizRefreshVersion,
+              selectItem: nav.selectQuiz,
+              toastKeys: { created: 'quiz.toastCreated', updated: 'quiz.toastUpdated' },
+              addToast,
+              t,
+            }),
+          onAssignmentSaved: (savedAssignment, isEdit) =>
+            handleSavedAssessment({
+              savedItem: savedAssignment,
+              isEdit,
+              refreshList: data.refreshAssignments,
+              bumpVersion: setAssignmentRefreshVersion,
+              selectItem: nav.selectAssignment,
+              toastKeys: {
+                created: 'assignment.toastCreated',
+                updated: 'assignment.toastUpdated',
+              },
+              addToast,
+              t,
+            }),
           onDeleteConfirm: handleDeleteConfirm,
         }}
         t={t}

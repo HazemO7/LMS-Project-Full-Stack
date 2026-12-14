@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { coursesAPI } from '../../services/api';
-import { useCourseProgressState, useCourseQuizState } from './useCourseQuizzesProgress';
+import {
+  useCourseAssignmentState,
+  useCourseProgressState,
+  useCourseQuizState,
+} from './useCourseQuizzesProgress';
 
 const isDeniedMessage = (msg) => msg.includes('enrolled') || msg.includes('access denied');
 
@@ -23,10 +27,39 @@ const loadCourseOverviewFallback = async ({ id, scopeGen, scopeGenRef, coreActio
   }
 };
 
-const executeCourseFetch = async ({ id, scopeGenRef, coreActions, quizActions, progressActions }) => {
+const handleCourseLoadFailure = async ({
+  err,
+  id,
+  scopeGen,
+  scopeGenRef,
+  coreActions,
+  quizActions,
+  assignmentActions,
+  progressActions,
+}) => {
+  if (!isAccessDeniedError(err)) {
+    coreActions.setError(err.message || 'Failed to fetch course details.');
+    return;
+  }
+  coreActions.setAccessDenied(true);
+  quizActions.clearOnDenied();
+  assignmentActions.clearOnDenied();
+  progressActions.clearOnDenied();
+  await loadCourseOverviewFallback({ id, scopeGen, scopeGenRef, coreActions });
+};
+
+const executeCourseFetch = async ({
+  id,
+  scopeGenRef,
+  coreActions,
+  quizActions,
+  assignmentActions,
+  progressActions,
+}) => {
   const scopeGen = ++scopeGenRef.current;
   coreActions.beginFetch();
   quizActions.resetForFetch();
+  assignmentActions.resetForFetch();
   progressActions.bumpReqId();
 
   try {
@@ -35,17 +68,20 @@ const executeCourseFetch = async ({ id, scopeGenRef, coreActions, quizActions, p
     coreActions.setCourse(extractCoursePayload(courseData));
     coreActions.setAccessDenied(false);
     quizActions.loadSafely(scopeGen);
+    assignmentActions.loadSafely(scopeGen);
     await progressActions.refresh(scopeGen);
   } catch (err) {
     if (scopeGenRef.current !== scopeGen) return;
-    if (!isAccessDeniedError(err)) {
-      coreActions.setError(err.message || 'Failed to fetch course details.');
-    } else {
-      coreActions.setAccessDenied(true);
-      quizActions.clearOnDenied();
-      progressActions.clearOnDenied();
-      await loadCourseOverviewFallback({ id, scopeGen, scopeGenRef, coreActions });
-    }
+    await handleCourseLoadFailure({
+      err,
+      id,
+      scopeGen,
+      scopeGenRef,
+      coreActions,
+      quizActions,
+      assignmentActions,
+      progressActions,
+    });
   } finally {
     if (scopeGenRef.current === scopeGen) coreActions.setLoading(false);
   }
@@ -71,12 +107,13 @@ const useCourseCoreState = () => {
 };
 
 /**
- * Loads course detail, quizzes, and student progress with per-course and per-request ordering.
+ * Loads course detail, quizzes, assignments, and student progress with per-course ordering.
  */
 export const useCourseData = ({ id, currentUserRole, userLoading }) => {
   const scopeGenRef = useRef(0);
   const core = useCourseCoreState();
   const quizState = useCourseQuizState(id, scopeGenRef);
+  const assignmentState = useCourseAssignmentState(id, scopeGenRef);
   const progressState = useCourseProgressState(id, currentUserRole, scopeGenRef);
 
   const fetchCourseData = useCallback(
@@ -86,9 +123,10 @@ export const useCourseData = ({ id, currentUserRole, userLoading }) => {
         scopeGenRef,
         coreActions: core.actions,
         quizActions: quizState.actions,
+        assignmentActions: assignmentState.actions,
         progressActions: progressState.actions,
       }),
-    [id, core.actions, quizState.actions, progressState.actions]
+    [id, core.actions, quizState.actions, assignmentState.actions, progressState.actions]
   );
 
   useEffect(() => {
@@ -102,6 +140,10 @@ export const useCourseData = ({ id, currentUserRole, userLoading }) => {
     quizzesLoaded: quizState.quizzesLoaded,
     quizzesError: quizState.quizzesError,
     setQuizzesError: quizState.setQuizzesError,
+    assignments: assignmentState.assignments,
+    assignmentsLoaded: assignmentState.assignmentsLoaded,
+    assignmentsError: assignmentState.assignmentsError,
+    setAssignmentsError: assignmentState.setAssignmentsError,
     progressData: progressState.progressData,
     loading: core.loading,
     error: core.error,
@@ -110,6 +152,8 @@ export const useCourseData = ({ id, currentUserRole, userLoading }) => {
     fetchCourseData,
     refreshQuizzes: quizState.refreshQuizzes,
     removeQuizById: quizState.removeQuizById,
+    refreshAssignments: assignmentState.refreshAssignments,
+    removeAssignmentById: assignmentState.removeAssignmentById,
     refreshProgress: progressState.refreshProgress,
   };
 };
