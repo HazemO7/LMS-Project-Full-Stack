@@ -162,6 +162,7 @@ export const QuizPlayer = ({
   const prevRemainingRef = useRef(remainingSeconds);
   const submittingRef = useRef(false);
   const autoSubmittedRef = useRef(false);
+  const autoRetriesLeftRef = useRef(2);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -195,6 +196,10 @@ export const QuizPlayer = ({
           return;
         }
         submittingRef.current = false;
+        if (wasAutoSubmit && autoRetriesLeftRef.current > 0) {
+          autoRetriesLeftRef.current -= 1;
+          autoSubmittedRef.current = false;
+        }
         if (mountedRef.current) {
           setSubmitting(false);
           setError(err.message || 'Failed to submit quiz attempt');
@@ -216,7 +221,7 @@ export const QuizPlayer = ({
       if (crossed !== null && MILESTONE_KEY_MAP[crossed]) {
         setLiveAnnouncement(t(MILESTONE_KEY_MAP[crossed]));
       }
-      if (nextSec <= 0 && !autoSubmittedRef.current) {
+      if (nextSec <= 0 && !autoSubmittedRef.current && !submittingRef.current) {
         autoSubmittedRef.current = true;
         setLiveAnnouncement(t('quiz.announce0s'));
         executeSubmit(true);
@@ -225,7 +230,7 @@ export const QuizPlayer = ({
 
     if (computeRemainingSeconds(attempt.expiresAt, clockOffsetMs) <= 0 && !autoSubmittedRef.current) {
       const immediateTimer = window.setTimeout(() => {
-        if (!mountedRef.current || autoSubmittedRef.current) return;
+        if (!mountedRef.current || autoSubmittedRef.current || submittingRef.current) return;
         autoSubmittedRef.current = true;
         setLiveAnnouncement(t('quiz.announce0s'));
         executeSubmit(true);

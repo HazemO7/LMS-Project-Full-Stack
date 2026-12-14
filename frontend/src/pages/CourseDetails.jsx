@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -106,62 +106,92 @@ const useCourseData = ({ id, currentUserRole, userLoading }) => {
   const [error, setError] = useState('');
   const [accessDenied, setAccessDenied] = useState(false);
 
-  const loadOverviewFallback = useCallback(async () => {
-    try {
-      const basicData = await coursesAPI.getById(id);
-      setCourse(basicData.data || basicData);
-    } catch {
-      setError('Failed to load course overview.');
-    }
-  }, [id]);
+  const courseScopeRef = useRef({ courseId: id, gen: 0 });
+  const quizReqIdRef = useRef(0);
 
-  const loadQuizzesSafely = useCallback(async () => {
-    try {
-      const qRes = await quizzesAPI.listByCourse(id);
-      setQuizzes(normalizeQuizList(qRes));
-      setQuizzesError('');
-      return true;
-    } catch (err) {
-      setQuizzesError(err?.message || 'Failed to load course quizzes');
-      return false;
-    }
-  }, [id]);
+  const loadOverviewFallback = useCallback(
+    async (scopeGen) => {
+      try {
+        const basicData = await coursesAPI.getById(id);
+        if (courseScopeRef.current.gen !== scopeGen) return;
+        setCourse(basicData.data || basicData);
+      } catch {
+        if (courseScopeRef.current.gen === scopeGen) {
+          setError('Failed to load course overview.');
+        }
+      }
+    },
+    [id]
+  );
+
+  const loadQuizzesSafely = useCallback(
+    async (scopeGen = courseScopeRef.current.gen) => {
+      const reqId = ++quizReqIdRef.current;
+      try {
+        const qRes = await quizzesAPI.listByCourse(id);
+        if (courseScopeRef.current.gen !== scopeGen || reqId !== quizReqIdRef.current) {
+          return false;
+        }
+        setQuizzes(normalizeQuizList(qRes));
+        setQuizzesError('');
+        return true;
+      } catch (err) {
+        if (courseScopeRef.current.gen === scopeGen && reqId === quizReqIdRef.current) {
+          setQuizzesError(err?.message || 'Failed to load course quizzes');
+        }
+        return false;
+      }
+    },
+    [id]
+  );
 
   const refreshQuizzes = useCallback(() => loadQuizzesSafely(), [loadQuizzesSafely]);
 
   const refreshProgress = useCallback(async () => {
     if (currentUserRole !== 'student') return;
+    const scopeGen = courseScopeRef.current.gen;
     const pData = await progressAPI.getCourseProgress(id).catch(() => null);
-    if (pData) setProgressData(pData);
+    if (pData && courseScopeRef.current.gen === scopeGen) {
+      setProgressData(pData);
+    }
   }, [id, currentUserRole]);
 
   const fetchCourseData = useCallback(async () => {
+    const scopeGen = courseScopeRef.current.gen + 1;
+    courseScopeRef.current = { courseId: id, gen: scopeGen };
+    quizReqIdRef.current += 1;
+
     setLoading(true);
     setError('');
+    setQuizzes([]);
     setQuizzesError('');
     try {
       const courseData = await coursesAPI.getByIdFull(id);
+      if (courseScopeRef.current.gen !== scopeGen) return;
       setCourse(courseData.course || courseData.data || courseData);
       setAccessDenied(false);
 
-      const [, pData] = await Promise.all([
-        loadQuizzesSafely(),
-        currentUserRole === 'student'
-          ? progressAPI.getCourseProgress(id).catch(() => null)
-          : Promise.resolve(null),
-      ]);
-      setProgressData(pData);
+      loadQuizzesSafely(scopeGen);
+      if (currentUserRole === 'student') {
+        const pData = await progressAPI.getCourseProgress(id).catch(() => null);
+        if (courseScopeRef.current.gen === scopeGen) setProgressData(pData);
+      } else {
+        setProgressData(null);
+      }
     } catch (err) {
+      if (courseScopeRef.current.gen !== scopeGen) return;
       if (isAccessDeniedError(err)) {
         setAccessDenied(true);
         setQuizzes([]);
         setQuizzesError('');
-        await loadOverviewFallback();
+        await loadOverviewFallback(scopeGen);
       } else {
         setError(err.message || 'Failed to fetch course details.');
       }
     } finally {
-      setLoading(false);
+      if (courseScopeRef.current.gen === scopeGen) {
+        setLoading(false);
+      }
     }
   }, [id, currentUserRole, loadOverviewFallback, loadQuizzesSafely]);
 

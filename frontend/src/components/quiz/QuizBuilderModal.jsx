@@ -117,10 +117,14 @@ const QuestionEditorCard = ({
 
       <div className="mt-3 grid gap-3 sm:grid-cols-12">
         <div className="sm:col-span-8">
-          <label className="mb-1 block text-xs font-medium text-[#0D2E2F]">
+          <label
+            htmlFor={`quiz-q-${question.localId}-type`}
+            className="mb-1 block text-xs font-medium text-[#0D2E2F]"
+          >
             {t('quiz.questionTypeLabel')}
           </label>
           <select
+            id={`quiz-q-${question.localId}-type`}
             disabled={isLocked}
             value={question.type}
             onChange={(e) => handlers.changeType(qIndex, e.target.value)}
@@ -133,10 +137,14 @@ const QuestionEditorCard = ({
         </div>
 
         <div className="sm:col-span-4">
-          <label className="mb-1 block text-xs font-medium text-[#0D2E2F]">
+          <label
+            htmlFor={`quiz-q-${question.localId}-points`}
+            className="mb-1 block text-xs font-medium text-[#0D2E2F]"
+          >
             {t('quiz.pointsLabel')}
           </label>
           <input
+            id={`quiz-q-${question.localId}-points`}
             type="number"
             min={1}
             max={100}
@@ -149,10 +157,14 @@ const QuestionEditorCard = ({
       </div>
 
       <div className="mt-3">
-        <label className="mb-1 block text-xs font-medium text-[#0D2E2F]">
+        <label
+          htmlFor={`quiz-q-${question.localId}-prompt`}
+          className="mb-1 block text-xs font-medium text-[#0D2E2F]"
+        >
           {t('quiz.promptLabel')}
         </label>
         <textarea
+          id={`quiz-q-${question.localId}-prompt`}
           rows={2}
           dir="auto"
           disabled={isLocked}
@@ -194,10 +206,14 @@ const QuestionEditorCard = ({
       </div>
 
       <div className="mt-3">
-        <label className="mb-1 block text-xs font-medium text-[#0D2E2F]">
+        <label
+          htmlFor={`quiz-q-${question.localId}-explanation`}
+          className="mb-1 block text-xs font-medium text-[#0D2E2F]"
+        >
           {t('quiz.explanationLabel')} <span className="text-[#4A6F70]">{t('modal.optional')}</span>
         </label>
         <textarea
+          id={`quiz-q-${question.localId}-explanation`}
           rows={2}
           dir="auto"
           disabled={isLocked}

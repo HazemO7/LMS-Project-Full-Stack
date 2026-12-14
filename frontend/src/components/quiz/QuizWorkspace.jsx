@@ -372,13 +372,14 @@ export const QuizWorkspace = ({
   }, [loadQuizWorkspace, refreshVersion, reloadTick]);
 
   const handleStartAttempt = async () => {
-    detailRequestIdRef.current += 1;
+    const reqId = ++detailRequestIdRef.current;
     selectRequestIdRef.current += 1;
     setStartingAttempt(true);
     setError('');
     setReloadError('');
     try {
       const res = await quizzesAPI.startAttempt(quizId);
+      if (!mountedRef.current || reqId !== detailRequestIdRef.current) return;
       const session = res.data || res;
       setActiveSession({
         attempt: session.attempt,
@@ -387,9 +388,13 @@ export const QuizWorkspace = ({
       });
       actionsRef.current.onQuizStateChanged();
     } catch (err) {
-      setError(err.message || 'Failed to start quiz attempt');
+      if (mountedRef.current && reqId === detailRequestIdRef.current) {
+        setError(err.message || 'Failed to start quiz attempt');
+      }
     } finally {
-      setStartingAttempt(false);
+      if (mountedRef.current && reqId === detailRequestIdRef.current) {
+        setStartingAttempt(false);
+      }
     }
   };
 
