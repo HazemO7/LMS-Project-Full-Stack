@@ -10,11 +10,13 @@ Auto-graded quiz authoring, timed/untimed attempt player with server clock calib
 - `[quizHelpers.js:toggleOptionSelection]`, `[quizHelpers.js:buildAnswersPayload]`: Exported answer-map mutation and submission payload helpers.
 - `[quizBuilderHelpers.js:createEmptyOption]`, `[quizBuilderHelpers.js:createEmptyQuestion]`, `[quizBuilderHelpers.js:adaptQuestionForType]`, `[quizBuilderHelpers.js:hydrateQuizForm]`, `[quizBuilderHelpers.js:computeFormTotalPoints]`, `[quizBuilderHelpers.js:validateQuizForm]`, `[quizBuilderHelpers.js:buildQuizPayload]`: Exported builder form state, strict numeric validation, and payload serialization helpers.
 - `[QuizBuilderFields.jsx:QuestionEditorCard]`, `[QuizBuilderFields.jsx:QuizSettingsFields]`: Exported quiz authoring form fieldsets (`step="any"` on `passingScore`, `htmlFor`/`id` per question field).
+- `[useQuizBuilderForm.js:useQuizBuilderForm]`: Exported hook `({ courseId, defaultModuleId, initialQuiz, onSaved, onHide, setSaving })` managing quiz builder hydration, full-detail fetch fallback, question mutation handlers, attempt-lock tracking (`hasAttempts` or `409 Conflict`), validation, and submission.
 - `[QuizBuilderModal.jsx:QuizBuilderModal]`: Exported React modal accepting `{ show, onHide, courseId, modules = [], defaultModuleId = null, initialQuiz = null, onSaved }`.
 - `[useQuizPlayer.js:useQuizPlayer]`: Exported hook `({ attempt, questions, serverNow, onSubmitted, onError, t })` managing clock calibration, draft recovery, unified countdown/bounded auto-submit retries, and submission locking.
 - `[QuizPlayer.jsx:QuizPlayer]`: Exported React component accepting `{ quiz, attempt, questions = [], serverNow, onSubmitted, onError, t, formatCount, tServer }`.
 - `[QuizResultsPanel.jsx:QuizResultsPanel]`: Exported React component accepting `{ quiz, activeAttempt, attempts = [], canRevealAnswers = false, canRetake = false, loadingAttempt = false, startingAttempt = false, onSelectAttempt, onStartAttempt, t }`.
 - `[useQuizWorkspace.js:useQuizWorkspace]`: Exported hook `({ quizId, isStudent, refreshVersion, actions, t })` orchestrating quiz detail/attempt loading, active-attempt auto-resume, stale-request guards, and submission/expiry sync.
+- `[QuizWorkspaceSections.jsx:QuizMetadataStrip]`, `[QuizWorkspaceSections.jsx:QuizHeaderSection]`, `[QuizWorkspaceSections.jsx:InstructorQuestionPreviewList]`, `[QuizWorkspaceSections.jsx:QuizNavigationFooter]`, `[QuizWorkspaceSections.jsx:StudentIntroCard]`: Exported presentational sections for the quiz workspace overview.
 - `[QuizWorkspace.jsx:QuizWorkspace]`: Exported React component accepting `{ quizId, moduleTitle, canManage, isStudent, refreshVersion = 0, navigation, actions, t, formatCount, tServer }`.
 
 ## Invariants

@@ -132,16 +132,32 @@ const resolveTimeLimitValue = (quiz) => {
   return val == null ? '' : String(val);
 };
 
+const fallback = (value, defaultValue) => (value == null ? defaultValue : value);
+
+const hydrateQuizCore = (quiz, defaultModuleId) => {
+  const source = quiz || {};
+  return {
+    title: fallback(source.title, ''),
+    description: fallback(source.description, ''),
+    module: resolveModuleSelectValue(quiz, defaultModuleId),
+    order: fallback(source.order, 0),
+  };
+};
+
+const hydrateQuizPolicy = (quiz) => {
+  const source = quiz || {};
+  return {
+    timeLimitMinutes: resolveTimeLimitValue(quiz),
+    passingScore: fallback(source.passingScore, 70),
+    maxAttempts: fallback(source.maxAttempts, 0),
+    shuffleQuestions: Boolean(source.shuffleQuestions),
+    isPublished: Boolean(source.isPublished),
+  };
+};
+
 export const hydrateQuizForm = (quiz, defaultModuleId = null, labels = {}) => ({
-  title: quiz?.title || '',
-  description: quiz?.description || '',
-  module: resolveModuleSelectValue(quiz, defaultModuleId),
-  order: quiz?.order ?? 0,
-  timeLimitMinutes: resolveTimeLimitValue(quiz),
-  passingScore: quiz?.passingScore ?? 70,
-  maxAttempts: quiz?.maxAttempts ?? 0,
-  shuffleQuestions: Boolean(quiz?.shuffleQuestions),
-  isPublished: Boolean(quiz?.isPublished),
+  ...hydrateQuizCore(quiz, defaultModuleId),
+  ...hydrateQuizPolicy(quiz),
   questions: hydrateQuestionsList(quiz, labels),
 });
 

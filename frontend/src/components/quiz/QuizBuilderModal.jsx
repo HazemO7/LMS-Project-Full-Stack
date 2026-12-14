@@ -1,210 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
 import { AlertBanner } from '../ui/AlertBanner';
-import { quizzesAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 import { QuestionEditorCard, QuizSettingsFields } from './QuizBuilderFields';
-import {
-  adaptQuestionForType,
-  buildQuizPayload,
-  computeFormTotalPoints,
-  createEmptyOption,
-  createEmptyQuestion,
-  hydrateQuizForm,
-  validateQuizForm,
-} from './quizBuilderHelpers';
-
-const toggleOptionCorrectState = (opt, idx, oIndex, questionType) => {
-  if (questionType !== 'multiple_choice') {
-    return { ...opt, isCorrect: idx === oIndex };
-  }
-  return idx === oIndex ? { ...opt, isCorrect: !opt.isCorrect } : opt;
-};
-
-const createQuestionHandlers = (setFormState, labels) => {
-  const updateQuestion = (qIndex, mapper) => {
-    setFormState((prev) => ({
-      ...prev,
-      questions: prev.questions.map((q, idx) => (idx === qIndex ? mapper(q) : q)),
-    }));
-  };
-
-  return {
-    updateField: (qIndex, field, value) =>
-      updateQuestion(qIndex, (q) => ({ ...q, [field]: value })),
-    changeType: (qIndex, nextType) =>
-      updateQuestion(qIndex, (q) => adaptQuestionForType(q, nextType, labels)),
-    toggleCorrect: (qIndex, oIndex) =>
-      updateQuestion(qIndex, (q) => ({
-        ...q,
-        options: q.options.map((opt, idx) => toggleOptionCorrectState(opt, idx, oIndex, q.type)),
-      })),
-    changeOptionText: (qIndex, oIndex, value) =>
-      updateQuestion(qIndex, (q) => ({
-        ...q,
-        options: q.options.map((opt, idx) => (idx === oIndex ? { ...opt, text: value } : opt)),
-      })),
-    addOption: (qIndex) =>
-      updateQuestion(qIndex, (q) =>
-        q.options.length >= 6 ? q : { ...q, options: [...q.options, createEmptyOption('', false)] }
-      ),
-    removeOption: (qIndex, oIndex) =>
-      updateQuestion(qIndex, (q) => ({
-        ...q,
-        options: q.options.filter((_, idx) => idx !== oIndex),
-      })),
-    moveQuestion: (qIndex, delta) =>
-      setFormState((prev) => {
-        const nextIdx = qIndex + delta;
-        if (nextIdx < 0 || nextIdx >= prev.questions.length) return prev;
-        const copy = [...prev.questions];
-        [copy[qIndex], copy[nextIdx]] = [copy[nextIdx], copy[qIndex]];
-        return { ...prev, questions: copy };
-      }),
-    removeQuestion: (qIndex) =>
-      setFormState((prev) => ({
-        ...prev,
-        questions: prev.questions.filter((_, idx) => idx !== qIndex),
-      })),
-  };
-};
-
-const useQuizBuilderLabels = (t) => {
-  const trueText = t('quiz.booleanTrue');
-  const falseText = t('quiz.booleanFalse');
-  return useMemo(() => ({ trueText, falseText }), [trueText, falseText]);
-};
-
-const useQuizBuilderDetailFetch = ({
-  needsDetailFetch,
-  quizId,
-  defaultModuleId,
-  labels,
-  setFormState,
-  setLockedFromConflict,
-  setLoadFailed,
-  setError,
-}) => {
-  const [loadingQuiz, setLoadingQuiz] = useState(needsDetailFetch);
-  const [reloadNonce, setReloadNonce] = useState(0);
-
-  useEffect(() => {
-    if (!needsDetailFetch) return undefined;
-    let active = true;
-    quizzesAPI
-      .getById(quizId)
-      .then((res) => {
-        if (!active) return;
-        const quiz = res.data || res;
-        setFormState(hydrateQuizForm(quiz, defaultModuleId, labels));
-        setLockedFromConflict(Boolean(quiz?.hasAttempts));
-        setLoadFailed(false);
-        setError('');
-      })
-      .catch((err) => {
-        if (!active) return;
-        setLoadFailed(true);
-        setError(err.message || 'Failed to load quiz');
-      })
-      .finally(() => {
-        if (active) setLoadingQuiz(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [
-    needsDetailFetch,
-    quizId,
-    defaultModuleId,
-    labels,
-    reloadNonce,
-    setFormState,
-    setLockedFromConflict,
-    setLoadFailed,
-    setError,
-  ]);
-
-  const retryLoad = () => {
-    setLoadingQuiz(true);
-    setLoadFailed(false);
-    setError('');
-    setReloadNonce((prev) => prev + 1);
-  };
-
-  return { loadingQuiz, retryLoad };
-};
-
-const useQuizBuilderForm = ({ courseId, defaultModuleId, initialQuiz, onSaved, onHide, setSaving }) => {
-  const { t } = useLanguage();
-  const labels = useQuizBuilderLabels(t);
-  const quizId = initialQuiz?._id || initialQuiz?.id || null;
-  const isEdit = Boolean(quizId);
-  const needsDetailFetch = Boolean(quizId) && !Array.isArray(initialQuiz?.questions);
-
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [lockedFromConflict, setLockedFromConflict] = useState(Boolean(initialQuiz?.hasAttempts));
-  const [error, setError] = useState('');
-  const [formState, setFormState] = useState(() =>
-    hydrateQuizForm(initialQuiz, defaultModuleId, labels)
-  );
-
-  const { loadingQuiz, retryLoad } = useQuizBuilderDetailFetch({
-    needsDetailFetch,
-    quizId,
-    defaultModuleId,
-    labels,
-    setFormState,
-    setLockedFromConflict,
-    setLoadFailed,
-    setError,
-  });
-
-  const hasAttemptLock = Boolean(initialQuiz?.hasAttempts) || lockedFromConflict;
-  const isLocked = Boolean(isEdit) && hasAttemptLock;
-  const setField = (field, value) => setFormState((prev) => ({ ...prev, [field]: value }));
-  const questionHandlers = createQuestionHandlers(setFormState, labels);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (loadFailed) return;
-    const validationErr = validateQuizForm(formState, { isLocked, t });
-    if (validationErr) {
-      setError(validationErr);
-      return;
-    }
-    setSaving(true);
-    setError('');
-    try {
-      const payload = buildQuizPayload(formState, { courseId, isEdit, isLocked });
-      const res = isEdit
-        ? await quizzesAPI.update(quizId, payload)
-        : await quizzesAPI.create(payload);
-      onSaved(res.data || res, isEdit);
-      onHide();
-    } catch (err) {
-      if (err.status === 409) setLockedFromConflict(true);
-      setError(err.message || 'Failed to save quiz');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return {
-    labels,
-    isEdit,
-    loadingQuiz,
-    loadFailed,
-    isLocked,
-    error,
-    formState,
-    setField,
-    questionHandlers,
-    retryLoad,
-    handleSubmit,
-  };
-};
+import { computeFormTotalPoints, createEmptyQuestion } from './quizBuilderHelpers';
+import { useQuizBuilderForm } from './useQuizBuilderForm';
 
 const QuizBuilderLoading = ({ t }) => (
   <div className="flex items-center justify-center py-12" role="status">
@@ -286,25 +87,30 @@ const QuizQuestionsSection = ({
   );
 };
 
-const QuizBuilderFooter = ({ onHide, saving, isEdit, t }) => (
-  <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-    <button
-      type="button"
-      onClick={onHide}
-      disabled={saving}
-      className="rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA] disabled:opacity-50"
-    >
-      {t('common.cancel')}
-    </button>
-    <button
-      type="submit"
-      disabled={saving}
-      className="rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:opacity-60"
-    >
-      {saving ? t('common.saving') : isEdit ? t('modal.saveChanges') : t('quiz.createSubmit')}
-    </button>
-  </div>
-);
+const QuizBuilderFooter = ({ onHide, saving, isEdit, t }) => {
+  let submitLabel = isEdit ? t('modal.saveChanges') : t('quiz.createSubmit');
+  if (saving) submitLabel = t('common.saving');
+
+  return (
+    <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
+      <button
+        type="button"
+        onClick={onHide}
+        disabled={saving}
+        className="rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA] disabled:opacity-50"
+      >
+        {t('common.cancel')}
+      </button>
+      <button
+        type="submit"
+        disabled={saving}
+        className="rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:opacity-60"
+      >
+        {submitLabel}
+      </button>
+    </div>
+  );
+};
 
 const QuizBuilderForm = ({
   courseId,
