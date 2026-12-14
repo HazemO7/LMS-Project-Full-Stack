@@ -1,7 +1,7 @@
 # Components
 
 ## Overview
-Shared React layout, navigation, route-guard, preview, and curriculum-authoring modal components under `frontend/src/components`, plus specialized subpackages for administrative dashboards, course catalog and curriculum views, user profile editing, and reusable UI primitives.
+Shared React layout, navigation, route-guard, preview, and curriculum-authoring modal components under `frontend/src/components`, plus specialized subpackages for administrative dashboards, course catalog and curriculum views, quiz authoring/taking, user profile editing, and reusable UI primitives.
 
 ## Interface
 - `[AuthShell.jsx:AuthShell]`: Exported React layout component accepting `{ title, subtitle, asideTitle, asideBody, asidePoints = [], children }`.
@@ -20,6 +20,7 @@ Shared React layout, navigation, route-guard, preview, and curriculum-authoring 
   - [course](./course/README.md) — Course catalog, header, enrollment gate, syllabus sidebar, lesson list, catalog helpers, and catalog hooks (`CoursesHeader`, `CoursesTabsBar`, `ActiveSearchChip`, `CoursesGrid`, `CourseHeader`, `CourseEnrollmentGate`, `CourseSyllabusSidebar`, `ModuleLessonsList`, `catalogHelpers`, `useCatalogState`, `useCatalogData`).
   - [media](./media/README.md) — Protected media playback, PDF preview, image lightbox, XHR file uploader, lesson resources editor, and XSS-safe Markdown renderer (`VideoPlayer`, `PdfViewerCard`, `ImageLightboxGallery`, `FileUploader`, `useFileUploader`, `fileUploaderActions`, `MarkdownRenderer`, `LessonAttachmentsSection`, `LessonResourcesEditor`, `lessonFormHelpers`, `mediaFormatters`).
   - [profile](./profile/README.md) — Authenticated profile identity and password change sections (`ProfileIdentitySection`, `ProfilePasswordSection`).
+  - [quiz](./quiz/README.md) — Quiz authoring modal, calibrated timed player, results/answer-key panel, workspace orchestrator, and draft/clock helpers (`QuizBuilderModal`, `QuizPlayer`, `QuizResultsPanel`, `QuizWorkspace`, `quizHelpers`).
   - [ui](./ui/README.md) — Reusable accessible UI primitives (`AlertBanner`, `Breadcrumb`, `ConfirmDialog`, `FormErrorSummary`, `Modal`, `Pagination`, `PasswordInput`, `PasswordStrengthMeter`).
 
 ## Invariants

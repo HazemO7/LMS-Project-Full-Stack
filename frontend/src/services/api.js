@@ -267,6 +267,37 @@ export const lessonsAPI = {
     requestJson(`/lessons/${id}`, jsonOptions('DELETE'), 'Failed to delete lesson'),
 };
 
+export const quizzesAPI = {
+  listByCourse: (courseId) =>
+    requestJson(
+      `/courses/${encodeURIComponent(courseId)}/quizzes`,
+      { headers: getHeaders() },
+      'Failed to load course quizzes'
+    ),
+  getById: (id) =>
+    requestJson(`/quizzes/${encodeURIComponent(id)}`, { headers: getHeaders() }, 'Failed to load quiz'),
+  create: (quizData) =>
+    requestJson('/quizzes', jsonOptions('POST', quizData), 'Failed to create quiz'),
+  update: (id, quizData) =>
+    requestJson(`/quizzes/${encodeURIComponent(id)}`, jsonOptions('PUT', quizData), 'Failed to update quiz'),
+  delete: (id) =>
+    requestJson(`/quizzes/${encodeURIComponent(id)}`, jsonOptions('DELETE'), 'Failed to delete quiz'),
+  startAttempt: (quizId) =>
+    requestJson(`/quizzes/${encodeURIComponent(quizId)}/attempts`, jsonOptions('POST'), 'Failed to start quiz attempt'),
+  getAttempt: (attemptId) =>
+    requestJson(
+      `/quizzes/attempts/${encodeURIComponent(attemptId)}`,
+      { headers: getHeaders() },
+      'Failed to load quiz attempt'
+    ),
+  submitAttempt: (attemptId, answers) =>
+    requestJson(
+      `/quizzes/attempts/${encodeURIComponent(attemptId)}/submit`,
+      jsonOptions('POST', { answers }),
+      'Failed to submit quiz attempt'
+    ),
+};
+
 export const progressAPI = {
   getCourseProgress: (courseId) =>
     requestJson(`/courses/${courseId}/progress`, { headers: getHeaders() }, 'Failed to fetch progress'),

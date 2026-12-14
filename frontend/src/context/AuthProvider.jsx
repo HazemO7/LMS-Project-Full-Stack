@@ -2,7 +2,19 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AuthContext } from './AuthContext';
 import { authAPI, usersAPI } from '../services/api';
 
+const QUIZ_DRAFT_PREFIX = 'foundry_quiz_draft_';
+
 const isStaleAuthCall = (gen, authGenRef) => gen !== authGenRef.current;
+
+const clearQuizDrafts = () => {
+  try {
+    Object.keys(sessionStorage)
+      .filter((key) => key.startsWith(QUIZ_DRAFT_PREFIX))
+      .forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    // Ignore restricted storage environments
+  }
+};
 
 const clearStoredSession = ({
   authGenRef,
@@ -14,6 +26,7 @@ const clearStoredSession = ({
   authGenRef.current += 1;
   tokenRef.current = null;
   localStorage.removeItem('token');
+  clearQuizDrafts();
   setUserToken(null);
   setCurrentUser(null);
   setUserLoading(false);
@@ -118,6 +131,7 @@ export const AuthProvider = ({ children }) => {
         refreshUser();
         return;
       }
+      clearQuizDrafts();
       authGenRef.current += 1;
       tokenRef.current = token;
       setUserToken(token);
@@ -149,6 +163,7 @@ export const AuthProvider = ({ children }) => {
       if (event.key !== 'token' && event.key !== null) return;
       const nextToken = (event.key === null ? null : event.newValue) || null;
       if (nextToken === tokenRef.current) return;
+      clearQuizDrafts();
       authGenRef.current += 1;
       tokenRef.current = nextToken;
       setUserToken(nextToken);
