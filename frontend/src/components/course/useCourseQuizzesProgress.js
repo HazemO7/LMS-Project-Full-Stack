@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { progressAPI, quizzesAPI } from '../../services/api';
 
 const normalizeQuizList = (res) => {
@@ -76,8 +76,16 @@ export const useCourseProgressState = (id, currentUserRole, scopeGenRef) => {
   const [progressData, setProgressData] = useState(null);
   const progressReqIdRef = useRef(0);
 
+  useEffect(() => {
+    setProgressData(null);
+  }, [id]);
+
   const bumpReqId = useCallback(() => {
     progressReqIdRef.current += 1;
+  }, []);
+
+  const clearOnDenied = useCallback(() => {
+    setProgressData(null);
   }, []);
 
   const refresh = useCallback(
@@ -97,6 +105,6 @@ export const useCourseProgressState = (id, currentUserRole, scopeGenRef) => {
     [id, currentUserRole, scopeGenRef]
   );
 
-  const actions = useMemo(() => ({ bumpReqId, refresh }), [bumpReqId, refresh]);
+  const actions = useMemo(() => ({ bumpReqId, clearOnDenied, refresh }), [bumpReqId, clearOnDenied, refresh]);
   return { progressData, refreshProgress: refresh, actions };
 };

@@ -9,23 +9,30 @@ const MILESTONE_KEY_MAP = {
 };
 
 const canTriggerAutoSubmit = (nextSec, submission) => {
-  if (nextSec > 0 || submission.autoSubmittedRef.current) return false;
+  if (nextSec === null || nextSec > 0) return false;
+  if (submission.autoSubmittedRef.current) return false;
   return !submission.submittingRef.current;
 };
 
-const runCountdownTick = ({ expiresAt, clockOffsetMs, prevRemainingRef, refs, t }) => {
+const shouldScheduleImmediateTick = (expiresAt, clockOffsetMs) => {
+  const initialSec = computeRemainingSeconds(expiresAt, clockOffsetMs);
+  if (initialSec === null) return false;
+  return initialSec <= 0;
+};
+
+const runCountdownTick = ({ expiresAt, clockOffsetMs, prevRemainingRef, refs }) => {
   if (!refs.mountedRef.current) return;
   const nextSec = computeRemainingSeconds(expiresAt, clockOffsetMs);
   const crossed = findCrossedMilestone(prevRemainingRef.current, nextSec);
   const key = crossed === null ? null : MILESTONE_KEY_MAP[crossed];
-  if (key) refs.setLiveAnnouncement(t(key));
+  if (key) refs.setLiveAnnouncement(refs.tRef.current(key));
 
   prevRemainingRef.current = nextSec;
   refs.setRemainingSeconds(nextSec);
   if (!canTriggerAutoSubmit(nextSec, refs.submission)) return;
 
   refs.submission.autoSubmittedRef.current = true;
-  refs.setLiveAnnouncement(t('quiz.announce0s'));
+  refs.setLiveAnnouncement(refs.tRef.current('quiz.announce0s'));
   refs.submission.executeSubmit(true);
 };
 
@@ -39,6 +46,11 @@ export const useQuizCountdown = ({ expiresAt, clockOffsetMs, submission, t }) =>
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const prevRemainingRef = useRef(remainingSeconds);
   const mountedRef = useRef(true);
+  const tRef = useRef(t);
+
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -49,18 +61,17 @@ export const useQuizCountdown = ({ expiresAt, clockOffsetMs, submission, t }) =>
 
   useEffect(() => {
     if (!expiresAt) return undefined;
-    const refs = { mountedRef, setLiveAnnouncement, setRemainingSeconds, submission };
-    const handleTick = () => runCountdownTick({ expiresAt, clockOffsetMs, prevRemainingRef, refs, t });
-    const immediateTimer =
-      computeRemainingSeconds(expiresAt, clockOffsetMs) <= 0
-        ? window.setTimeout(handleTick, 0)
-        : null;
+    const refs = { mountedRef, tRef, setLiveAnnouncement, setRemainingSeconds, submission };
+    const handleTick = () => runCountdownTick({ expiresAt, clockOffsetMs, prevRemainingRef, refs });
+    const immediateTimer = shouldScheduleImmediateTick(expiresAt, clockOffsetMs)
+      ? window.setTimeout(handleTick, 0)
+      : null;
     const intervalId = window.setInterval(handleTick, 500);
     return () => {
       if (immediateTimer !== null) window.clearTimeout(immediateTimer);
       window.clearInterval(intervalId);
     };
-  }, [expiresAt, clockOffsetMs, submission, t]);
+  }, [expiresAt, clockOffsetMs, submission]);
 
   return { remainingSeconds, liveAnnouncement };
 };

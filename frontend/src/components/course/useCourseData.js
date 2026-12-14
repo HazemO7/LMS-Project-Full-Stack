@@ -43,6 +43,7 @@ const executeCourseFetch = async ({ id, scopeGenRef, coreActions, quizActions, p
     } else {
       coreActions.setAccessDenied(true);
       quizActions.clearOnDenied();
+      progressActions.clearOnDenied();
       await loadCourseOverviewFallback({ id, scopeGen, scopeGenRef, coreActions });
     }
   } finally {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { quizzesAPI } from '../../services/api';
 import {
   buildAnswersPayload,
@@ -73,7 +73,12 @@ const useQuizSubmission = ({ attemptId, questions, answersRef, onSubmitted, onEr
     [attemptId, questions, answersRef, onSubmitted, onError]
   );
 
-  return { submitting, error, setError, submittingRef, autoSubmittedRef, executeSubmit };
+  const timerControls = useMemo(
+    () => ({ submittingRef, autoSubmittedRef, executeSubmit }),
+    [executeSubmit]
+  );
+
+  return { submitting, error, setError, submittingRef, executeSubmit, timerControls };
 };
 
 /**
@@ -90,14 +95,20 @@ export const useQuizPlayer = ({ attempt, questions, serverNow, onSubmitted, onEr
   const answersRef = useRef(initialDraft);
 
   const submission = useQuizSubmission({ attemptId, questions, answersRef, onSubmitted, onError });
-  const countdown = useQuizCountdown({ expiresAt, clockOffsetMs, submission, t });
+  const countdown = useQuizCountdown({
+    expiresAt,
+    clockOffsetMs,
+    submission: submission.timerControls,
+    t,
+  });
 
+  const { executeSubmit } = submission;
   const submitAttempt = useCallback(
     (wasAutoSubmit) => {
       setShowConfirm(false);
-      return submission.executeSubmit(wasAutoSubmit);
+      return executeSubmit(wasAutoSubmit);
     },
-    [submission]
+    [executeSubmit]
   );
 
   const selectOption = useCallback(

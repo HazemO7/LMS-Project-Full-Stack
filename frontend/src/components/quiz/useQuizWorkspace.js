@@ -22,30 +22,28 @@ const isSubmittedRevealable = (latest, canReveal) => {
   return latest.status === 'submitted';
 };
 
-const resolveExpiredResumeState = async ({ detail, quizId, attemptData, actions }) => {
+const resolveExpiredResumeState = async ({ detail, quizId, attemptData }) => {
   clearQuizDraft(detail.inProgressAttemptId);
   const refreshedRes = await quizzesAPI.getById(quizId);
   const refreshed = refreshedRes.data || refreshedRes;
-  actions.onQuizStateChanged();
-  actions.onRefreshProgress();
   return {
     detail: refreshed,
     activeSession: null,
     selectedAttempt: attemptData.attempt || refreshed.attempts?.[0] || null,
     canRevealAnswers: Boolean(attemptData.canRevealAnswers ?? refreshed.canRevealAnswers),
+    shouldRefreshParent: true,
   };
 };
 
-const notifyIfLatestExpired = (latest, actions) => {
-  if (latest?.status !== 'expired') return;
+const consumeExpiredLatest = (latest) => {
+  if (latest?.status !== 'expired') return false;
   clearQuizDraft(latest._id || latest.id);
-  actions.onQuizStateChanged();
-  actions.onRefreshProgress();
+  return true;
 };
 
-const resolveFinalizedState = async (detail, actions) => {
+const resolveFinalizedState = async (detail) => {
   const latest = Array.isArray(detail.attempts) ? detail.attempts[0] : null;
-  notifyIfLatestExpired(latest, actions);
+  const expired = consumeExpiredLatest(latest);
 
   if (!isSubmittedRevealable(latest, detail.canRevealAnswers)) {
     return {
@@ -53,6 +51,7 @@ const resolveFinalizedState = async (detail, actions) => {
       activeSession: null,
       selectedAttempt: latest,
       canRevealAnswers: Boolean(detail.canRevealAnswers),
+      shouldRefreshParent: expired,
     };
   }
   const fullAttemptRes = await quizzesAPI.getAttempt(latest._id || latest.id);
@@ -62,17 +61,18 @@ const resolveFinalizedState = async (detail, actions) => {
     activeSession: null,
     selectedAttempt: fullData.attempt || latest,
     canRevealAnswers: Boolean(fullData.canRevealAnswers ?? detail.canRevealAnswers),
+    shouldRefreshParent: expired,
   };
 };
 
-const resolveInitialStudentState = async ({ detail, quizId, actions }) => {
+const resolveInitialStudentState = async ({ detail, quizId }) => {
   if (!detail.inProgressAttemptId) {
-    return resolveFinalizedState(detail, actions);
+    return resolveFinalizedState(detail);
   }
   const attemptRes = await quizzesAPI.getAttempt(detail.inProgressAttemptId);
   const attemptData = attemptRes.data || attemptRes;
   if (attemptData.attempt?.status !== 'in_progress') {
-    return resolveExpiredResumeState({ detail, quizId, attemptData, actions });
+    return resolveExpiredResumeState({ detail, quizId, attemptData });
   }
   return {
     detail,
@@ -83,6 +83,7 @@ const resolveInitialStudentState = async ({ detail, quizId, actions }) => {
     },
     selectedAttempt: null,
     canRevealAnswers: false,
+    shouldRefreshParent: false,
   };
 };
 
@@ -133,6 +134,10 @@ export const useQuizWorkspace = ({ quizId, isStudent, refreshVersion, actions, t
     setSelectedAttempt(resolved.selectedAttempt);
     setCanRevealAnswers(resolved.canRevealAnswers);
     setNeedsReconcile(false);
+    if (resolved.shouldRefreshParent) {
+      actionsRef.current.onQuizStateChanged();
+      actionsRef.current.onRefreshProgress();
+    }
   };
 
   const applyStaffDetailState = (detail) => {
@@ -161,6 +166,7 @@ export const useQuizWorkspace = ({ quizId, isStudent, refreshVersion, actions, t
     async (isCancelled) => {
       const reqId = ++detailReqIdRef.current;
       invalidateHistorySelection();
+      setStartingAttempt(false);
       setLoading(true);
       setError('');
       setReloadError('');
@@ -172,11 +178,7 @@ export const useQuizWorkspace = ({ quizId, isStudent, refreshVersion, actions, t
           applyStaffDetailState(detail);
           return;
         }
-        const resolved = await resolveInitialStudentState({
-          detail,
-          quizId,
-          actions: actionsRef.current,
-        });
+        const resolved = await resolveInitialStudentState({ detail, quizId });
         if (!isCancelled() && isCurrentDetailReq(reqId)) applyResolvedStudentState(resolved);
       } catch (err) {
         if (!isCancelled() && isCurrentDetailReq(reqId)) {
@@ -240,6 +242,8 @@ export const useQuizWorkspace = ({ quizId, isStudent, refreshVersion, actions, t
   const handleSubmitted = (result, { wasAutoSubmit }) => {
     detailReqIdRef.current += 1;
     invalidateHistorySelection();
+    setLoading(false);
+    setStartingAttempt(false);
     const attempt = result.attempt || result;
     setActiveSession(null);
     setSelectedAttempt(attempt);
