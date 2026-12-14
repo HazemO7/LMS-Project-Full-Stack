@@ -237,7 +237,8 @@ export const hydrateQuizForm = (quiz, defaultModuleId = null, labels = {}) => ({
 
 export const computeFormTotalPoints = (questions = []) =>
   questions.reduce((sum, q) => {
-    const pts = Number.parseInt(q.points, 10);
+    const raw = String(q.points ?? '').trim();
+    const pts = raw === '' ? NaN : Number(raw);
     return sum + (Number.isInteger(pts) && pts >= 1 ? pts : 0);
   }, 0);
 
@@ -258,12 +259,19 @@ const validateTimeLimit = (rawTimeLimit, t) => {
   return '';
 };
 
+const parseStrictInt = (value) => {
+  const raw = String(value ?? '').trim();
+  if (raw === '') return NaN;
+  const num = Number(raw);
+  return Number.isInteger(num) ? num : NaN;
+};
+
 const validateAttemptAndOrderBounds = (formState, t) => {
-  const attemptsNum = Number(formState.maxAttempts);
+  const attemptsNum = parseStrictInt(formState.maxAttempts);
   if (!Number.isInteger(attemptsNum) || attemptsNum < 0 || attemptsNum > 100) {
     return t('quiz.errMaxAttemptsRange');
   }
-  const orderNum = Number(formState.order);
+  const orderNum = parseStrictInt(formState.order);
   if (!Number.isInteger(orderNum) || orderNum < 0) {
     return t('quiz.errOrderRange');
   }
@@ -272,7 +280,9 @@ const validateAttemptAndOrderBounds = (formState, t) => {
 
 const validatePassingScore = (rawPassing, isLocked, t) => {
   if (isLocked) return '';
-  const passing = Number(rawPassing);
+  const raw = String(rawPassing ?? '').trim();
+  if (raw === '') return t('quiz.errPassingScoreRange');
+  const passing = Number(raw);
   if (!Number.isFinite(passing) || passing < 0 || passing > 100) {
     return t('quiz.errPassingScoreRange');
   }
@@ -339,7 +349,7 @@ export const validateQuizForm = (formState, { isLocked = false, t }) => {
 const serializeQuestionForPayload = (q) => ({
   type: q.type,
   prompt: q.prompt.trim(),
-  points: Number.parseInt(q.points, 10),
+  points: Number(String(q.points ?? '').trim()),
   explanation: (q.explanation || '').trim(),
   options: (q.options || []).map((opt) => ({
     text: opt.text.trim(),
@@ -351,11 +361,11 @@ export const buildQuizPayload = (formState, { courseId, isEdit, isLocked }) => {
   const rawTime = String(formState.timeLimitMinutes ?? '').trim();
   const payload = {
     module: formState.module || null,
-    order: Number.parseInt(formState.order, 10) || 0,
+    order: Number(String(formState.order ?? 0).trim()),
     title: formState.title.trim(),
     description: (formState.description || '').trim(),
-    timeLimitMinutes: rawTime === '' ? null : Number.parseInt(rawTime, 10),
-    maxAttempts: Number.parseInt(formState.maxAttempts, 10) || 0,
+    timeLimitMinutes: rawTime === '' ? null : Number(rawTime),
+    maxAttempts: Number(String(formState.maxAttempts ?? 0).trim()),
     shuffleQuestions: Boolean(formState.shuffleQuestions),
     isPublished: Boolean(formState.isPublished),
   };
@@ -364,7 +374,7 @@ export const buildQuizPayload = (formState, { courseId, isEdit, isLocked }) => {
     payload.course = courseId;
   }
   if (!isEdit || !isLocked) {
-    payload.passingScore = Number(formState.passingScore);
+    payload.passingScore = Number(String(formState.passingScore ?? '').trim());
     payload.questions = (formState.questions || []).map(serializeQuestionForPayload);
   }
   return payload;

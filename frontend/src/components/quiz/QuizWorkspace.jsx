@@ -19,7 +19,9 @@ const QuizMetadataStrip = ({ quiz, formatCount, t }) => {
     ? formatCount(quiz.timeLimitMinutes, 'minute')
     : t('quiz.untimedShort');
   const attemptsText =
-    quiz.maxAttempts > 0 ? formatCount(quiz.maxAttempts, 'attempt') : t('quiz.unlimitedAttempts');
+    (quiz.maxAttempts ?? 0) > 0
+      ? formatCount(quiz.maxAttempts, 'attempt')
+      : t('quiz.unlimitedAttempts');
 
   return (
     <div className="flex flex-wrap gap-2 text-xs">
@@ -175,11 +177,11 @@ const QuizNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) => (
   </div>
 );
 
-const StudentIntroCard = ({ quiz, startingAttempt, onStartAttempt, t }) => (
+const StudentIntroCard = ({ quiz, startingAttempt, onStartAttempt, formatCount, t }) => (
   <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-6 text-center">
     <p className="text-sm text-[#335C5D]">
       {quiz.timeLimitMinutes
-        ? t('quiz.readyTimedHint', { minutes: quiz.timeLimitMinutes })
+        ? t('quiz.readyTimedHint', { duration: formatCount(quiz.timeLimitMinutes, 'minute') })
         : t('quiz.readyUntimedHint')}
     </p>
     <button
@@ -279,6 +281,8 @@ export const QuizWorkspace = ({
   const [quiz, setQuiz] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadError, setReloadError] = useState('');
+  const [needsReconcile, setNeedsReconcile] = useState(false);
   const [activeSession, setActiveSession] = useState(null);
   const [selectedAttempt, setSelectedAttempt] = useState(null);
   const [canRevealAnswers, setCanRevealAnswers] = useState(false);
@@ -287,6 +291,8 @@ export const QuizWorkspace = ({
   const [reloadTick, setReloadTick] = useState(0);
   const actionsRef = useRef(actions);
   const mountedRef = useRef(true);
+  const detailRequestIdRef = useRef(0);
+  const selectRequestIdRef = useRef(0);
 
   useEffect(() => {
     actionsRef.current = actions;
@@ -300,9 +306,10 @@ export const QuizWorkspace = ({
   }, []);
 
   const refreshQuizDetailSilently = useCallback(async () => {
+    const reqId = ++detailRequestIdRef.current;
     try {
       const res = await quizzesAPI.getById(quizId);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || reqId !== detailRequestIdRef.current) return;
       const detail = res.data || res;
       setQuiz(detail);
       if (detail.canRevealAnswers !== undefined) {
@@ -315,17 +322,22 @@ export const QuizWorkspace = ({
 
   const loadQuizWorkspace = useCallback(
     async (isCancelled) => {
+      const reqId = ++detailRequestIdRef.current;
+      selectRequestIdRef.current += 1;
       setLoading(true);
+      setLoadingAttempt(false);
       setError('');
+      setReloadError('');
       try {
         const res = await quizzesAPI.getById(quizId);
         const detail = res.data || res;
-        if (isCancelled()) return;
+        if (isCancelled() || reqId !== detailRequestIdRef.current) return;
 
         if (!isStudent) {
           setQuiz(detail);
           setActiveSession(null);
           setSelectedAttempt(null);
+          setNeedsReconcile(false);
           return;
         }
 
@@ -334,17 +346,18 @@ export const QuizWorkspace = ({
           quizId,
           actions: actionsRef.current,
         });
-        if (isCancelled()) return;
+        if (isCancelled() || reqId !== detailRequestIdRef.current) return;
         setQuiz(resolved.detail);
         setActiveSession(resolved.activeSession);
         setSelectedAttempt(resolved.selectedAttempt);
         setCanRevealAnswers(resolved.canRevealAnswers);
+        setNeedsReconcile(false);
       } catch (err) {
-        if (!isCancelled()) {
-          setError(err.message || 'Failed to load quiz');
+        if (!isCancelled() && reqId === detailRequestIdRef.current) {
+          setReloadError(err.message || 'Failed to load quiz');
         }
       } finally {
-        if (!isCancelled()) setLoading(false);
+        if (!isCancelled() && reqId === detailRequestIdRef.current) setLoading(false);
       }
     },
     [quizId, isStudent]
@@ -359,8 +372,11 @@ export const QuizWorkspace = ({
   }, [loadQuizWorkspace, refreshVersion, reloadTick]);
 
   const handleStartAttempt = async () => {
+    detailRequestIdRef.current += 1;
+    selectRequestIdRef.current += 1;
     setStartingAttempt(true);
     setError('');
+    setReloadError('');
     try {
       const res = await quizzesAPI.startAttempt(quizId);
       const session = res.data || res;
@@ -369,7 +385,7 @@ export const QuizWorkspace = ({
         questions: session.questions || [],
         serverNow: session.serverNow,
       });
-      actions.onQuizStateChanged();
+      actionsRef.current.onQuizStateChanged();
     } catch (err) {
       setError(err.message || 'Failed to start quiz attempt');
     } finally {
@@ -378,27 +394,36 @@ export const QuizWorkspace = ({
   };
 
   const handleSelectAttempt = async (attemptId) => {
+    const reqId = ++selectRequestIdRef.current;
     setLoadingAttempt(true);
     setError('');
     try {
       const res = await quizzesAPI.getAttempt(attemptId);
+      if (!mountedRef.current || reqId !== selectRequestIdRef.current) return;
       const data = res.data || res;
       setSelectedAttempt(data.attempt);
       if (data.canRevealAnswers !== undefined) {
         setCanRevealAnswers(Boolean(data.canRevealAnswers));
       }
     } catch (err) {
-      setError(err.message || 'Failed to load quiz attempt');
+      if (mountedRef.current && reqId === selectRequestIdRef.current) {
+        setError(err.message || 'Failed to load quiz attempt');
+      }
     } finally {
-      setLoadingAttempt(false);
+      if (mountedRef.current && reqId === selectRequestIdRef.current) {
+        setLoadingAttempt(false);
+      }
     }
   };
 
   const handleSubmitted = (result, { wasAutoSubmit }) => {
+    detailRequestIdRef.current += 1;
+    selectRequestIdRef.current += 1;
     const attempt = result.attempt || result;
     setActiveSession(null);
     setSelectedAttempt(attempt);
     setCanRevealAnswers(Boolean(result.canRevealAnswers));
+    setNeedsReconcile(false);
 
     const toastMeta = getSubmissionToast(attempt, wasAutoSubmit);
     addToast(t(toastMeta.key, { pct: attempt.percentage ?? 0 }), toastMeta.variant);
@@ -411,7 +436,10 @@ export const QuizWorkspace = ({
   const handlePlayerError = (err, { alreadyFinalized } = {}) => {
     setError(err.message || 'Failed to submit quiz attempt');
     if (alreadyFinalized) {
+      detailRequestIdRef.current += 1;
+      selectRequestIdRef.current += 1;
       setActiveSession(null);
+      setNeedsReconcile(true);
       actionsRef.current.onQuizStateChanged();
       actionsRef.current.onRefreshProgress();
       setReloadTick((prev) => prev + 1);
@@ -421,16 +449,17 @@ export const QuizWorkspace = ({
   if (loading) {
     return (
       <div className="space-y-4 py-8" role="status" aria-busy="true">
+        <span className="sr-only">{t('common.loading')}</span>
         <div className="h-8 w-48 animate-pulse rounded-lg bg-[#E6F7F5]" />
         <div className="h-32 animate-pulse rounded-xl bg-[#F0FDFA]" />
       </div>
     );
   }
 
-  if (!quiz) {
+  if (!quiz || reloadError) {
     return (
       <div className="space-y-4">
-        <AlertBanner variant="error">{tServer(error || 'Quiz not found')}</AlertBanner>
+        <AlertBanner variant="error">{tServer(reloadError || error || 'Quiz not found')}</AlertBanner>
         <button
           type="button"
           onClick={() => setReloadTick((prev) => prev + 1)}
@@ -443,9 +472,8 @@ export const QuizWorkspace = ({
   }
 
   const attemptsUsed = quiz.attemptsUsed ?? quiz.attempts?.length ?? 0;
-  const canRetake = Boolean(
-    isStudent && (quiz.maxAttempts === 0 || attemptsUsed < quiz.maxAttempts)
-  );
+  const maxAttempts = quiz.maxAttempts ?? 0;
+  const canRetake = Boolean(isStudent && (maxAttempts === 0 || attemptsUsed < maxAttempts));
 
   return (
     <div className="space-y-6">
@@ -489,11 +517,12 @@ export const QuizWorkspace = ({
             />
           )}
 
-          {isStudent && !selectedAttempt && (
+          {isStudent && !selectedAttempt && !needsReconcile && (
             <StudentIntroCard
               quiz={quiz}
               startingAttempt={startingAttempt}
               onStartAttempt={handleStartAttempt}
+              formatCount={formatCount}
               t={t}
             />
           )}
@@ -510,7 +539,6 @@ export const QuizWorkspace = ({
               onSelectAttempt={handleSelectAttempt}
               onStartAttempt={handleStartAttempt}
               t={t}
-              formatCount={formatCount}
             />
           )}
 

@@ -140,7 +140,7 @@ const getOptionReviewClass = (isSelected, isCorrect) => {
   return 'border-[#CCFBF1] bg-[#F0FDFA] text-[#335C5D]';
 };
 
-const GradedQuestionItem = ({ item, index, formatCount, t }) => {
+const GradedQuestionItem = ({ item, index, t }) => {
   const selectedSet = new Set((item.selectedOptionIds || []).map(String));
   const correctSet = new Set((item.correctOptionIds || []).map(String));
 
@@ -162,7 +162,7 @@ const GradedQuestionItem = ({ item, index, formatCount, t }) => {
             {item.isCorrect ? t('quiz.correctLabel') : t('quiz.incorrectLabel')}
           </span>
           <span dir="ltr" className="font-mono-tabular font-semibold text-[#335C5D]">
-            {item.earnedPoints}/{formatCount(item.points, 'point')}
+            {item.earnedPoints}/{item.points} {t('quiz.pointsUnit')}
           </span>
         </div>
       </div>
@@ -207,12 +207,13 @@ const AnswerKeyReviewSection = ({
   activeAttempt,
   canRevealAnswers,
   loadingAttempt,
-  formatCount,
   t,
 }) => {
   if (!canRevealAnswers) {
     const lockMsg =
-      quiz.maxAttempts > 0 ? t('quiz.answersLockedUntilPassOrCap') : t('quiz.answersLockedUntilPass');
+      (quiz.maxAttempts ?? 0) > 0
+        ? t('quiz.answersLockedUntilPassOrCap')
+        : t('quiz.answersLockedUntilPass');
     return (
       <AlertBanner variant="info">
         <span className="inline-flex items-center gap-1.5">
@@ -227,13 +228,17 @@ const AnswerKeyReviewSection = ({
     return (
       <div className="flex items-center justify-center py-8" role="status">
         <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#0D9488] border-t-transparent" />
+        <span className="sr-only">{t('common.loading')}</span>
       </div>
     );
   }
 
   const gradedItems = Array.isArray(activeAttempt?.gradedItems) ? activeAttempt.gradedItems : [];
   if (gradedItems.length === 0) {
-    return <AlertBanner variant="warning">{t('quiz.noGradedItemsExpired')}</AlertBanner>;
+    if (activeAttempt?.status === 'expired') {
+      return <AlertBanner variant="warning">{t('quiz.noGradedItemsExpired')}</AlertBanner>;
+    }
+    return null;
   }
 
   return (
@@ -246,7 +251,6 @@ const AnswerKeyReviewSection = ({
           key={item.questionId || idx}
           item={item}
           index={idx}
-          formatCount={formatCount}
           t={t}
         />
       ))}
@@ -265,7 +269,6 @@ export const QuizResultsPanel = ({
   onSelectAttempt,
   onStartAttempt,
   t,
-  formatCount,
 }) => {
   if (!activeAttempt) return null;
   const activeAttemptId = activeAttempt._id || activeAttempt.id;
@@ -293,7 +296,6 @@ export const QuizResultsPanel = ({
         activeAttempt={activeAttempt}
         canRevealAnswers={canRevealAnswers}
         loadingAttempt={loadingAttempt}
-        formatCount={formatCount}
         t={t}
       />
     </div>

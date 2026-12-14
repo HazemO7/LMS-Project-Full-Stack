@@ -211,7 +211,7 @@ const QuestionEditorCard = ({
   );
 };
 
-const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
+const QuizSettingsFields = ({ formState, setField, modules, isLocked, saving, t }) => (
   <div className="space-y-4">
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
@@ -223,6 +223,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
           type="text"
           dir="auto"
           required
+          disabled={saving}
           value={formState.title}
           onChange={(e) => setField('title', e.target.value)}
           placeholder={t('quiz.titlePlaceholder')}
@@ -238,6 +239,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
           id="quiz-builder-desc"
           rows={2}
           dir="auto"
+          disabled={saving}
           value={formState.description}
           onChange={(e) => setField('description', e.target.value)}
           placeholder={t('quiz.descriptionPlaceholder')}
@@ -251,6 +253,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
         </label>
         <select
           id="quiz-builder-module"
+          disabled={saving}
           value={formState.module}
           onChange={(e) => setField('module', e.target.value)}
           className={INPUT_CLASS}
@@ -277,6 +280,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
           id="quiz-builder-order"
           type="number"
           min={0}
+          disabled={saving}
           value={formState.order}
           onChange={(e) => setField('order', e.target.value)}
           className={`${INPUT_CLASS} font-mono-tabular`}
@@ -292,6 +296,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
           type="number"
           min={1}
           max={300}
+          disabled={saving}
           value={formState.timeLimitMinutes}
           onChange={(e) => setField('timeLimitMinutes', e.target.value)}
           placeholder={t('quiz.timeLimitPlaceholder')}
@@ -309,7 +314,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
           type="number"
           min={0}
           max={100}
-          disabled={isLocked}
+          disabled={isLocked || saving}
           value={formState.passingScore}
           onChange={(e) => setField('passingScore', e.target.value)}
           className={`${INPUT_CLASS} font-mono-tabular`}
@@ -325,6 +330,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
           type="number"
           min={0}
           max={100}
+          disabled={saving}
           value={formState.maxAttempts}
           onChange={(e) => setField('maxAttempts', e.target.value)}
           className={`${INPUT_CLASS} font-mono-tabular`}
@@ -336,6 +342,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
         <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[#0D2E2F]">
           <input
             type="checkbox"
+            disabled={saving}
             checked={formState.shuffleQuestions}
             onChange={(e) => setField('shuffleQuestions', e.target.checked)}
             className="h-4 w-4 accent-[#0F766E]"
@@ -345,6 +352,7 @@ const QuizSettingsFields = ({ formState, setField, modules, isLocked, t }) => (
         <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[#0D2E2F]">
           <input
             type="checkbox"
+            disabled={saving}
             checked={formState.isPublished}
             onChange={(e) => setField('isPublished', e.target.checked)}
             className="h-4 w-4 accent-[#0F766E]"
@@ -428,6 +436,8 @@ const QuizBuilderForm = ({
   const needsDetailFetch = Boolean(quizId && !Array.isArray(initialQuiz?.questions));
 
   const [loadingQuiz, setLoadingQuiz] = useState(needsDetailFetch);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [lockedFromConflict, setLockedFromConflict] = useState(Boolean(initialQuiz?.hasAttempts));
   const [error, setError] = useState('');
   const [formState, setFormState] = useState(() =>
@@ -444,9 +454,14 @@ const QuizBuilderForm = ({
         const quiz = res.data || res;
         setFormState(hydrateQuizForm(quiz, defaultModuleId, labels));
         setLockedFromConflict(Boolean(quiz?.hasAttempts));
+        setLoadFailed(false);
+        setError('');
       })
       .catch((err) => {
-        if (active) setError(err.message || 'Failed to load quiz');
+        if (active) {
+          setLoadFailed(true);
+          setError(err.message || 'Failed to load quiz');
+        }
       })
       .finally(() => {
         if (active) setLoadingQuiz(false);
@@ -455,15 +470,17 @@ const QuizBuilderForm = ({
     return () => {
       active = false;
     };
-  }, [needsDetailFetch, quizId, defaultModuleId, labels]);
+  }, [needsDetailFetch, quizId, defaultModuleId, labels, reloadNonce]);
 
   const isLocked = Boolean(isEdit && (initialQuiz?.hasAttempts || lockedFromConflict));
+  const isQuestionLocked = isLocked || saving;
   const totalPoints = computeFormTotalPoints(formState.questions);
   const setField = (field, value) => setFormState((prev) => ({ ...prev, [field]: value }));
   const questionHandlers = createQuestionHandlers(setFormState, labels);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loadFailed) return;
     const validationErr = validateQuizForm(formState, { isLocked, t });
     if (validationErr) {
       setError(validationErr);
@@ -493,6 +510,36 @@ const QuizBuilderForm = ({
     return (
       <div className="flex items-center justify-center py-12" role="status">
         <span className="h-7 w-7 animate-spin rounded-full border-2 border-[#0D9488] border-t-transparent" />
+        <span className="sr-only">{t('common.loading')}</span>
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="space-y-4">
+        <AlertBanner variant="error">{tServer(error || 'Failed to load quiz')}</AlertBanner>
+        <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
+          <button
+            type="button"
+            onClick={onHide}
+            className="rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA]"
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadingQuiz(true);
+              setLoadFailed(false);
+              setError('');
+              setReloadNonce((prev) => prev + 1);
+            }}
+            className="rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E]"
+          >
+            {t('common.retry')}
+          </button>
+        </div>
       </div>
     );
   }
@@ -510,6 +557,7 @@ const QuizBuilderForm = ({
         setField={setField}
         modules={modules}
         isLocked={isLocked}
+        saving={saving}
         t={t}
       />
 
@@ -523,7 +571,7 @@ const QuizBuilderForm = ({
               {formatCount(formState.questions.length, 'question')} · {formatCount(totalPoints, 'point')}
             </p>
           </div>
-          {!isLocked && formState.questions.length < 100 && (
+          {!isQuestionLocked && formState.questions.length < 100 && (
             <button
               type="button"
               onClick={() =>
@@ -547,7 +595,7 @@ const QuizBuilderForm = ({
               question={question}
               qIndex={qIndex}
               totalQuestions={formState.questions.length}
-              isLocked={isLocked}
+              isLocked={isQuestionLocked}
               handlers={questionHandlers}
               t={t}
             />

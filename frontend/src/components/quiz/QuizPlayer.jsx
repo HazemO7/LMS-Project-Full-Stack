@@ -23,7 +23,15 @@ const MILESTONE_KEY_MAP = {
   0: 'quiz.announce0s',
 };
 
-const QuestionPromptCard = ({ question, qIndex, selectedIds, onSelectOption, formatCount, t }) => {
+const QuestionPromptCard = ({
+  question,
+  qIndex,
+  selectedIds,
+  disabled,
+  onSelectOption,
+  formatCount,
+  t,
+}) => {
   const qId = String(question._id || question.id);
   const inputType = question.type === 'multiple_choice' ? 'checkbox' : 'radio';
   const selectedSet = new Set((selectedIds || []).map(String));
@@ -66,6 +74,7 @@ const QuestionPromptCard = ({ question, qIndex, selectedIds, onSelectOption, for
                 type={inputType}
                 name={`attempt-question-${qId}`}
                 checked={checked}
+                disabled={disabled}
                 onChange={() => onSelectOption(qId, optId, question.type)}
                 className="h-4 w-4 shrink-0 accent-[#0F766E]"
               />
@@ -229,6 +238,7 @@ export const QuizPlayer = ({
   }, [attempt.expiresAt, clockOffsetMs, executeSubmit, t]);
 
   const handleSelectOption = (questionId, optionId, questionType) => {
+    if (submitting || submittingRef.current) return;
     const nextAnswers = {
       ...answersRef.current,
       [questionId]: toggleOptionSelection(answersRef.current[questionId], optionId, questionType),
@@ -279,6 +289,7 @@ export const QuizPlayer = ({
               question={question}
               qIndex={qIndex}
               selectedIds={answers[qId]}
+              disabled={submitting}
               onSelectOption={handleSelectOption}
               formatCount={formatCount}
               t={t}

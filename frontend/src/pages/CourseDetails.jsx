@@ -100,6 +100,7 @@ const updateLessonInCourse = (course, updatedLesson) => ({
 const useCourseData = ({ id, currentUserRole, userLoading }) => {
   const [course, setCourse] = useState(null);
   const [quizzes, setQuizzes] = useState([]);
+  const [quizzesError, setQuizzesError] = useState('');
   const [progressData, setProgressData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -114,10 +115,19 @@ const useCourseData = ({ id, currentUserRole, userLoading }) => {
     }
   }, [id]);
 
-  const refreshQuizzes = useCallback(async () => {
-    const qRes = await quizzesAPI.listByCourse(id).catch(() => null);
-    if (qRes) setQuizzes(normalizeQuizList(qRes));
+  const loadQuizzesSafely = useCallback(async () => {
+    try {
+      const qRes = await quizzesAPI.listByCourse(id);
+      setQuizzes(normalizeQuizList(qRes));
+      setQuizzesError('');
+      return true;
+    } catch (err) {
+      setQuizzesError(err?.message || 'Failed to load course quizzes');
+      return false;
+    }
   }, [id]);
+
+  const refreshQuizzes = useCallback(() => loadQuizzesSafely(), [loadQuizzesSafely]);
 
   const refreshProgress = useCallback(async () => {
     if (currentUserRole !== 'student') return;
@@ -128,23 +138,24 @@ const useCourseData = ({ id, currentUserRole, userLoading }) => {
   const fetchCourseData = useCallback(async () => {
     setLoading(true);
     setError('');
+    setQuizzesError('');
     try {
       const courseData = await coursesAPI.getByIdFull(id);
       setCourse(courseData.course || courseData.data || courseData);
       setAccessDenied(false);
 
-      const [qRes, pData] = await Promise.all([
-        quizzesAPI.listByCourse(id).catch(() => ({ data: [] })),
+      const [, pData] = await Promise.all([
+        loadQuizzesSafely(),
         currentUserRole === 'student'
           ? progressAPI.getCourseProgress(id).catch(() => null)
           : Promise.resolve(null),
       ]);
-      setQuizzes(normalizeQuizList(qRes));
       setProgressData(pData);
     } catch (err) {
       if (isAccessDeniedError(err)) {
         setAccessDenied(true);
         setQuizzes([]);
+        setQuizzesError('');
         await loadOverviewFallback();
       } else {
         setError(err.message || 'Failed to fetch course details.');
@@ -152,7 +163,7 @@ const useCourseData = ({ id, currentUserRole, userLoading }) => {
     } finally {
       setLoading(false);
     }
-  }, [id, currentUserRole, loadOverviewFallback]);
+  }, [id, currentUserRole, loadOverviewFallback, loadQuizzesSafely]);
 
   useEffect(() => {
     if (!userLoading) {
@@ -165,6 +176,8 @@ const useCourseData = ({ id, currentUserRole, userLoading }) => {
     setCourse,
     quizzes,
     setQuizzes,
+    quizzesError,
+    setQuizzesError,
     progressData,
     setProgressData,
     loading,
@@ -721,6 +734,25 @@ export const CourseDetails = () => {
             {!isPopulated && modules.length > 0 && (
               <AlertBanner variant="warning" className="mb-6">
                 {t('player.syncWarning')}
+              </AlertBanner>
+            )}
+
+            {data.quizzesError && (
+              <AlertBanner
+                variant="warning"
+                className="mb-6"
+                onDismiss={() => data.setQuizzesError('')}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span>{t('quiz.loadError')}</span>
+                  <button
+                    type="button"
+                    onClick={data.refreshQuizzes}
+                    className="rounded-lg border border-[#F59E0B] bg-white px-3 py-1 text-xs font-semibold text-[#92400E] hover:bg-[#FFFBEB]"
+                  >
+                    {t('common.retry')}
+                  </button>
+                </div>
               </AlertBanner>
             )}
 
