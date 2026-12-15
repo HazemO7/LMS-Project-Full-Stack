@@ -38,9 +38,9 @@ const clampPointsToMax = (earned, maxPoints) => {
  * Returns true iff an in_progress quiz attempt has passed its expiresAt + GRACE_WINDOW_MS deadline.
  */
 const isOverdueInProgressAttempt = (attempt, nowMs = Date.now()) => {
-    if (!attempt || attempt.status !== "in_progress" || !attempt.expiresAt) {
-        return false;
-    }
+    if (!attempt) return false;
+    if (attempt.status !== "in_progress") return false;
+    if (!attempt.expiresAt) return false;
     return new Date(attempt.expiresAt).getTime() + GRACE_WINDOW_MS < nowMs;
 };
 
