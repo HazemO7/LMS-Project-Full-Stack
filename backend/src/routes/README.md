@@ -1,7 +1,7 @@
 # Routes
 
 ## Overview
-Defines all Express routers mapping HTTP endpoints to validation middleware, rate limiters, authentication/authorization guards, and controller handlers across admin, assignment, auth, course, file (media), lesson, module, progress, quiz, and user domains.
+Defines all Express routers mapping HTTP endpoints to validation middleware, rate limiters, authentication/authorization guards, and controller handlers across admin, assignment, auth, course, file (media), instructor, lesson, module, progress, quiz, and user domains.
 
 ## Interface
 - `[adminRoutes.js:module.exports]` — Express router mounted with router-level `[adminRoutes.js:router.use]` (`protect`, `authorize("super_admin", "admin")`):
@@ -50,6 +50,9 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
   - `POST /session` -> `[protect, mediaSessionLimiter]` -> `fileController.createMediaSession` (`[fileRoutes.js:router.post("/session")]`)
   - `GET /:id` -> `fileController.getFile` (`[fileRoutes.js:router.get("/:id")]`)
   - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor", "student")]` -> `fileController.deleteFile` (`[fileRoutes.js:router.delete("/:id")]`)
+- `[instructorRoutes.js:module.exports]` — Express router mounted at `/api/instructor` with router-level `[instructorRoutes.js:router.use]` (`protect`, `authorize("super_admin", "admin", "instructor")`):
+  - `GET /dashboard` -> `instructorController.getDashboard` (`[instructorRoutes.js:router.get("/dashboard")]`)
+  - `GET /pending-submissions` -> `instructorController.getPendingSubmissions` (`[instructorRoutes.js:router.get("/pending-submissions")]`)
 - `[lessonRoutes.js:module.exports]` — Express router exposing lesson endpoints:
   - `POST /` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("lesson")]` -> `lessonController.createLesson` (`[lessonRoutes.js:router.post("/")]`)
   - `GET /` -> `[protect, authorize("super_admin", "admin")]` -> `lessonController.getLessons` (`[lessonRoutes.js:router.get("/")]`)
@@ -62,7 +65,7 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
   - `GET /:id` -> `[protect, curriculumReadGuard("module")]` -> `moduleController.getModuleById` (`[moudleRoutes.js:router.get("/:id")]`)
   - `PUT /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("module")]` -> `moduleController.updateModule` (`[moudleRoutes.js:router.put("/:id")]`)
   - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("module")]` -> `moduleController.deleteModule` (`[moudleRoutes.js:router.delete("/:id")]`)
-- `[progressRoutes.js:module.exports]` — Express router exposing lesson progress endpoints:
+- `[progressRoutes.js:module.exports]` — Legacy Express router (required in `app.js` without `app.use` mounting; active progress endpoints are mounted directly in `app.js` at `POST /api/lessons/:id/complete` and `GET /api/courses/:id/progress` with `[protect, authorize("student")]` -> `progressController.completeLesson` / `progressController.getCourseProgress`):
   - `POST /:id/complete` -> `[protect]` -> `progressController.completeLesson` (`[progressRoutes.js:router.post("/:id/complete")]`)
   - `GET /:id` -> `[protect]` -> `progressController.getCourseProgress` (`[progressRoutes.js:router.get("/:id")]`)
 - `[quizRoutes.js:module.exports]` — Express router exposing quiz and attempt endpoints:
@@ -84,6 +87,8 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
 - `[assignmentRoutes.js:router.patch("/submissions/:submissionId/grade")]` — Static `/submissions/*` route is registered prior to `/:id` routes so Express never captures `"submissions"` as `:id`.
 - `[quizRoutes.js:router.post("/attempts/:attemptId/submit")]`, `[quizRoutes.js:router.get("/attempts/:attemptId")]` — Static `/attempts/*` routes are registered prior to `/:id` routes so Express never captures `"attempts"` as `:id`.
 - `[fileRoutes.js:router.post("/upload")]`, `[fileRoutes.js:router.post("/submission-upload")]`, `[fileRoutes.js:router.post("/session")]`, `[fileRoutes.js:router.get("/:id")]` — Static routes (`/upload`, `/submission-upload`, `/session`) are registered prior to `/:id`, and `GET /:id` intentionally omits `protect` so public published thumbnails and `lms_media` cookie-authenticated requests execute directly inside `fileController.getFile`.
+- `[instructorRoutes.js:router.use]` — Every route in `instructorRoutes.js` executes behind `protect` and `authorize("super_admin", "admin", "instructor")`.
+- `[progressRoutes.js:module.exports]` — Legacy/unmounted router; `app.js` directly mounts `POST /api/lessons/:id/complete` and `GET /api/courses/:id/progress` behind `protect` and `authorize("student")`.
 
 ## Side Effects
 - None

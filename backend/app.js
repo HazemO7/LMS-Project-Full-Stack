@@ -73,6 +73,7 @@ const adminRoutes = require("./src/routes/adminRoutes");
 const fileRoutes = require("./src/routes/fileRoutes");
 const quizRoutes = require("./src/routes/quizRoutes");
 const assignmentRoutes = require("./src/routes/assignmentRoutes");
+const instructorRoutes = require("./src/routes/instructorRoutes");
 const mediaReaperService = require("./src/services/mediaReaperService");
 
 // import error middleware
@@ -86,6 +87,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/files", fileRoutes);
 app.use("/api/quizzes", quizRoutes);
 app.use("/api/assignments", assignmentRoutes);
+app.use("/api/instructor", instructorRoutes);
 
 app.use("/api/modules", moduleRoutes);
 app.use("/api/lessons", lessonRoutes);

@@ -9,6 +9,11 @@ const QuizAttempt = require('../models/QuizAttempt');
 const Assignment = require('../models/Assignment');
 const Submission = require('../models/Submission');
 const { expireOverdueAttemptsForStudent } = require('../services/quizService');
+const {
+    collectCourseLessonIds,
+    summarizeQuizProgress,
+    summarizeAssignmentProgress,
+} = require('../services/gradebookCalculationService');
 const { withSuperAdminLock, runOptionalTransaction } = require('../services/governanceLockService');
 const logger = require('../utils/logger');
 
@@ -129,75 +134,6 @@ const completeLesson = async (req, res) => {
 };
 
 
-const recordPublishedQuizAttempt = (attempt, publishedIds, state) => {
-    const qid = String(attempt.quiz);
-    if (!publishedIds.has(qid)) return;
-    if (attempt.status === 'submitted' && attempt.passed === true) {
-        state.passedSet.add(qid);
-    }
-    const prev = state.bestEarnedByQuiz.get(qid) ?? 0;
-    if (attempt.earnedPoints > prev) state.bestEarnedByQuiz.set(qid, attempt.earnedPoints);
-};
-
-const clampPointsToMax = (earned, maxPoints) => Math.min(earned, maxPoints);
-
-const summarizeQuizProgress = (publishedQuizzes, finalizedAttempts) => {
-    const publishedIds = new Set(publishedQuizzes.map((q) => String(q._id)));
-    const state = { passedSet: new Set(), bestEarnedByQuiz: new Map() };
-    finalizedAttempts.forEach((attempt) => recordPublishedQuizAttempt(attempt, publishedIds, state));
-
-    const totalPoints = publishedQuizzes.reduce((sum, q) => sum + (q.totalPoints || 0), 0);
-    const earnedPoints = publishedQuizzes.reduce((sum, q) => {
-        const maxPts = q.totalPoints || 0;
-        const bestEarned = state.bestEarnedByQuiz.get(String(q._id)) || 0;
-        return sum + clampPointsToMax(bestEarned, maxPts);
-    }, 0);
-    const passedIds = Array.from(state.passedSet);
-    return {
-        summary: { passed: passedIds.length, total: publishedQuizzes.length, passedIds },
-        quizPoints: { earnedPoints, totalPoints },
-    };
-};
-
-const recordAssignmentStatus = (sub, aid, state) => {
-    if (sub.status === 'submitted' || sub.status === 'graded') state.completedIds.push(aid);
-    if (sub.status === 'resubmit_requested') state.resubmitRequestedIds.push(aid);
-};
-
-const recordGradedScore = (sub, aid, state) => {
-    if (sub.status !== 'graded') return;
-    if (typeof sub.score === 'number') state.scoreByAssignment.set(aid, sub.score);
-};
-
-const recordPublishedAssignmentSubmission = (sub, publishedIds, state) => {
-    const aid = String(sub.assignment);
-    if (!publishedIds.has(aid)) return;
-    recordAssignmentStatus(sub, aid, state);
-    recordGradedScore(sub, aid, state);
-};
-
-const summarizeAssignmentProgress = (publishedAssignments, submissions) => {
-    const publishedIds = new Set(publishedAssignments.map((a) => String(a._id)));
-    const state = { completedIds: [], resubmitRequestedIds: [], scoreByAssignment: new Map() };
-    submissions.forEach((sub) => recordPublishedAssignmentSubmission(sub, publishedIds, state));
-
-    const totalPoints = publishedAssignments.reduce((sum, a) => sum + (a.maxPoints || 0), 0);
-    const earnedPoints = publishedAssignments.reduce((sum, a) => {
-        const maxPts = a.maxPoints || 0;
-        const gradedScore = state.scoreByAssignment.get(String(a._id)) || 0;
-        return sum + clampPointsToMax(gradedScore, maxPts);
-    }, 0);
-    return {
-        summary: {
-            completed: state.completedIds.length,
-            total: publishedAssignments.length,
-            completedIds: state.completedIds,
-            resubmitRequestedIds: state.resubmitRequestedIds,
-        },
-        assignmentPoints: { earnedPoints, totalPoints },
-    };
-};
-
 const loadUnifiedProgressSnapshot = (courseId, userId) =>
     runOptionalTransaction(async () => {
         const publishedQuizzes = await Quiz.find({ course: courseId, isPublished: true })
@@ -257,9 +193,6 @@ const verifyStudentProgressAccess = async (user, course) => {
     return enrolled ? null : { status: 403, message: "You must be enrolled to view course progress" };
 };
 
-const collectCourseLessonIds = (course) =>
-    course.modules.flatMap((m) => (Array.isArray(m.lesson) ? m.lesson.map((l) => l._id) : []));
-
 const computeLessonProgressStats = async (course, userId) => {
     const currentLessonIds = collectCourseLessonIds(course);
     const totalLessons = currentLessonIds.length;
@@ -289,10 +222,7 @@ const getCourseProgress = async (req, res) => {
             return res.status(400).json({ message: "Invalid course ID" });
         }
 
-        const course = await Course.findById(courseId).populate({
-            path: 'modules',
-            populate: { path: 'lesson' }
-        });
+        const course = await Course.findById(courseId).populate("modules", "lesson");
         if (!course) return res.status(404).json({ message: "Course not found" });
 
         const accessErr = await verifyStudentProgressAccess(req.user, course);

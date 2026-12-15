@@ -1,0 +1,21 @@
+# Test Helpers
+
+## Overview
+Reusable test lifecycle managers, MongoDB/Supertest fixture builders, API request wrappers, and race/schema/projection assertion helpers shared by Phase 2b, Phase 3a, Phase 3b, and Phase 4a Jest integration suites.
+
+## Interface
+- `[phase2bTestHelpers.js:module.exports]` — Exports byte buffers (`PNG_BYTES`, `JPEG_BYTES`, `WEBP_BYTES`, `PDF_BYTES`, `MP4_BYTES`), auth/upload helpers (`createUserWithToken`, `extractCookiePair`, `createSessionCookie`, `uploadFileForCourse`), fixture builders (`setupVisibilityCourseFixture`, `setupRangeMediaFixture`, `createBackdatedFileAsset`), and `registerMediaTestLifecycle` (`MongoMemoryReplSet` + per-test `os.tmpdir()` `lms-media-test-` `UPLOAD_ROOT` + `mediaReaperService.stopMediaReaper()`).
+- `[phase3QuizTestHelpers.js:module.exports]` — Exports `createUserWithToken`, `registerQuizTestLifecycle` (`MongoMemoryReplSet` + `GovernanceLock.syncIndexes()` + `jest.restoreAllMocks()`), `buildSampleQuestions`, `setupQuizCourseFixture`, API wrappers (`createQuizViaApi`, `startAttemptViaApi`, `submitAttemptViaApi`), and answer builders (`buildCorrectAnswersForQuiz`, `buildWrongAnswersForQuiz`).
+- `[phase3AssignmentTestHelpers.js:module.exports]` — Exports byte buffers (`PNG_BYTES`, `JPEG_BYTES`, `WEBP_BYTES`, `PDF_BYTES`, `MP4_BYTES`, `ZIP_BYTES`), auth/upload/chunked-HTTP helpers (`createUserWithToken`, `createSessionCookie`, `uploadStaffFile`, `uploadSubmissionFile`, `uploadSubmissionChunked`, `uploadSubmissionChunkedOversized`, `readDirSafe`), `registerAssignmentTestLifecycle` (`MongoMemoryReplSet` + `GovernanceLock.syncIndexes()` + per-test `os.tmpdir()` `lms-assign-test-` `UPLOAD_ROOT` + `mediaReaperService.stopMediaReaper()` + `jest.restoreAllMocks()`), fixture builders (`setupAssignmentCourseFixture`, `createPrivacySessionCookies`, `setupUnifiedProgressCourse`, `setupDeadlineSubmissionScenario`), API wrappers (`createAssignmentViaApi`, `upsertSubmissionViaApi`, `gradeSubmissionViaApi`, `uploadFiveSubmissionFiles`), and race/recovery assertion helpers (`assertDeleteVsPutRaceResult`, `assertStandaloneDeniedRestore`, `assertNonClobberAndPartialRevert`, `assertCourseLessonDeletingRecovery`, `assertStandaloneUploadRace`, `assertAssignmentRollbackPreservation`, `assertLatePromptAssetSweep`, `assertReaperDeletingRecovery`, `assertSubmissionThrownIntegrityRecovery`, `assertFencedSubmissionRemoval`, `assertSubmissionMediaValidationGuards`).
+- `[phase4TestHelpers.js:module.exports]` — Exports `createUserWithToken`, `clearAllCollections`, `syncPhase4Indexes` (syncing `Course`, `Enrollment`, `Progress`, `QuizAttempt`, and `GovernanceLock` indexes), `registerPhase4TestLifecycle` (`MongoMemoryReplSet` + `syncPhase4Indexes()` + `mediaReaperService.stopMediaReaper()` + `jest.restoreAllMocks()`), fixture builders (`createCourseWithCurriculum`, `createQuizDoc`, `createAssignmentDoc`, `createSubmissionDoc`, `createQuizAttemptDoc`), API wrappers (`getDashboardViaApi`, `getPendingSubmissionsViaApi`, `listAssignmentSubmissionsViaApi`, `getCourseProgressViaApi`), assertion helpers (`assertIndexPresent`, `assertNoSecretOrHeavySubmissionFields`), and scenario builders (`setupProgressParityScenario`, `setupAssignmentSubmissionsScenario`, `setupDashboardKpiScenario`, `setupDashboardProgressScenario`, `setupPendingSubmissionsScenario`).
+
+## Invariants
+- All helper modules ensure `process.env.JWT_SECRET` defaults to `"test-jwt-secret-key"` at module load time when unset.
+- Lifecycle helpers isolate test state by clearing all relevant MongoDB collections in `beforeEach` and cleaning up temporary `UPLOAD_ROOT` directories (restoring the original `process.env.UPLOAD_ROOT` and stopping `mediaReaperService`) in `afterAll`.
+- `phase3QuizTestHelpers.js`, `phase3AssignmentTestHelpers.js`, and `phase4TestHelpers.js` call `jest.restoreAllMocks()` in `afterEach` so mocked standalone/race spies never leak across tests.
+
+## Side Effects
+- Sets `process.env.JWT_SECRET` (if unset) and `process.env.UPLOAD_ROOT` (in media/assignment lifecycles), spawns local `MongoMemoryReplSet` instances, creates/removes temporary directories in `os.tmpdir()`, and creates/deletes documents across MongoDB collections.
+
+## Verification
+- Run: `npm test` (from `backend/`)

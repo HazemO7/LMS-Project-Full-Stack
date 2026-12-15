@@ -455,9 +455,24 @@ const buildSubmissionListFilter = (assignmentId, statusParam = "all") => {
     return filter;
 };
 
-const formatManagerSubmissionRow = (sub) => ({
+const loadEnrolledStudentSet = async (courseId, rows) => {
+    const uniqueIds = Array.from(
+        new Set(rows.map((row) => row.student?._id).filter(Boolean).map(String))
+    );
+    if (uniqueIds.length === 0) return new Set();
+    const enrollments = await Enrollment.find({
+        course: courseId,
+        user: { $in: uniqueIds },
+    })
+        .select("user")
+        .lean();
+    return new Set(enrollments.map((enr) => String(enr.user)));
+};
+
+const formatManagerSubmissionRow = (sub, enrolledSet) => ({
     ...sub,
     gradedBy: sub.gradedBy ? { _id: sub.gradedBy._id, name: sub.gradedBy.name } : null,
+    isEnrolled: Boolean(sub.student?._id && enrolledSet.has(String(sub.student._id))),
 });
 
 const listAssignmentSubmissions = async (assignmentId, query, userId) => {
@@ -470,13 +485,14 @@ const listAssignmentSubmissions = async (assignmentId, query, userId) => {
 
     const filter = buildSubmissionListFilter(assignment._id, query?.status || "all");
     const rows = await Submission.find(filter)
-        .populate("student", "_id name email")
+        .populate("student", "_id name email isActive")
         .populate("files", PUBLIC_FILE_ASSET_FIELDS)
         .populate("gradedBy", "_id name")
         .sort({ submittedAt: -1 })
         .lean();
 
-    return rows.map(formatManagerSubmissionRow);
+    const enrolledSet = await loadEnrolledStudentSet(course._id, rows);
+    return rows.map((sub) => formatManagerSubmissionRow(sub, enrolledSet));
 };
 
 const isScoreWithinBounds = (score, maxPoints) => {
