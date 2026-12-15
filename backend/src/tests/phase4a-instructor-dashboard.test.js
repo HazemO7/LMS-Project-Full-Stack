@@ -3,10 +3,14 @@ const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
 const Progress = require("../models/Progress");
 const QuizAttempt = require("../models/QuizAttempt");
+const Submission = require("../models/Submission");
 const gradebookCalculationService = require("../services/gradebookCalculationService");
 const {
     registerPhase4TestLifecycle,
     createUserWithToken,
+    createCourseWithCurriculum,
+    createAssignmentDoc,
+    createSubmissionDoc,
     createQuizAttemptDoc,
     getDashboardViaApi,
     getPendingSubmissionsViaApi,
@@ -316,5 +320,29 @@ describe("PR #4a: GET /api/instructor/pending-submissions", () => {
             String(subSecond._id),
         ]);
         adminAll.body.data.items.forEach(assertNoSecretOrHeavySubmissionFields);
+    });
+
+    it("enforces scope=mine ownership for admins on explicit courseId and drops courses transferred mid-read", async () => {
+        const { adminAuth, inst1Auth, inst2Auth, stu1Auth, c1 } = await setupPendingSubmissionsScenario();
+
+        expect((await getPendingSubmissionsViaApi(adminAuth.token, { courseId: String(c1._id) })).statusCode).toBe(403);
+        const adminAllCourse = await getPendingSubmissionsViaApi(adminAuth.token, { scope: "all", courseId: String(c1._id) });
+        expect(adminAllCourse.statusCode).toBe(200);
+        expect(adminAllCourse.body.data.items).toHaveLength(2);
+
+        const { course: adminOwned } = await createCourseWithCurriculum({ instructorId: adminAuth.user._id, title: "Admin Owned" });
+        await Enrollment.create({ user: stu1Auth.user._id, course: adminOwned._id });
+        const adminAsgn = await createAssignmentDoc({ courseId: adminOwned._id, createdBy: adminAuth.user._id, title: "Admin A" });
+        await createSubmissionDoc({ assignmentId: adminAsgn._id, courseId: adminOwned._id, studentId: stu1Auth.user._id });
+        expect((await getPendingSubmissionsViaApi(adminAuth.token, { courseId: String(adminOwned._id) })).statusCode).toBe(200);
+
+        const origAggregate = Submission.aggregate.bind(Submission);
+        jest.spyOn(Submission, "aggregate").mockImplementationOnce(async (pipeline) => {
+            await Course.updateOne({ _id: c1._id }, { $set: { instructor: inst2Auth.user._id } });
+            return origAggregate(pipeline);
+        });
+        const postTransfer = await getPendingSubmissionsViaApi(inst1Auth.token, { courseId: String(c1._id) });
+        expect(postTransfer.statusCode).toBe(200);
+        expect(postTransfer.body.data.items).toEqual([]);
     });
 });

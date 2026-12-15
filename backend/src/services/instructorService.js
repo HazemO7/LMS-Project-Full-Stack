@@ -7,6 +7,7 @@ const QuizAttempt = require("../models/QuizAttempt");
 const Assignment = require("../models/Assignment");
 const Submission = require("../models/Submission");
 const { resolveCurriculumActor } = require("./curriculumService");
+const { runOptionalTransaction } = require("./governanceLockService");
 const { isAdminRole } = require("../middleware/authmiddleware");
 const { PUBLIC_FILE_ASSET_FIELDS } = require("./mediaCleanupService");
 const {
@@ -29,12 +30,11 @@ const resolveActor = async (actorId) => {
     return actor;
 };
 
-const isAssignedInstructor = (course, actor) =>
-    actor.role === "instructor" &&
+const isCourseOwner = (course, actor) =>
     Boolean(course.instructor && String(course.instructor._id || course.instructor) === String(actor._id));
 
 const isCourseManager = (course, actor) =>
-    isAdminRole(actor.role) || isAssignedInstructor(course, actor);
+    isAdminRole(actor.role) || (actor.role === "instructor" && isCourseOwner(course, actor));
 
 const assertScopeAuthorized = (scope, actor) => {
     if (scope === "all" && !isAdminRole(actor.role)) {
@@ -183,19 +183,12 @@ const loadDashboardAggregations = async (scopedCourses, publishedQuizzes, publis
     const publishedAssignmentIds = publishedAssignments.map((a) => a._id);
     const { lessonIdsByCourse, courseLessonFilters } = buildCourseLessonFilters(scopedCourses);
 
-    const [
-        enrolledMap,
-        pendingGradingMap,
-        completedLessonsMap,
-        passedQuizzesMap,
-        completedAssignmentsMap,
-    ] = await Promise.all([
-        aggregateEnrolledCounts(courseIds),
-        aggregatePendingGradingCounts(courseIds, publishedAssignmentIds),
-        aggregateCompletedLessonCounts(courseLessonFilters),
-        aggregatePassedQuizCounts(courseIds, publishedQuizIds),
-        aggregateCompletedAssignmentCounts(courseIds, publishedAssignmentIds),
-    ]);
+    // Run sequentially so all reads share a single replica-set transaction snapshot.
+    const enrolledMap = await aggregateEnrolledCounts(courseIds);
+    const pendingGradingMap = await aggregatePendingGradingCounts(courseIds, publishedAssignmentIds);
+    const completedLessonsMap = await aggregateCompletedLessonCounts(courseLessonFilters);
+    const passedQuizzesMap = await aggregatePassedQuizCounts(courseIds, publishedQuizIds);
+    const completedAssignmentsMap = await aggregateCompletedAssignmentCounts(courseIds, publishedAssignmentIds);
 
     return {
         lessonIdsByCourse,
@@ -300,20 +293,37 @@ const logDashboardLoaded = (meta) => {
     logger.info("Instructor dashboard loaded", meta);
 };
 
+const loadDashboardSnapshot = (courseFilter) =>
+    runOptionalTransaction(async () => {
+        const scopedCourses = await Course.find(courseFilter)
+            .select("_id title status thumbnail instructor modules updatedAt")
+            .populate("modules", "lesson")
+            .populate("instructor", "_id name")
+            .populate("thumbnail", PUBLIC_FILE_ASSET_FIELDS)
+            .sort({ updatedAt: -1, _id: -1 })
+            .lean();
+        if (scopedCourses.length === 0) {
+            return { scopedCourses, metrics: null };
+        }
+
+        const courseIds = scopedCourses.map((c) => c._id);
+        const publishedQuizzes = await Quiz.find({ course: { $in: courseIds }, isPublished: true })
+            .select("_id course")
+            .lean();
+        const publishedAssignments = await Assignment.find({ course: { $in: courseIds }, isPublished: true })
+            .select("_id course")
+            .lean();
+        const metrics = await loadDashboardAggregations(scopedCourses, publishedQuizzes, publishedAssignments);
+        return { scopedCourses, metrics };
+    });
+
 const getInstructorDashboard = async (actorId, query, requestId) => {
     const startedAt = Date.now();
     const actor = await resolveActor(actorId);
     assertScopeAuthorized(query.scope, actor);
 
     const courseFilter = query.scope === "mine" ? { instructor: actor._id } : {};
-    const scopedCourses = await Course.find(courseFilter)
-        .select("_id title status thumbnail instructor modules updatedAt")
-        .populate("modules", "lesson")
-        .populate("instructor", "_id name")
-        .populate("thumbnail", PUBLIC_FILE_ASSET_FIELDS)
-        .sort({ updatedAt: -1, _id: -1 })
-        .lean();
-
+    const { scopedCourses, metrics } = await loadDashboardSnapshot(courseFilter);
     if (scopedCourses.length === 0) {
         logDashboardLoaded({
             requestId,
@@ -326,17 +336,6 @@ const getInstructorDashboard = async (actorId, query, requestId) => {
         return buildEmptyDashboardResponse(query);
     }
 
-    const courseIds = scopedCourses.map((c) => c._id);
-    const [publishedQuizzes, publishedAssignments] = await Promise.all([
-        Quiz.find({ course: { $in: courseIds }, isPublished: true }).select("_id course").lean(),
-        Assignment.find({ course: { $in: courseIds }, isPublished: true }).select("_id course").lean(),
-    ]);
-
-    const metrics = await loadDashboardAggregations(
-        scopedCourses,
-        publishedQuizzes,
-        publishedAssignments
-    );
     const allRows = scopedCourses.map((course) => formatDashboardCourseRow(course, metrics));
     const kpis = computeDashboardKpis(allRows);
     const filteredRows =
@@ -355,12 +354,15 @@ const getInstructorDashboard = async (actorId, query, requestId) => {
     return { scope: query.scope, kpis, courses, pagination };
 };
 
+const isAuthorizedForExplicitCourse = (course, actor, scope) =>
+    scope === "mine" ? isCourseOwner(course, actor) : isCourseManager(course, actor);
+
 const resolveExplicitCourseScope = async (actor, query) => {
     const course = await Course.findById(query.courseId).select("_id instructor").lean();
     if (!course) {
         throw new AppError("Course not found", 404);
     }
-    if (query.scope === "mine" && !isCourseManager(course, actor)) {
+    if (!isAuthorizedForExplicitCourse(course, actor, query.scope)) {
         throw new AppError("Not authorized to view pending submissions for this course", 403);
     }
     return [new mongoose.Types.ObjectId(course._id)];
@@ -377,7 +379,33 @@ const resolvePendingCourseScope = async (actor, query) => {
     return null;
 };
 
-const buildPendingSubmissionsPipeline = (targetCourseIds, page, limit) => {
+const buildPendingCourseLookupStages = (ownerInstructorId) => [
+    {
+        $lookup: {
+            from: "courses",
+            let: { courseId: "$course" },
+            pipeline: [
+                {
+                    $match: {
+                        $expr: ownerInstructorId
+                            ? {
+                                  $and: [
+                                      { $eq: ["$_id", "$$courseId"] },
+                                      { $eq: ["$instructor", ownerInstructorId] },
+                                  ],
+                              }
+                            : { $eq: ["$_id", "$$courseId"] },
+                    },
+                },
+                { $project: { _id: 1, title: 1, status: 1 } },
+            ],
+            as: "courseDoc",
+        },
+    },
+    { $unwind: "$courseDoc" },
+];
+
+const buildPendingSubmissionsPipeline = (targetCourseIds, page, limit, ownerInstructorId) => {
     const matchStage = targetCourseIds
         ? { course: { $in: targetCourseIds }, status: "submitted" }
         : { status: "submitted" };
@@ -407,16 +435,7 @@ const buildPendingSubmissionsPipeline = (targetCourseIds, page, limit) => {
         },
         { $unwind: "$assignmentDoc" },
         ...buildEnrollmentLookupStages("$student", "$course"),
-        {
-            $lookup: {
-                from: "courses",
-                localField: "course",
-                foreignField: "_id",
-                pipeline: [{ $project: { _id: 1, title: 1, status: 1 } }],
-                as: "courseDoc",
-            },
-        },
-        { $unwind: "$courseDoc" },
+        ...buildPendingCourseLookupStages(ownerInstructorId),
         {
             $lookup: {
                 from: "users",
@@ -485,8 +504,8 @@ const extractFacetTotal = (facetResult) => {
     return meta ? meta.total : 0;
 };
 
-const executePendingSubmissionsQuery = async (targetCourseIds, page, limit) => {
-    const pipeline = buildPendingSubmissionsPipeline(targetCourseIds, page, limit);
+const executePendingSubmissionsQuery = async ({ targetCourseIds, page, limit, ownerInstructorId }) => {
+    const pipeline = buildPendingSubmissionsPipeline(targetCourseIds, page, limit, ownerInstructorId);
     const rows = await Submission.aggregate(pipeline);
     const facetResult = rows[0] || { metadata: [], data: [] };
     const total = extractFacetTotal(facetResult);
@@ -514,14 +533,20 @@ const listPendingSubmissions = async (actorId, query, requestId) => {
     const actor = await resolveActor(actorId);
     assertScopeAuthorized(query.scope, actor);
 
-    const targetCourseIds = await resolvePendingCourseScope(actor, query);
-    const isEmptyScope = Array.isArray(targetCourseIds) && targetCourseIds.length === 0;
-    const result = isEmptyScope
-        ? buildEmptyPendingResponse(query)
-        : {
-              scope: query.scope,
-              ...(await executePendingSubmissionsQuery(targetCourseIds, query.page, query.limit)),
-          };
+    const ownerInstructorId = query.scope === "mine" ? actor._id : null;
+    const result = await runOptionalTransaction(async () => {
+        const targetCourseIds = await resolvePendingCourseScope(actor, query);
+        if (Array.isArray(targetCourseIds) && targetCourseIds.length === 0) {
+            return buildEmptyPendingResponse(query);
+        }
+        const payload = await executePendingSubmissionsQuery({
+            targetCourseIds,
+            page: query.page,
+            limit: query.limit,
+            ownerInstructorId,
+        });
+        return { scope: query.scope, ...payload };
+    });
 
     logPendingSubmissionsLoaded(actor._id, query, startedAt, requestId);
     return result;
