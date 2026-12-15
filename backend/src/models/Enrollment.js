@@ -19,5 +19,6 @@ const enrollmentSchema = new mongoose.Schema({
 
 // Prevent generic student duplicates across the same course
 enrollmentSchema.index({ user: 1, course: 1 }, { unique: true });
+enrollmentSchema.index({ course: 1, createdAt: -1, _id: -1 });
 
 module.exports = mongoose.model('Enrollment', enrollmentSchema);

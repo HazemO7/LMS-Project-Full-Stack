@@ -1,7 +1,7 @@
 # Validators
 
 ## Overview
-Defines Joi request-body schemas and the Express validation middleware used by authentication, admin governance, and assessment routes.
+Defines Joi request-body schemas, the Express body validation middleware used by authentication, admin governance, and assessment routes, and Express 5-safe pure query-parameter parsers for instructor dashboard and pending-submissions routes.
 
 ## Interface
 - `[adminValidator.js:createStaffUserSchema]` — Joi schema for staff creation (`name`, `email`, `role`, `temporaryPassword`, `specialty`, `bio`, `sendEmail`).
@@ -23,6 +23,9 @@ Defines Joi request-body schemas and the Express validation middleware used by a
 - `[authValidator.js:resetPasswordSchema]` — Joi schema for password reset (`password`).
 - `[authValidator.js:changePasswordSchema]` — Joi schema for password change (`currentPassword`, `newPassword`).
 - `[authValidator.js:validateRequest]` — Express middleware factory `(schema) => (req, res, next)` validating `req.body`.
+- `[instructorValidator.js:dashboardQuerySchema]` — Joi query schema for instructor dashboard (`scope` in `["mine", "all"]` default `"mine"`, `status` in `["all", "published", "draft", "archived"]` default `"all"`, `page` integer `>= 1` default `1`, `limit` integer `1..100` default `25`).
+- `[instructorValidator.js:pendingSubmissionsQuerySchema]` — Joi query schema for instructor pending submissions (`scope` in `["mine", "all"]` default `"mine"`, optional `courseId` trimmed `.empty("")` 24-hex lowercase ObjectId, `page` integer `>= 1` default `1`, `limit` integer `1..100` default `25`).
+- `[instructorValidator.js:parseDashboardQuery]` & `[instructorValidator.js:parsePendingSubmissionsQuery]` — Pure Express 5-safe query parsers `(rawQuery) => parsedQuery` backed by `parseQueryWithSchema`.
 
 ## Invariants
 - `[adminValidator.js:optionalPasswordMethod]` — When non-empty, `temporaryPassword` must not exceed `72` UTF-8 bytes (`Buffer.byteLength(value, "utf8") > 72` fails) and must pass `validatePasswordPolicy(value)`.
@@ -37,9 +40,11 @@ Defines Joi request-body schemas and the Express validation middleware used by a
 - `[assessmentValidator.js:createAssignmentSchema]`, `[assessmentValidator.js:updateAssignmentSchema]`, `[assessmentValidator.js:upsertSubmissionSchema]`, `[assessmentValidator.js:gradeSubmissionSchema]` — Enforce 24-hex ObjectIds, `maxPoints` (`1..1000`), `course: Joi.any().forbidden()` on updates, `isHttpOrHttpsUrl` on non-empty `externalUrl`, pre-dedup `files` ObjectId items (deduped & capped at 5 in `submissionMediaService`), required numeric `score` (`0..1000`) when `status === "graded"` (with `feedback` optional so score-only updates preserve existing feedback), and non-empty trimmed `feedback` when `status === "resubmit_requested"`.
 - `[authValidator.js:passwordMethod]` — Enforces `!isPasswordOverByteLimit(value)` (<= 72 bytes) and `validatePasswordPolicy(value)` on `registerSchema.password`, `resetPasswordSchema.password`, and `changePasswordSchema.newPassword`.
 - `[authValidator.js:validateRequest]` — Validates `req.body` with `{ abortEarly: false, stripUnknown: true }`; invalid payloads never reach `next()`.
+- `[instructorValidator.js:parseDashboardQuery]` & `[instructorValidator.js:parsePendingSubmissionsQuery]` — Validate `rawQuery || {}` with `{ abortEarly: false, stripUnknown: true }`, normalize empty `courseId: ""` to `undefined` on pending submissions, throw `AppError(message, 400)` joining Joi error details on failure, and return a new validated object without mutating `req.query` (Express 5-safe).
 
 ## Side Effects
 - `[authValidator.js:validateRequest]` — Responds with HTTP `400` JSON `{ msg: ... }` on validation failure; mutates `req.body = value` (applying Joi defaults/coercions and stripping unknown keys) on success before calling `next()`.
+- `[instructorValidator.js:parseDashboardQuery]` & `[instructorValidator.js:parsePendingSubmissionsQuery]` — None (pure parsers; never mutate `req.query`).
 
 ## Verification
 - Run: `npm test` (from `backend/`)

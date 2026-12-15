@@ -24,5 +24,6 @@ const progressSchema = new mongoose.Schema({
 
 // Ensure one progress tracker per lesson per user
 progressSchema.index({ user: 1, lesson: 1 }, { unique: true });
+progressSchema.index({ course: 1, completed: 1, user: 1 });
 
 module.exports = mongoose.model('Progress', progressSchema);
