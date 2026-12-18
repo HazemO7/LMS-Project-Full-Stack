@@ -1,7 +1,7 @@
 # Routes
 
 ## Overview
-Defines all Express routers mapping HTTP endpoints to validation middleware, rate limiters, authentication/authorization guards, and controller handlers across admin, assignment, auth, course, file (media), instructor, lesson, module, progress, quiz, and user domains.
+Defines all Express routers mapping HTTP endpoints to validation middleware, rate limiters, authentication/authorization guards, and controller handlers across admin, assignment, auth, course (including gradebook), file (media), instructor, lesson, module, progress, quiz, and user domains.
 
 ## Interface
 - `[adminRoutes.js:module.exports]` — Express router mounted with router-level `[adminRoutes.js:router.use]` (`protect`, `authorize("super_admin", "admin")`):
