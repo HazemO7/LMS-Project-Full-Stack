@@ -9,7 +9,6 @@ import {
   Plus,
   UsersThree,
 } from '@phosphor-icons/react';
-import { filesAPI } from '../../services/api';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Pagination } from '../ui/Pagination';
@@ -19,6 +18,7 @@ import {
   formatProgressDisplay,
   formatStudioDate,
 } from './instructorHelpers';
+import { useProtectedCoverUrl } from './useProtectedCoverUrl';
 
 const STATUS_TAB_LABEL_KEYS = {
   all: 'instructor.filterAll',
@@ -104,18 +104,24 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
   );
 };
 
-const CourseThumbnail = ({ title, thumbId, failedThumbId, onError }) => {
-  if (!thumbId || failedThumbId === thumbId) {
-    return (
-      <div className="flex h-32 w-full items-center justify-center border-b border-[#CCFBF1] bg-[#E6F7F5] text-[#0F766E]">
-        <BookOpen size={28} weight="duotone" aria-hidden="true" />
-      </div>
-    );
+const CourseThumbnailPlaceholder = () => (
+  <div className="flex h-32 w-full items-center justify-center border-b border-[#CCFBF1] bg-[#E6F7F5] text-[#0F766E]">
+    <BookOpen size={28} weight="duotone" aria-hidden="true" />
+  </div>
+);
+
+const shouldHideThumb = ({ thumbId, src, failed, failedThumbId }) =>
+  !thumbId || !src || failed || failedThumbId === thumbId;
+
+const CourseThumbnail = ({ courseId, title, thumbId, isProtected, failedThumbId, onError }) => {
+  const { src, failed } = useProtectedCoverUrl({ courseId, thumbId, isProtected });
+  if (shouldHideThumb({ thumbId, src, failed, failedThumbId })) {
+    return <CourseThumbnailPlaceholder />;
   }
   return (
     <div className="h-32 w-full overflow-hidden border-b border-[#CCFBF1] bg-[#E6F7F5]">
       <img
-        src={filesAPI.getFileUrl(thumbId)}
+        src={src}
         alt={title}
         loading="lazy"
         onError={() => onError(thumbId)}
@@ -214,12 +220,16 @@ const InstructorCourseCard = ({ course, scope, lang, t }) => {
   const updatedStr = formatStudioDate(course.updatedAt, lang);
   const showInstructor = shouldShowInstructor(scope, course.instructor);
 
+  const isProtectedThumb = Boolean(course.status && course.status !== 'published');
+
   return (
     <article className="flex flex-col justify-between overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#0D9488] hover:shadow-md">
       <div>
         <CourseThumbnail
+          courseId={meta.id}
           title={course.title}
           thumbId={meta.thumbId}
+          isProtected={isProtectedThumb}
           failedThumbId={failedThumbId}
           onError={setFailedThumbId}
         />

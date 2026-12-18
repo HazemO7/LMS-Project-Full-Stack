@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instructorAPI } from '../../services/api';
 import {
   mergeCourseOptions,
@@ -8,21 +8,30 @@ import {
 
 const COURSES_PAGE_LIMIT = 12;
 const PENDING_PAGE_LIMIT = 10;
+const CATALOG_PAGE_LIMIT = 100;
+const MAX_CATALOG_PAGES = 10;
+
+const DASHBOARD_SLICE_CONFIG = {
+  initialFilter: 'all',
+  fetchPage: (scope, status, page) =>
+    instructorAPI.getDashboard({ scope, status, page, limit: COURSES_PAGE_LIMIT }),
+  normalize: normalizeDashboardPayload,
+  fallbackError: 'Failed to load instructor dashboard',
+};
+
+const PENDING_SLICE_CONFIG = {
+  initialFilter: '',
+  fetchPage: (scope, courseId, page) =>
+    instructorAPI.getPendingSubmissions({ scope, courseId, page, limit: PENDING_PAGE_LIMIT }),
+  normalize: normalizePendingPayload,
+  fallbackError: 'Failed to load pending submissions',
+};
 
 const isActiveRequest = (mountedRef, reqIdRef, reqId) =>
   mountedRef.current && reqIdRef.current === reqId;
 
-const mergeOptionsForScope = (prev, scope, courses, pendingItems) => {
-  const base = prev.scope === scope ? prev.options : [];
-  return { scope, options: mergeCourseOptions(base, courses, pendingItems) };
-};
-
 const clampPageIfNeeded = (currentPage, totalPages, setPage) => {
-  if (currentPage > totalPages) {
-    setPage(totalPages);
-    return true;
-  }
-  return false;
+  if (currentPage > totalPages) setPage(totalPages);
 };
 
 const useMountedRef = () => {
@@ -36,178 +45,124 @@ const useMountedRef = () => {
   return mountedRef;
 };
 
-const runDashboardRequest = async (params, refs, setters) => {
-  const reqId = ++refs.dashboardReqIdRef.current;
+const runSliceRequest = async (config, params, refs, setters) => {
+  const reqId = ++refs.reqIdRef.current;
   setters.setLoading(true);
   setters.setError('');
   try {
+    const res = await config.fetchPage(params.scope, params.filter, params.page);
+    if (!isActiveRequest(refs.mountedRef, refs.reqIdRef, reqId)) return;
+    const normalized = config.normalize(res);
+    setters.setData(normalized);
+    clampPageIfNeeded(params.page, normalized.pagination.totalPages, setters.setPage);
+  } catch (err) {
+    if (isActiveRequest(refs.mountedRef, refs.reqIdRef, reqId)) {
+      setters.setError(err.message || config.fallbackError);
+    }
+  } finally {
+    if (isActiveRequest(refs.mountedRef, refs.reqIdRef, reqId)) {
+      setters.setLoading(false);
+    }
+  }
+};
+
+const useInstructorSlice = ({ effectiveScope, mountedRef, config }) => {
+  const [filter, setFilterState] = useState(config.initialFilter);
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const reqIdRef = useRef(0);
+
+  const fetchSlice = useCallback(
+    () =>
+      runSliceRequest(
+        config,
+        { scope: effectiveScope, filter, page },
+        { mountedRef, reqIdRef },
+        { setLoading, setError, setData, setPage }
+      ),
+    [config, effectiveScope, filter, page, mountedRef]
+  );
+
+  useEffect(() => {
+    fetchSlice();
+  }, [fetchSlice]);
+
+  const setFilter = useCallback((nextFilter) => {
+    setFilterState(nextFilter);
+    setPage(1);
+  }, []);
+
+  const resetForScopeChange = useCallback(() => {
+    setFilterState(config.initialFilter);
+    setPage(1);
+    setData(null);
+    setError('');
+  }, [config]);
+
+  return { filter, setFilter, page, setPage, data, loading, error, fetchSlice, resetForScopeChange };
+};
+
+const fetchCatalogPages = async (scope, refs, reqId) => {
+  const allCourses = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= Math.min(totalPages, MAX_CATALOG_PAGES)) {
     const res = await instructorAPI.getDashboard({
-      scope: params.scope,
-      status: params.status,
-      page: params.page,
-      limit: COURSES_PAGE_LIMIT,
+      scope,
+      status: 'all',
+      page,
+      limit: CATALOG_PAGE_LIMIT,
     });
-    if (!isActiveRequest(refs.mountedRef, refs.dashboardReqIdRef, reqId)) return;
+    if (!isActiveRequest(refs.mountedRef, refs.reqIdRef, reqId)) return null;
     const normalized = normalizeDashboardPayload(res);
-    setters.setData(normalized);
-    setters.setOptions((prev) => mergeOptionsForScope(prev, params.scope, normalized.courses, []));
-    clampPageIfNeeded(params.page, normalized.pagination.totalPages, setters.setPage);
-  } catch (err) {
-    if (isActiveRequest(refs.mountedRef, refs.dashboardReqIdRef, reqId)) {
-      setters.setError(err.message || 'Failed to load instructor dashboard');
-    }
-  } finally {
-    if (isActiveRequest(refs.mountedRef, refs.dashboardReqIdRef, reqId)) {
-      setters.setLoading(false);
-    }
+    allCourses.push(...normalized.courses);
+    totalPages = normalized.pagination.totalPages;
+    page += 1;
   }
+  return allCourses;
 };
 
-const runPendingRequest = async (params, refs, setters) => {
-  const reqId = ++refs.pendingReqIdRef.current;
-  setters.setLoading(true);
-  setters.setError('');
-  try {
-    const res = await instructorAPI.getPendingSubmissions({
-      scope: params.scope,
-      courseId: params.courseId,
-      page: params.page,
-      limit: PENDING_PAGE_LIMIT,
-    });
-    if (!isActiveRequest(refs.mountedRef, refs.pendingReqIdRef, reqId)) return;
-    const normalized = normalizePendingPayload(res);
-    setters.setData(normalized);
-    setters.setOptions((prev) => mergeOptionsForScope(prev, params.scope, [], normalized.items));
-    clampPageIfNeeded(params.page, normalized.pagination.totalPages, setters.setPage);
-  } catch (err) {
-    if (isActiveRequest(refs.mountedRef, refs.pendingReqIdRef, reqId)) {
-      setters.setError(err.message || 'Failed to load pending submissions');
-    }
-  } finally {
-    if (isActiveRequest(refs.mountedRef, refs.pendingReqIdRef, reqId)) {
-      setters.setLoading(false);
-    }
-  }
-};
+const useScopeCourseCatalog = (effectiveScope, mountedRef) => {
+  const [catalogState, setCatalogState] = useState({ scope: 'mine', options: [] });
+  const reqIdRef = useRef(0);
 
-const useDashboardSlice = ({ effectiveScope, mountedRef, setCourseOptionsState }) => {
-  const [statusFilter, setStatusFilterState] = useState('all');
-  const [coursesPage, setCoursesPage] = useState(1);
-  const [dashboard, setDashboard] = useState(null);
-  const [dashboardLoading, setDashboardLoading] = useState(true);
-  const [dashboardError, setDashboardError] = useState('');
-  const dashboardReqIdRef = useRef(0);
-
-  const fetchDashboard = useCallback(
-    () =>
-      runDashboardRequest(
-        { scope: effectiveScope, status: statusFilter, page: coursesPage },
-        { mountedRef, dashboardReqIdRef },
-        {
-          setLoading: setDashboardLoading,
-          setError: setDashboardError,
-          setData: setDashboard,
-          setOptions: setCourseOptionsState,
-          setPage: setCoursesPage,
-        }
-      ),
-    [effectiveScope, statusFilter, coursesPage, mountedRef, setCourseOptionsState]
-  );
+  const refresh = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
+    try {
+      const courses = await fetchCatalogPages(effectiveScope, { mountedRef, reqIdRef }, reqId);
+      if (courses === null) return;
+      setCatalogState({ scope: effectiveScope, options: mergeCourseOptions([], courses, []) });
+    } catch {
+      // Preserve last loaded options; dashboard/pending slices surface request errors.
+    }
+  }, [effectiveScope, mountedRef]);
 
   useEffect(() => {
-    fetchDashboard();
-  }, [fetchDashboard]);
+    refresh();
+  }, [refresh]);
 
-  const setStatusFilter = useCallback((nextStatus) => {
-    setStatusFilterState(nextStatus);
-    setCoursesPage(1);
+  const resetForScope = useCallback((nextScope) => {
+    setCatalogState({ scope: nextScope, options: [] });
   }, []);
 
-  const resetForScopeChange = useCallback(() => {
-    setStatusFilterState('all');
-    setCoursesPage(1);
-    setDashboard(null);
-    setDashboardError('');
-  }, []);
-
-  return {
-    statusFilter,
-    setStatusFilter,
-    coursesPage,
-    setCoursesPage,
-    dashboard,
-    dashboardLoading,
-    dashboardError,
-    fetchDashboard,
-    resetForScopeChange,
-  };
-};
-
-const usePendingSlice = ({ effectiveScope, mountedRef, setCourseOptionsState }) => {
-  const [courseFilter, setCourseFilterState] = useState('');
-  const [pendingPage, setPendingPage] = useState(1);
-  const [pendingData, setPendingData] = useState(null);
-  const [pendingLoading, setPendingLoading] = useState(true);
-  const [pendingError, setPendingError] = useState('');
-  const pendingReqIdRef = useRef(0);
-
-  const fetchPending = useCallback(
-    () =>
-      runPendingRequest(
-        { scope: effectiveScope, courseId: courseFilter, page: pendingPage },
-        { mountedRef, pendingReqIdRef },
-        {
-          setLoading: setPendingLoading,
-          setError: setPendingError,
-          setData: setPendingData,
-          setOptions: setCourseOptionsState,
-          setPage: setPendingPage,
-        }
-      ),
-    [effectiveScope, courseFilter, pendingPage, mountedRef, setCourseOptionsState]
-  );
-
-  useEffect(() => {
-    fetchPending();
-  }, [fetchPending]);
-
-  const setCourseFilter = useCallback((nextCourseId) => {
-    setCourseFilterState(nextCourseId);
-    setPendingPage(1);
-  }, []);
-
-  const resetForScopeChange = useCallback(() => {
-    setCourseFilterState('');
-    setPendingPage(1);
-    setPendingData(null);
-    setPendingError('');
-  }, []);
-
-  return {
-    courseFilter,
-    setCourseFilter,
-    pendingPage,
-    setPendingPage,
-    pendingData,
-    pendingLoading,
-    pendingError,
-    fetchPending,
-    resetForScopeChange,
-  };
+  const options = catalogState.scope === effectiveScope ? catalogState.options : [];
+  return { options, refresh, resetForScope };
 };
 
 const useInstructorDashboardCore = (canUseAllScope) => {
   const [scope, setScopeState] = useState('mine');
-  const [courseOptionsState, setCourseOptionsState] = useState({ scope: 'mine', options: [] });
   const mountedRef = useMountedRef();
   const effectiveScope = canUseAllScope ? scope : 'mine';
-  const courseOptions =
-    courseOptionsState.scope === effectiveScope ? courseOptionsState.options : [];
 
-  const dash = useDashboardSlice({ effectiveScope, mountedRef, setCourseOptionsState });
-  const pending = usePendingSlice({ effectiveScope, mountedRef, setCourseOptionsState });
-  const { resetForScopeChange: resetDashboard, fetchDashboard } = dash;
-  const { resetForScopeChange: resetPending, fetchPending } = pending;
+  const dash = useInstructorSlice({ effectiveScope, mountedRef, config: DASHBOARD_SLICE_CONFIG });
+  const pending = useInstructorSlice({ effectiveScope, mountedRef, config: PENDING_SLICE_CONFIG });
+  const catalog = useScopeCourseCatalog(effectiveScope, mountedRef);
+  const { resetForScopeChange: resetDashboard, fetchSlice: fetchDashboard } = dash;
+  const { resetForScopeChange: resetPending, fetchSlice: fetchPending } = pending;
+  const { resetForScope: resetCatalog, refresh: refreshCatalog } = catalog;
 
   const setScope = useCallback(
     (nextScope) => {
@@ -217,15 +172,21 @@ const useInstructorDashboardCore = (canUseAllScope) => {
       setScopeState(resolved);
       resetDashboard();
       resetPending();
-      setCourseOptionsState({ scope: resolved, options: [] });
+      resetCatalog(resolved);
     },
-    [canUseAllScope, effectiveScope, resetDashboard, resetPending]
+    [canUseAllScope, effectiveScope, resetDashboard, resetPending, resetCatalog]
   );
 
   const refreshAll = useCallback(() => {
     fetchDashboard();
     fetchPending();
-  }, [fetchDashboard, fetchPending]);
+    refreshCatalog();
+  }, [fetchDashboard, fetchPending, refreshCatalog]);
+
+  const courseOptions = useMemo(
+    () => mergeCourseOptions(catalog.options, dash.data?.courses, pending.data?.items),
+    [catalog.options, dash.data, pending.data]
+  );
 
   return { effectiveScope, setScope, courseOptions, dash, pending, refreshAll };
 };
@@ -237,23 +198,23 @@ export const useInstructorDashboard = ({ canUseAllScope = false } = {}) => {
   return {
     scope: effectiveScope,
     setScope,
-    statusFilter: dash.statusFilter,
-    setStatusFilter: dash.setStatusFilter,
-    coursesPage: dash.coursesPage,
-    setCoursesPage: dash.setCoursesPage,
-    dashboard: dash.dashboard,
-    dashboardLoading: dash.dashboardLoading,
-    dashboardError: dash.dashboardError,
-    courseFilter: pending.courseFilter,
-    setCourseFilter: pending.setCourseFilter,
-    pendingPage: pending.pendingPage,
-    setPendingPage: pending.setPendingPage,
-    pendingData: pending.pendingData,
-    pendingLoading: pending.pendingLoading,
-    pendingError: pending.pendingError,
+    statusFilter: dash.filter,
+    setStatusFilter: dash.setFilter,
+    coursesPage: dash.page,
+    setCoursesPage: dash.setPage,
+    dashboard: dash.data,
+    dashboardLoading: dash.loading,
+    dashboardError: dash.error,
+    courseFilter: pending.filter,
+    setCourseFilter: pending.setFilter,
+    pendingPage: pending.page,
+    setPendingPage: pending.setPage,
+    pendingData: pending.data,
+    pendingLoading: pending.loading,
+    pendingError: pending.error,
     courseOptions,
-    retryDashboard: dash.fetchDashboard,
-    retryPending: pending.fetchPending,
+    retryDashboard: dash.fetchSlice,
+    retryPending: pending.fetchSlice,
     refreshAll,
   };
 };

@@ -32,6 +32,24 @@ const shouldCheckDeepLink = ({
   return isScopeReadyForDeepLink(assignmentId, activeFilter, fetchedScope);
 };
 
+const evaluateMissingDeepLink = ({
+  assignmentId,
+  initialSubmissionId,
+  submissions,
+  resolvedDeepLinkRef,
+  onInvalidRef,
+}) => {
+  const deepLinkKey = `${assignmentId}:${initialSubmissionId}`;
+  const exists = submissions.some((item) => getEntityId(item) === initialSubmissionId);
+  if (exists) {
+    if (resolvedDeepLinkRef.current === deepLinkKey) resolvedDeepLinkRef.current = '';
+    return;
+  }
+  if (resolvedDeepLinkRef.current === deepLinkKey) return;
+  resolvedDeepLinkRef.current = deepLinkKey;
+  onInvalidRef.current?.();
+};
+
 const useDeepLinkResolution = ({
   assignmentId,
   initialSubmissionId,
@@ -63,12 +81,13 @@ const useDeepLinkResolution = ({
       assignmentId,
     });
     if (!ready) return;
-    const deepLinkKey = `${assignmentId}:${initialSubmissionId}`;
-    if (resolvedDeepLinkRef.current === deepLinkKey) return;
-    resolvedDeepLinkRef.current = deepLinkKey;
-    if (!submissions.some((item) => getEntityId(item) === initialSubmissionId)) {
-      onInvalidRef.current?.();
-    }
+    evaluateMissingDeepLink({
+      assignmentId,
+      initialSubmissionId,
+      submissions,
+      resolvedDeepLinkRef,
+      onInvalidRef,
+    });
   }, [
     assignmentId,
     initialSubmissionId,

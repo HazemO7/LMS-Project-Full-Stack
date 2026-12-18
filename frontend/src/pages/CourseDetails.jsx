@@ -766,6 +766,8 @@ export const CourseDetails = () => {
     progressData: data.progressData,
     quizzesLoaded: data.quizzesLoaded,
     assignmentsLoaded: data.assignmentsLoaded,
+    quizzesError: data.quizzesError,
+    assignmentsError: data.assignmentsError,
   });
   const { clearSubmissionParam } = nav;
   const handleInvalidSubmission = useCallback(() => {

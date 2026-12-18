@@ -275,7 +275,16 @@ const getSelectedSubmissionId = (activeItem, urlSelection) => {
 const hasUrlSelection = ({ urlAssignmentId, urlQuizId, urlLessonId }) =>
   Boolean(urlAssignmentId) || Boolean(urlQuizId) || Boolean(urlLessonId);
 
-const resolveUnmatchedPinParams = (urlSelection, activeItem) => {
+const isExplicitSelectionBlockedByError = (urlSelection, quizzesError, assignmentsError) => {
+  if (urlSelection.urlAssignmentId && assignmentsError) return true;
+  if (urlSelection.urlQuizId && quizzesError) return true;
+  return false;
+};
+
+const resolveUnmatchedPinParams = (urlSelection, activeItem, loadErrors) => {
+  if (isExplicitSelectionBlockedByError(urlSelection, loadErrors.quizzesError, loadErrors.assignmentsError)) {
+    return null;
+  }
   if (activeItem) return { [activeItem.type]: activeItem.id };
   const hasStale = hasUrlSelection(urlSelection) || Boolean(urlSelection.urlSubmissionId);
   return hasStale ? {} : null;
@@ -292,9 +301,13 @@ const resolveAutoPinParams = ({
   activeItem,
   quizzesLoaded,
   assignmentsLoaded,
+  quizzesError,
+  assignmentsError,
 }) => {
   if (!quizzesLoaded || !assignmentsLoaded) return null;
-  if (!matchedUrlItem) return resolveUnmatchedPinParams(urlSelection, activeItem);
+  if (!matchedUrlItem) {
+    return resolveUnmatchedPinParams(urlSelection, activeItem, { quizzesError, assignmentsError });
+  }
   if (shouldStripStraySubmission(matchedUrlItem, urlSelection)) {
     return { [matchedUrlItem.type]: matchedUrlItem.id };
   }
@@ -388,6 +401,8 @@ const useAutoPinSelection = ({
   activeItem,
   quizzesLoaded,
   assignmentsLoaded,
+  quizzesError,
+  assignmentsError,
   setSearchParams,
 }) => {
   useEffect(() => {
@@ -397,11 +412,22 @@ const useAutoPinSelection = ({
       activeItem,
       quizzesLoaded,
       assignmentsLoaded,
+      quizzesError,
+      assignmentsError,
     });
     if (nextParams !== null) {
       setSearchParams(nextParams, { replace: true });
     }
-  }, [urlSelection, matchedUrlItem, activeItem, quizzesLoaded, assignmentsLoaded, setSearchParams]);
+  }, [
+    urlSelection,
+    matchedUrlItem,
+    activeItem,
+    quizzesLoaded,
+    assignmentsLoaded,
+    quizzesError,
+    assignmentsError,
+    setSearchParams,
+  ]);
 };
 
 const resolveSelectionState = ({
@@ -430,6 +456,8 @@ export const useCurriculumNavigation = ({
   progressData,
   quizzesLoaded,
   assignmentsLoaded,
+  quizzesError,
+  assignmentsError,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSelection = useMemo(() => readUrlSelection(searchParams), [searchParams]);
@@ -452,6 +480,8 @@ export const useCurriculumNavigation = ({
     activeItem: selection.activeItem,
     quizzesLoaded: selection.areQuizzesLoaded,
     assignmentsLoaded: selection.areAssignmentsLoaded,
+    quizzesError: Boolean(quizzesError),
+    assignmentsError: Boolean(assignmentsError),
     setSearchParams,
   });
 
