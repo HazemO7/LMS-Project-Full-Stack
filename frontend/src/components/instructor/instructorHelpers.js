@@ -20,8 +20,10 @@ export const clampProgressWidth = (value) => {
   return num >= 100 ? 100 : Math.round(num);
 };
 
+const hasRequiredDeepLinkIds = (ids) => ids.every(Boolean);
+
 export const buildSubmissionDeepLink = ({ courseId, assignmentId, submissionId }) => {
-  if (!courseId || !assignmentId || !submissionId) return '';
+  if (!hasRequiredDeepLinkIds([courseId, assignmentId, submissionId])) return '';
   return `/course/${encodeURIComponent(courseId)}?assignment=${encodeURIComponent(assignmentId)}&submission=${encodeURIComponent(submissionId)}`;
 };
 
