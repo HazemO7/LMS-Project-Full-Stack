@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -585,6 +585,8 @@ const CourseWorkspaceMain = ({
             isStudent={isStudent}
             mediaSession={mediaSession}
             refreshVersion={assignmentProps.refreshVersion}
+            initialSubmissionId={nav.selectedSubmissionId || ''}
+            onInvalidSubmission={assignmentProps.onInvalidSubmission}
             navigation={{
               prevItem: nav.prevItem,
               nextItem: nav.nextItem,
@@ -765,6 +767,11 @@ export const CourseDetails = () => {
     quizzesLoaded: data.quizzesLoaded,
     assignmentsLoaded: data.assignmentsLoaded,
   });
+  const { clearSubmissionParam } = nav;
+  const handleInvalidSubmission = useCallback(() => {
+    clearSubmissionParam();
+    addToast(t('grading.deepLinkNotFound'), 'info');
+  }, [clearSubmissionParam, addToast, t]);
 
   const [enrolling, setEnrolling] = useState(false);
   const [markingComplete, setMarkingComplete] = useState(false);
@@ -986,6 +993,7 @@ export const CourseDetails = () => {
                 }}
                 assignmentProps={{
                   refreshVersion: assignmentRefreshVersion,
+                  onInvalidSubmission: handleInvalidSubmission,
                   onEditAssignment: (assignmentObj) => {
                     setAssignmentModuleId(assignmentObj.module || null);
                     setEditingAssignment(assignmentObj);

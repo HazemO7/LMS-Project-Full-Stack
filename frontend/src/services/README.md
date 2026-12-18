@@ -1,7 +1,7 @@
 # API Services
 
 ## Overview
-Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed resource wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `quizzesAPI`, `assignmentsAPI`, `progressAPI`, `usersAPI`, `adminAPI`) over `fetch` and `XMLHttpRequest`.
+Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed resource wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `quizzesAPI`, `assignmentsAPI`, `progressAPI`, `usersAPI`, `adminAPI`, `instructorAPI`) over `fetch` and `XMLHttpRequest`.
 
 ## Interface
 - `[api.js:authAPI]`: Exported object with async methods `login(credentials)`, `register(userData)`, `logout(tokenOverride)`, `forgotPassword(email)`, `resetPassword(token, password)`, `changePassword({ currentPassword, newPassword })`.
@@ -14,6 +14,7 @@ Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed r
 - `[api.js:progressAPI]`: Exported object with async methods `getCourseProgress(courseId)`, `completeLesson(lessonId, courseId)`.
 - `[api.js:usersAPI]`: Exported object with async methods `getMe()`, `updateMe(userData)`.
 - `[api.js:adminAPI]`: Exported object with async methods `getStats()`, `getUsers({ page = 1, limit = 10, role = 'all', status = 'all', search = '', cursor = '', cursorMode = false } = {})`, `createUser(payload)`, `updateUserRole(userId, role)`, `updateUserStatus(userId, payload)`, `deleteUser(userId)`, `getCourses({ page = 1, limit = 10, search = '' } = {})`, `transferCourse(courseId, newInstructorId)`, `getCourseEnrollments(courseId)`, `enrollUser(courseId, payload)`, `unenrollUser(courseId, userId)`, `getSettings()`, `updateSettings(payload)`, `getAuditLogs({ page = 1, limit = 15, action = 'all' } = {})`.
+- `[api.js:instructorAPI]`: Exported object with async methods `getDashboard({ scope = 'mine', status = 'all', page = 1, limit = 25 } = {})` (`GET /instructor/dashboard`) and `getPendingSubmissions({ scope = 'mine', courseId = '', page = 1, limit = 25 } = {})` (`GET /instructor/pending-submissions`).
 
 ## Invariants
 - `[api.js:BASE_URL]`: Defaults to `'/api'` when `import.meta.env.VITE_API_URL` is falsy.
@@ -24,6 +25,7 @@ Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed r
 - `[api.js:parseError]` & `[api.js:createUploadError]`: `parseError` attaches `res.status` and optional `data.code`, `data.remainingAttempts`, and `data.lockedUntil` (when `!== undefined`) using `data.msg || data.message || fallbackMessage`; all `fetch`-based endpoints throw `parseError` on `!res.ok` except `authAPI.logout` (which returns `{}`), whereas XHR upload endpoints (`filesAPI.upload`, `filesAPI.uploadSubmission`) reject via `createUploadError(data, xhr.status)` (setting `err.status` without `code`, `remainingAttempts`, or `lockedUntil`).
 - `[api.js:quizzesAPI]` & `[api.js:assignmentsAPI]`: URL-encode IDs via `encodeURIComponent` and attach `getHeaders()` on all quiz, attempt, assignment, submission, and grading endpoints; `submitAttempt` sends `{ answers }` via `POST`; `listSubmissions` passes `status` query parameter defaulting to `'all'`.
 - `[api.js:adminAPI.getUsers]`: Appends `cursor` query parameter only when `cursor` is truthy and `cursorMode=true` only when `cursorMode` is truthy.
+- `[api.js:instructorAPI]`: Uses `requestJson`, `getHeaders()`, and `URLSearchParams` (via `buildQueryString` / `hasQueryValue`), omitting `undefined`, `null`, and `''` query parameters so resetting filters (e.g., `courseId: ''`) never sends empty query strings.
 
 ## Side Effects
 - `[api.js:getHeaders]`, `[api.js:filesAPI.upload]`, & `[api.js:filesAPI.uploadSubmission]`: Read `'token'` from `window.localStorage` via `localStorage.getItem('token')`.

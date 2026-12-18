@@ -43,6 +43,9 @@ const Profile = lazy(() =>
 const AdminDashboard = lazy(() =>
   import('./pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
 );
+const InstructorDashboard = lazy(() =>
+  import('./pages/InstructorDashboard').then((m) => ({ default: m.InstructorDashboard }))
+);
 
 const RouteFallback = () => {
   const { t } = useLanguage();
@@ -127,6 +130,14 @@ const AppShell = () => {
             <Route path="/reset-password/:token" element={<ResetPassword />} />
 
             {/* Protected Routes */}
+            <Route
+              path="/instructor"
+              element={
+                <ProtectedRoute allowedRoles={['super_admin', 'admin', 'instructor']}>
+                  <InstructorDashboard />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/course/new"
               element={

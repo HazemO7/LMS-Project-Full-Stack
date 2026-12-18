@@ -264,20 +264,50 @@ const getSelectedIdForType = (activeItem, type) =>
 
 const countByType = (items, type) => items.filter((item) => item.type === type).length;
 
+const isMatchingUrlAssignment = (item, urlAssignmentId) =>
+  Boolean(item && item.type === 'assignment' && item.id === urlAssignmentId);
+
+const getSelectedSubmissionId = (activeItem, urlSelection) => {
+  if (!isMatchingUrlAssignment(activeItem, urlSelection.urlAssignmentId)) return null;
+  return urlSelection.urlSubmissionId || null;
+};
+
 const hasUrlSelection = ({ urlAssignmentId, urlQuizId, urlLessonId }) =>
   Boolean(urlAssignmentId) || Boolean(urlQuizId) || Boolean(urlLessonId);
 
-const shouldPinAutoSelection = ({
-  urlAssignmentId,
-  urlQuizId,
-  urlLessonId,
+const resolveUnmatchedPinParams = (urlSelection, activeItem) => {
+  if (activeItem) return { [activeItem.type]: activeItem.id };
+  const hasStale = hasUrlSelection(urlSelection) || Boolean(urlSelection.urlSubmissionId);
+  return hasStale ? {} : null;
+};
+
+const shouldStripStraySubmission = (matchedUrlItem, urlSelection) => {
+  if (!urlSelection.urlSubmissionId) return false;
+  return !isMatchingUrlAssignment(matchedUrlItem, urlSelection.urlAssignmentId);
+};
+
+const resolveAutoPinParams = ({
+  urlSelection,
+  matchedUrlItem,
   activeItem,
   quizzesLoaded,
   assignmentsLoaded,
 }) => {
-  if (hasUrlSelection({ urlAssignmentId, urlQuizId, urlLessonId })) return false;
-  if (!activeItem) return false;
-  return Boolean(quizzesLoaded && assignmentsLoaded);
+  if (!quizzesLoaded || !assignmentsLoaded) return null;
+  if (!matchedUrlItem) return resolveUnmatchedPinParams(urlSelection, activeItem);
+  if (shouldStripStraySubmission(matchedUrlItem, urlSelection)) {
+    return { [matchedUrlItem.type]: matchedUrlItem.id };
+  }
+  return null;
+};
+
+const buildItemSearchParams = (prev, type, id) => {
+  const next = new URLSearchParams();
+  next.set(type, id);
+  const keepSubmission = type === 'assignment' && prev.get('assignment') === id;
+  const submissionId = keepSubmission ? prev.get('submission') : '';
+  if (submissionId) next.set('submission', submissionId);
+  return next;
 };
 
 const buildNavOutputs = ({
@@ -286,6 +316,7 @@ const buildNavOutputs = ({
   prevItem,
   nextItem,
   isSelectionSettled,
+  selectedSubmissionId,
   actions,
 }) => ({
   items,
@@ -296,6 +327,7 @@ const buildNavOutputs = ({
   selectedLessonId: getSelectedIdForType(activeItem, 'lesson'),
   selectedQuizId: getSelectedIdForType(activeItem, 'quiz'),
   selectedAssignmentId: getSelectedIdForType(activeItem, 'assignment'),
+  selectedSubmissionId,
   lessonCount: countByType(items, 'lesson'),
   quizCount: countByType(items, 'quiz'),
   assignmentCount: countByType(items, 'assignment'),
@@ -306,12 +338,15 @@ const readUrlSelection = (searchParams) => ({
   urlAssignmentId: searchParams.get('assignment'),
   urlQuizId: searchParams.get('quiz'),
   urlLessonId: searchParams.get('lesson'),
+  urlSubmissionId: searchParams.get('submission') || '',
 });
 
 const useCurriculumActions = (setSearchParams) => {
   const selectItem = useCallback(
     (type, id, shouldScroll = false) => {
-      if (id && SUPPORTED_ITEM_TYPES.has(type)) setSearchParams({ [type]: id }, { replace: true });
+      if (id && SUPPORTED_ITEM_TYPES.has(type)) {
+        setSearchParams((prev) => buildItemSearchParams(prev, type, id), { replace: true });
+      }
       if (shouldScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [setSearchParams]
@@ -332,27 +367,41 @@ const useCurriculumActions = (setSearchParams) => {
     [selectItem]
   );
 
-  return { selectItem, selectLesson, selectQuiz, selectAssignment };
+  const clearSubmissionParam = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        if (!prev.has('submission')) return prev;
+        const next = new URLSearchParams(prev);
+        next.delete('submission');
+        return next;
+      },
+      { replace: true }
+    );
+  }, [setSearchParams]);
+
+  return { selectItem, selectLesson, selectQuiz, selectAssignment, clearSubmissionParam };
 };
 
 const useAutoPinSelection = ({
   urlSelection,
+  matchedUrlItem,
   activeItem,
   quizzesLoaded,
   assignmentsLoaded,
   setSearchParams,
 }) => {
   useEffect(() => {
-    const canPin = shouldPinAutoSelection({
-      ...urlSelection,
+    const nextParams = resolveAutoPinParams({
+      urlSelection,
+      matchedUrlItem,
       activeItem,
       quizzesLoaded,
       assignmentsLoaded,
     });
-    if (canPin) {
-      setSearchParams({ [activeItem.type]: activeItem.id }, { replace: true });
+    if (nextParams !== null) {
+      setSearchParams(nextParams, { replace: true });
     }
-  }, [urlSelection, activeItem, quizzesLoaded, assignmentsLoaded, setSearchParams]);
+  }, [urlSelection, matchedUrlItem, activeItem, quizzesLoaded, assignmentsLoaded, setSearchParams]);
 };
 
 const resolveSelectionState = ({
@@ -368,11 +417,11 @@ const resolveSelectionState = ({
   const activeItem = matchedUrlItem || resolveInitialItem(items, progressData || null);
   const isSelectionSettled =
     Boolean(matchedUrlItem) || (areQuizzesLoaded && areAssignmentsLoaded);
-  return { areQuizzesLoaded, areAssignmentsLoaded, activeItem, isSelectionSettled };
+  return { areQuizzesLoaded, areAssignmentsLoaded, matchedUrlItem, activeItem, isSelectionSettled };
 };
 
 /**
- * Manages ?lesson=, ?quiz=, and ?assignment= selection and unified Prev/Next traversal.
+ * Manages ?lesson=, ?quiz=, ?assignment=, and ?submission= selection and unified Prev/Next traversal.
  */
 export const useCurriculumNavigation = ({
   modules = [],
@@ -399,6 +448,7 @@ export const useCurriculumNavigation = ({
 
   useAutoPinSelection({
     urlSelection,
+    matchedUrlItem: selection.matchedUrlItem,
     activeItem: selection.activeItem,
     quizzesLoaded: selection.areQuizzesLoaded,
     assignmentsLoaded: selection.areAssignmentsLoaded,
@@ -407,6 +457,7 @@ export const useCurriculumNavigation = ({
 
   const actions = useCurriculumActions(setSearchParams);
   const { prevItem, nextItem } = getAdjacentItems(items, selection.activeItem);
+  const selectedSubmissionId = getSelectedSubmissionId(selection.activeItem, urlSelection);
 
   return buildNavOutputs({
     items,
@@ -414,6 +465,7 @@ export const useCurriculumNavigation = ({
     prevItem,
     nextItem,
     isSelectionSettled: selection.isSelectionSettled,
+    selectedSubmissionId,
     actions,
   });
 };
