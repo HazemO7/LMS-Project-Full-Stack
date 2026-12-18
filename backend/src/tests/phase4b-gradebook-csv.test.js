@@ -12,6 +12,7 @@ const {
     getCourseGradebookViaApi,
     exportCourseGradebookViaApi,
     parseRfc4180Csv,
+    mockMidStreamEnrollmentOverflow,
     invokeExportWithMockRes,
     setupTwoBatchCsvCourse,
     setupGradebookRbacFixture,
@@ -329,6 +330,20 @@ describe("PR #4b: Streaming UTF-8 BOM CSV Export", () => {
             status: "fail",
             message: "Course exceeds the 5,000-student CSV export limit",
         });
+    });
+
+    it("caps in-stream CSV export at 5,000 enrollments even if concurrent enrollments arrive mid-stream", async () => {
+        const inst = await createUserWithToken({ role: "instructor", name: "Ceiling Inst" });
+        const stu = await createUserWithToken({ role: "student", name: "Ceiling Stu" });
+        const { course } = await createCourseWithCurriculum({ instructorId: inst.user._id, title: "Ceiling Course" });
+        const findSpy = mockMidStreamEnrollmentOverflow(stu.user._id);
+
+        const { res } = await invokeExportWithMockRes(gradebookController, course._id, inst.user, {});
+        const parsed = parseRfc4180Csv(res.getBodyText());
+        expect(findSpy).toHaveBeenCalledTimes(20);
+        expect(parsed.dataRows).toHaveLength(5000);
+        expect(res.writableFinished).toBe(true);
+        expect(res.listenerCount("close")).toBe(0);
     });
 
     it("streams >250 enrollments across Phase 1 dated + Phase 2 null-createdAt batches with zero duplicates", async () => {

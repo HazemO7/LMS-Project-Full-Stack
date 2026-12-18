@@ -486,19 +486,28 @@ const PHASE_CONFIGS = [
     },
 ];
 
+const canContinueStream = (context) =>
+    !isStreamStopped(context.res, context.streamState) &&
+    context.streamState.rawScanned < context.maxStudents;
+
 const streamKeysetPhase = async (context, phase) => {
     let cursor = null;
-    while (!isStreamStopped(context.res, context.streamState)) {
+    while (canContinueStream(context)) {
+        const batchLimit = Math.min(
+            CSV_BATCH_SIZE,
+            context.maxStudents - context.streamState.rawScanned
+        );
         const filter = phase.buildFilter(context.courseId, cursor);
         const rawEnrollments = await Enrollment.find(filter)
             .select("_id user enrolledAt createdAt")
             .sort(phase.sort)
-            .limit(CSV_BATCH_SIZE)
+            .limit(batchLimit)
             .lean();
         if (rawEnrollments.length === 0) break;
 
+        context.streamState.rawScanned += rawEnrollments.length;
         cursor = rawEnrollments[rawEnrollments.length - 1];
-        const hasMore = rawEnrollments.length === CSV_BATCH_SIZE;
+        const hasMore = rawEnrollments.length === batchLimit;
         const shouldContinue = await processEnrollmentBatch(context, rawEnrollments);
         if (!shouldContinue || !hasMore) break;
     }
@@ -506,7 +515,7 @@ const streamKeysetPhase = async (context, phase) => {
 
 const streamAllCsvBatches = async (context) => {
     for (const phase of PHASE_CONFIGS) {
-        if (isStreamStopped(context.res, context.streamState)) break;
+        if (!canContinueStream(context)) break;
         await streamKeysetPhase(context, phase);
     }
 };
@@ -522,7 +531,7 @@ const streamCourseGradebookCsv = async (courseId, actorId, res, requestId = null
     const headerChunk = `${UTF8_BOM}${formatCsvRow(buildCsvHeaders(meta))}`;
 
     setCsvResponseHeaders(res, course.title);
-    const streamState = { aborted: false, rowsWritten: 0, lazyExpiredCount: 0 };
+    const streamState = { aborted: false, rowsWritten: 0, rawScanned: 0, lazyExpiredCount: 0 };
     const onClose = () => {
         if (!res.writableFinished) streamState.aborted = true;
     };
@@ -531,7 +540,14 @@ const streamCourseGradebookCsv = async (courseId, actorId, res, requestId = null
     try {
         const headerOk = await writeCsvChunk(res, headerChunk, streamState);
         if (headerOk) {
-            const context = { courseId: course._id, meta, res, streamState, nowMs: Date.now() };
+            const context = {
+                courseId: course._id,
+                meta,
+                res,
+                streamState,
+                nowMs: Date.now(),
+                maxStudents: MAX_CSV_EXPORT_STUDENTS,
+            };
             await streamAllCsvBatches(context);
         }
         if (!isStreamStopped(res, streamState)) {

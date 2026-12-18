@@ -360,6 +360,36 @@ const assertNoPiiInLoggerCalls = (infoSpy, forbiddenStrings) => {
     });
 };
 
+const buildStubEnrollmentBatch = (studentId, count, offset) => {
+    const base = new Date("2026-03-01T00:00:00.000Z").getTime();
+    return Array.from({ length: count }, (_, idx) => ({
+        _id: new mongoose.Types.ObjectId(),
+        user: studentId,
+        enrolledAt: new Date(base - (offset + idx) * 1000),
+        createdAt: new Date(base - (offset + idx) * 1000),
+    }));
+};
+
+const mockMidStreamEnrollmentOverflow = (studentId) => {
+    jest.spyOn(Enrollment, "countDocuments").mockResolvedValueOnce(5000);
+    let offset = 0;
+    let requestedLimit = 250;
+    const findSpy = jest.spyOn(Enrollment, "find").mockImplementation(() => {
+        const chain = {
+            select: () => chain,
+            sort: () => chain,
+            limit: (n) => { requestedLimit = n; return chain; },
+            lean: async () => {
+                const batch = buildStubEnrollmentBatch(studentId, requestedLimit, offset);
+                offset += batch.length;
+                return batch;
+            },
+        };
+        return chain;
+    });
+    return findSpy;
+};
+
 const invokeExportWithMockRes = async (controller, courseId, user, options) => {
     const res = createMockCsvResponse(options);
     const next = jest.fn();
@@ -383,6 +413,7 @@ module.exports = {
     exportCourseGradebookViaApi,
     parseRfc4180Csv,
     createMockCsvResponse,
+    mockMidStreamEnrollmentOverflow,
     invokeExportWithMockRes,
     setupTwoBatchCsvCourse,
     setupGradebookRbacFixture,
