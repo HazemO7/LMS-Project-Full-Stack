@@ -53,7 +53,8 @@ app.use(
       "http://localhost",
       "http://localhost:5173"
     ].filter(Boolean),
-    credentials: true
+    credentials: true,
+    exposedHeaders: ["Content-Disposition"]
   })
 );
 
