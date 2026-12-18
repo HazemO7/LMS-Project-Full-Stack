@@ -40,6 +40,8 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
   - `GET /:id/full` -> `[protect, enrollmentGuard]` -> `courseController.getCourseByIdFull` (`[courseRoutes.js:router.get("/:id/full")]`)
   - `GET /:id/quizzes` -> `[protect, enrollmentGuard]` -> `quizController.listCourseQuizzes` (`[courseRoutes.js:router.get("/:id/quizzes")]`)
   - `GET /:id/assignments` -> `[protect, enrollmentGuard]` -> `assignmentController.listCourseAssignments` (`[courseRoutes.js:router.get("/:id/assignments")]`)
+  - `GET /:id/gradebook/export` -> `[protect, authorize("super_admin", "admin", "instructor"), gradebookExportLimiter]` -> `gradebookController.exportCourseGradebookCsv` (`[courseRoutes.js:router.get("/:id/gradebook/export")]`)
+  - `GET /:id/gradebook` -> `[protect, authorize("super_admin", "admin", "instructor")]` -> `gradebookController.getCourseGradebook` (`[courseRoutes.js:router.get("/:id/gradebook")]`)
   - `GET /:id` -> `[protect]` -> `courseController.getCourseById` (`[courseRoutes.js:router.get("/:id")]`)
   - `PUT /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("course")]` -> `courseController.updateCourse` (`[courseRoutes.js:router.put("/:id")]`)
   - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("course")]` -> `courseController.deleteCourse` (`[courseRoutes.js:router.delete("/:id")]`)
@@ -83,7 +85,7 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
 
 ## Invariants
 - `[adminRoutes.js:router.use]` — Every route in `adminRoutes.js` executes behind `protect` and `authorize("super_admin", "admin")`; super-admin governance routes additionally chain `authorize("super_admin")`.
-- `[courseRoutes.js:router.get("/:id/full")]`, `[courseRoutes.js:router.get("/:id/quizzes")]`, `[courseRoutes.js:router.get("/:id/assignments")]` — `GET /:id/full`, `GET /:id/quizzes`, and `GET /:id/assignments` are registered prior to `[courseRoutes.js:router.get("/:id")]` so sub-routes match before the generic `/:id` route.
+- `[courseRoutes.js:router.get("/:id/full")]`, `[courseRoutes.js:router.get("/:id/quizzes")]`, `[courseRoutes.js:router.get("/:id/assignments")]`, `[courseRoutes.js:router.get("/:id/gradebook/export")]`, `[courseRoutes.js:router.get("/:id/gradebook")]` — All course sub-routes are registered prior to `[courseRoutes.js:router.get("/:id")]` (with `GET /:id/gradebook/export` before `GET /:id/gradebook`) so Express matches sub-paths before the generic `/:id` route; `/gradebook*` routes enforce staff roles without `enrollmentGuard` or `courseOwnershipGuard` (delegating manager checks to `gradebookService`).
 - `[assignmentRoutes.js:router.patch("/submissions/:submissionId/grade")]` — Static `/submissions/*` route is registered prior to `/:id` routes so Express never captures `"submissions"` as `:id`.
 - `[quizRoutes.js:router.post("/attempts/:attemptId/submit")]`, `[quizRoutes.js:router.get("/attempts/:attemptId")]` — Static `/attempts/*` routes are registered prior to `/:id` routes so Express never captures `"attempts"` as `:id`.
 - `[fileRoutes.js:router.post("/upload")]`, `[fileRoutes.js:router.post("/submission-upload")]`, `[fileRoutes.js:router.post("/session")]`, `[fileRoutes.js:router.get("/:id")]` — Static routes (`/upload`, `/submission-upload`, `/session`) are registered prior to `/:id`, and `GET /:id` intentionally omits `protect` so public published thumbnails and `lms_media` cookie-authenticated requests execute directly inside `fileController.getFile`.

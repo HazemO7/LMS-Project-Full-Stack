@@ -1,7 +1,7 @@
 # Backend
 
 ## Overview
-Express 5 REST API and MongoDB (Mongoose 9) server package for the LMS platform (`app.js`), composing security middleware, rate-limited authentication, 4-tier RBAC governance, curriculum and enrollment management, auto-graded quizzes (`/api/quizzes`), assignments and grading (`/api/assignments`), instructor dashboard and pending grading queue (`/api/instructor`), additive unified course progress (`/api/courses/:id/progress`), protected local media storage with private submission files and HTTP 206 Range streaming (`/api/files`), background media reaping, idempotent database seeding, and standalone CLI administration scripts.
+Express 5 REST API and MongoDB (Mongoose 9) server package for the LMS platform (`app.js`), composing security middleware, rate-limited authentication, 4-tier RBAC governance, curriculum and enrollment management, auto-graded quizzes (`/api/quizzes`), assignments and grading (`/api/assignments`), instructor dashboard and pending grading queue (`/api/instructor`), paginated course gradebook and streaming UTF-8 BOM CSV export (`/api/courses/:id/gradebook*`), additive unified course progress (`/api/courses/:id/progress`), protected local media storage with private submission files and HTTP 206 Range streaming (`/api/files`), background media reaping, idempotent database seeding, and standalone CLI administration scripts.
 
 ## Interface
 - `[app.js:module.exports]`: Exports the configured Express application instance (`app`).
@@ -19,7 +19,7 @@ Express 5 REST API and MongoDB (Mongoose 9) server package for the LMS platform 
 - `[app.js:parseTrustProxy]`, `[app.js:app.set]`: Sets Express `"trust proxy"` from `process.env.TRUST_PROXY` via `[app.js:parseTrustProxy]` before request middleware without producing `NaN`.
 - `[app.js:assignId]`, `[app.js:requestLogger]`: Request ID assignment and HTTP request logging are registered before security, body parsing, and route handlers.
 - `[app.js:helmet]`, `[app.js:app.disable]`: Helmet runs with `{ crossOriginResourcePolicy: false }` and the `x-powered-by` header is disabled.
-- `[app.js:cors]`: CORS permits only non-falsy origins from `[process.env.CLIENT_URL, "http://localhost", "http://localhost:5173"]` with `credentials: true`.
+- `[app.js:cors]`: CORS permits only non-falsy origins from `[process.env.CLIENT_URL, "http://localhost", "http://localhost:5173"]` with `credentials: true` and `exposedHeaders: ["Content-Disposition"]`.
 - `[app.js:cookieParser]`, `[app.js:express.json]`: Cookie parsing (`cookieParser()`) and JSON body parsing (`express.json()`) run before all route handlers.
 - `[app.js:protect]`, `[app.js:authorize]`: Direct student routes (`/api/my-courses`, `/api/lessons/:id/complete`, `/api/courses/:id/progress`) enforce JWT authentication and `authorize("student")`.
 - `[app.js:globalErrorHandler]`: Global error-handling middleware is mounted last after all routes.

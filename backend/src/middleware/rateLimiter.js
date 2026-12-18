@@ -68,6 +68,16 @@ const submissionUploadLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+// Gradebook CSV export: 10 requests per 5 minutes per authenticated user
+const gradebookExportLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 10,
+    keyGenerator: userOrIpKeyGenerator,
+    message: { status: 'fail', message: 'Too many gradebook export requests. Please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 module.exports = {
     forgotPasswordLimiter,
     resetPasswordLimiter,
@@ -76,4 +86,5 @@ module.exports = {
     uploadLimiter,
     mediaSessionLimiter,
     submissionUploadLimiter,
+    gradebookExportLimiter,
 };
