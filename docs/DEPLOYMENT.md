@@ -1,0 +1,353 @@
+# Deployment & Operations Guide
+
+Production and staging deployment guide for **Foundry LMS** (`HazemO7/LMS-Project-Full-Stack`), covering Docker Compose topology, environment configuration, MongoDB replica set (`rs0`) requirements, persistent media storage, coordinated backups, Nginx reverse proxying, observability, and CI/CD.
+
+> Related docs: [Documentation Hub](./README.md) · [Architecture](./ARCHITECTURE.md) · [API Reference](./API.md) · [Troubleshooting](./TROUBLESHOOTING.md) · [Security Policy](../SECURITY.md) · [Contributing](../CONTRIBUTING.md)
+
+---
+
+## 1. Production Docker Compose Topology
+
+`docker-compose.yml` defines a three-service stack with a same-origin Nginx entry point, loopback-bound API port, MongoDB 6.0 single-node replica set (`rs0`), and two named persistent volumes:
+
+```mermaid
+flowchart LR
+    Client["Browser / API Client"] -->|":80 (HTTP; terminate TLS in front)"| Nginx["mern_frontend (nginx:alpine)"]
+    Nginx -->|"SPA static assets (/)"| Dist["/usr/share/nginx/html"]
+    Nginx -->|"/api/* proxy_pass (unbuffered, 300s timeout)"| Backend["mern_backend (node:22-alpine, USER node)"]
+    Loopback["Host Loopback (127.0.0.1:8000)"] -.->|"direct debug / health"| Backend
+    Backend -->|":27017 (rs0 primary)"| Mongo["mern_mongodb (mongo:6.0, --replSet rs0)"]
+    Backend --- MediaVol[("media_data (/usr/src/app/uploads)")]
+    Mongo --- MongoVol[("mongo_data (/data/db)")]
+```
+
+Key container & network bindings from [`docker-compose.yml`](../docker-compose.yml):
+
+| Service | Container | Image / Build | Host Port Binding | Volumes | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `database` | `mern_mongodb` | `mongo:6.0` | `27017:27017` | `mongo_data:/data/db` | Starts with `--replSet rs0 --bind_ip_all`; healthcheck initiates `rs0` automatically and waits for `isWritablePrimary`. |
+| `backend` | `mern_backend` | `./backend` (`node:22-alpine`) | `127.0.0.1:8000:8000` | `media_data:/usr/src/app/uploads` | Runs as non-root `USER node`; loads `./backend/.env`; waits for `database` `service_healthy`. |
+| `frontend` | `mern_frontend` | `./frontend` (`nginx:alpine`) | `80:80` | — | Serves built Vite bundle (`dist/`) and reverse-proxies `/api/` to `http://backend:8000`. |
+
+> [!WARNING]
+> `docker-compose.yml` publishes MongoDB port `27017:27017` on all host interfaces by default for convenient local/hybrid development. On a public production server, bind it to loopback (`127.0.0.1:27017:27017`), remove the host port mapping altogether, or block TCP `27017` at the host/cloud firewall.
+
+### Compose Startup & Lifecycle Commands
+
+Prepare `backend/.env` first (never commit it):
+
+```powershell
+# PowerShell 5.1 (Windows)
+Copy-Item backend\.env.example backend\.env
+# Edit backend\.env with strong JWT_SECRET, ADMIN_PASSWORD, and production settings
+docker compose up --build -d
+docker compose ps
+```
+
+```bash
+# Linux / macOS
+cp backend/.env.example backend/.env
+docker compose up --build -d
+docker compose ps
+```
+
+Common lifecycle operations:
+
+```bash
+# Tail logs across services
+docker compose logs -f backend frontend database
+
+# Rebuild a single service without restarting MongoDB
+docker compose up --build -d backend
+
+# Stop containers while preserving mongo_data and media_data volumes
+docker compose down
+```
+
+Note that `docker-compose.yml` sets explicit `environment:` overrides on `backend` that take precedence over `backend/.env`: `PORT=8000`, `DB_URL=mongodb://database:27017/lms`, `UPLOAD_ROOT=/usr/src/app/uploads`, and `TRUST_PROXY=1`.
+
+---
+
+## 2. Environment Variables Reference
+
+All variables below are verified directly against `process.env.*` references in `backend/app.js`, `backend/src/**`, `backend/scripts/createAdmin.js`, and `import.meta.env.*` in `frontend/src/services/api.js`.
+
+### Backend Variables (17 total)
+
+| Variable | Required | Default in Code | Example / Compose Value | Purpose |
+| --- | --- | --- | --- | --- |
+| `PORT` | No | `3000` (`app.js`) | `8000` | HTTP listen port for Express (`docker-compose.yml` overrides to `8000`). |
+| `DB_URL` | Yes* | None | `mongodb://localhost:27017/lms?directConnection=true` | Primary MongoDB connection URI (`docker-compose.yml` sets `mongodb://database:27017/lms`). |
+| `MONGO_URI` | Alias* | None | `mongodb://localhost:27017/lms?directConnection=true` | Fallback alias checked by `app.js` if `DB_URL` is unset. **Note:** `backend/scripts/createAdmin.js` reads only `DB_URL`, not `MONGO_URI`. |
+| `JWT_SECRET` | Yes | None | 64+ char random string | HS256 signing secret for both Bearer auth JWTs (`1d`) and `lms_media` HttpOnly cookie JWTs (`300s`). Login, `protect`, and media sessions fail with `500` if unset. |
+| `NODE_ENV` | Recommended | Unset (non-prod) | `production` | Controls Winston log level (`info` in `production`, `debug` otherwise), disables standalone MongoDB transaction fallback in `production`, and marks `lms_media` cookie `Secure` on HTTPS requests (`req.secure`). |
+| `CLIENT_URL` | Production | Reset: `http://localhost:3000`; onboarding: `http://localhost:5173` | `https://lms.example.com` | Added to CORS allowlist (alongside `http://localhost` and `http://localhost:5173`) and used as the base URL for password reset links (`authController.js`, fallback `3000`) and staff onboarding emails (`adminGovernanceHelper.js`, fallback `5173`). |
+| `ADMIN_NAME` | First seed | None | `Admin` | Display name for the auto-seeded `super_admin` user. |
+| `ADMIN_EMAIL` | First seed | None | `admin@lms.com` | Email for the auto-seeded (or promoted from `admin`) `super_admin` account. |
+| `ADMIN_PASSWORD` | First seed | None | Strong unique password | Password hashed with bcrypt (cost `10`) when seeding `super_admin`. Rotate immediately after first login. |
+| `UPLOAD_ROOT` | No | `/usr/src/app/uploads` | `/usr/src/app/uploads` | Root filesystem path for local protected media storage (`tmp/` and `files/` subdirectories). |
+| `TRUST_PROXY` | Behind proxy | `false` | `1` (Compose) or `loopback,uniquelocal` | Configures Express `trust proxy` via `parseTrustProxy` (`app.js`). Accepts `false`/`0`, `true`, positive integer hop counts (`1`, `2`, ...), or comma-separated Express presets (`loopback`, `linklocal`, `uniquelocal`). |
+| `COOKIE_SECURE` | HTTPS | `false` | `true` (behind TLS) | When `'true'`, forces `Secure` attribute on the `lms_media` cookie even if `NODE_ENV !== 'production'`. Must remain `false` on plain HTTP. |
+| `SMTP_HOST` | Optional | None | `smtp.example.com` | SMTP server hostname. All four of `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` must be set to enable real email delivery. |
+| `SMTP_PORT` | Optional | None | `587` or `465` | SMTP port. Port `465` uses implicit TLS (`secure: true`); any other port requires STARTTLS (`requireTLS: true`). |
+| `SMTP_USER` | Optional | None | `apikey` / SMTP username | SMTP authentication username. |
+| `SMTP_PASS` | Optional | None | SMTP password / secret | SMTP authentication password. |
+| `SMTP_FROM` | Optional | Per-email fallback | `"Foundry LMS" <noreply@example.com>` | Sender header. Defaults to `"LMS Support" <noreply@example.com>` (password reset) or `"Foundry LMS" <noreply@example.com>` (staff onboarding) if unset. |
+
+\* Either `DB_URL` or `MONGO_URI` must be set for `app.js`. Set `DB_URL` explicitly if you also run `backend/scripts/createAdmin.js`.
+
+### Frontend Variables (1 total)
+
+| Variable | Required | Default in Code | Purpose |
+| --- | --- | --- | --- |
+| `VITE_API_URL` | No | `/api` | Build-time Vite env variable (`import.meta.env.VITE_API_URL || '/api'` in `frontend/src/services/api.js`, baked via `ARG VITE_API_URL=/api` in `frontend/Dockerfile`). Leave unset / `/api` so requests stay same-origin through Vite dev proxy (`5173`) or Nginx (`80`), ensuring HttpOnly `lms_media` cookies (`SameSite=Lax; Path=/api/files`) work seamlessly for `<video>` scrubbing and inline PDFs. |
+
+---
+
+## 3. MongoDB Replica Set (`rs0`) & Transaction Policy
+
+Foundry LMS uses multi-document ACID transactions via `governanceLockService.js` (`withGovernanceLock` / `withSuperAdminLock` / `runOptionalTransaction`) to protect privileged RBAC/ownership mutations, course transfers, enrollment-fenced submission uploads, media attachment/deletion tombstones, and quiz/grading state changes.
+
+- **Production (`NODE_ENV=production`)**: Standalone MongoDB fallback is **strictly disabled** (`canUseStandaloneForTopology()` and `canUseStandaloneForError()` both check `process.env.NODE_ENV !== "production"`). Running against a standalone `mongod` in production fails with:
+  `Transaction numbers are only allowed on a replica set member or mongos`.
+- **Non-production (`NODE_ENV !== "production"`)**: If a standalone topology or transaction-unsupported error is detected, `governanceLockService.js` logs a single warning and runs operations without an ACID transaction so local Windows `mongod` setups still work.
+- **How Compose initializes `rs0`**:
+  - `database` starts with `mongod --replSet rs0 --bind_ip_all`.
+  - Its Docker healthcheck executes `mongosh` to check `rs.status()`. If error code `94` (`NotYetInitialized`) is returned, it runs:
+    ```javascript
+    rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'database:27017' }] })
+    ```
+  - The container becomes `healthy` only after `db.hello().isWritablePrimary` is true.
+- **Connecting from the host (Hybrid Mode)**: Because the replica set member hostname is `database:27017` inside Docker DNS, host tools (`node app.js`, MongoDB Compass, `mongosh`) should append `?directConnection=true`:
+  ```text
+  mongodb://localhost:27017/lms?directConnection=true
+  ```
+
+For external managed MongoDB (e.g., MongoDB Atlas or a self-managed replica set), supply the full replica set URI (`mongodb+srv://...` or `mongodb://host1,host2/lms?replicaSet=rs0`) in `DB_URL`.
+
+---
+
+## 4. Persistent Volumes & Coordinated Backup / Restore
+
+Two named Docker volumes hold all durable state:
+
+| Volume | Container Mount | Contents |
+| --- | --- | --- |
+| `mongo_data` | `/data/db` (`mern_mongodb`) | All 15 MongoDB collections, including `FileAsset` metadata (`storageKey`), `PendingDeletion` queue, `User`, `Course`, `Quiz`, `Submission`, `AuditLog`, and `PlatformSettings`. |
+| `media_data` | `/usr/src/app/uploads` (`mern_backend`) | Local protected media blobs (`tmp/` staging directory and `files/` promoted UUID-keyed assets). |
+
+> [!IMPORTANT]
+> **Coordinate DB and disk backups together.** `FileAsset` documents in MongoDB reference files on disk by `storageKey`. If you restore a MongoDB snapshot newer than your `media_data` backup, requests return `404 File not found`. If you restore older MongoDB metadata over newer disk blobs, `mediaReaperService` will eventually delete unreferenced blobs in `files/` older than 1 hour (`ORPHAN_MAX_AGE_MS`). For maximum consistency, briefly stop `backend` during backup/restore (or take atomic filesystem + DB snapshots together).
+
+### Backup Procedure (Linux / macOS / WSL / Docker host)
+
+```bash
+BACKUP_DIR="./backups/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$BACKUP_DIR"
+
+# 1. Pause writes so FileAsset metadata and files/ stay consistent
+docker compose stop backend
+
+# 2. Dump MongoDB (all collections in the lms database)
+docker compose exec -T database mongodump --db lms --archive --gzip > "$BACKUP_DIR/mongo-lms.archive.gz"
+
+# 3. Archive media_data volume
+docker run --rm \
+  -v "$(docker volume ls -q -f name=media_data | head -n 1):/uploads:ro" \
+  -v "$(pwd)/$BACKUP_DIR:/backup" \
+  alpine tar -czf /backup/media_data.tar.gz -C /uploads .
+
+# 4. Resume API
+docker compose start backend
+```
+
+*(Note: verify the exact Compose-prefixed volume name with `docker volume ls` — typically `<project_dir>_media_data`.)*
+
+### Restore Procedure
+
+```bash
+BACKUP_DIR="./backups/<timestamp>"
+MEDIA_VOL="<project_dir>_media_data"
+
+docker compose stop backend
+
+# 1. Restore MongoDB archive (replaces existing lms collections)
+docker compose exec -T database mongorestore --drop --archive --gzip < "$BACKUP_DIR/mongo-lms.archive.gz"
+
+# 2. Restore media_data contents and preserve node:node (1000:1000) ownership
+docker run --rm \
+  -v "${MEDIA_VOL}:/uploads" \
+  -v "$(pwd)/$BACKUP_DIR:/backup:ro" \
+  alpine sh -c "rm -rf /uploads/* && tar -xzf /backup/media_data.tar.gz -C /uploads && mkdir -p /uploads/tmp /uploads/files && chown -R 1000:1000 /uploads"
+
+docker compose start backend
+```
+
+Verify post-restore health by checking `docker compose logs backend`, listing `/admin/courses`, and playing back an uploaded video/PDF.
+
+---
+
+## 5. Non-Root Container & `UPLOAD_ROOT` Layout
+
+[`backend/Dockerfile`](../backend/Dockerfile) runs the Node 22 process as the unprivileged `node` user:
+
+```dockerfile
+RUN mkdir -p /usr/src/app/logs /usr/src/app/uploads/tmp /usr/src/app/uploads/files \
+    && chown -R node:node /usr/src/app/logs /usr/src/app/uploads
+
+ENV UPLOAD_ROOT=/usr/src/app/uploads
+USER node
+```
+
+Directory contract inside `UPLOAD_ROOT` (managed by `backend/src/services/storageService.js`):
+
+- `${UPLOAD_ROOT}/tmp/` — Multer streams incoming multipart uploads here (`<uuid>.tmp`). Failed or aborted uploads are cleaned up immediately; orphaned `.tmp` files older than `2 hours` are swept by `mediaReaperService`.
+- `${UPLOAD_ROOT}/files/` — After magic-byte validation (`pdf`, `png`, `jpg`/`jpeg`, `webp`, `mp4`) and size checks against `PlatformSettings` (`maxVideoSizeMB` default `250`, max `2048`; `maxDocumentSizeMB` default `25`, max `250`; `maxImageSizeMB` default `10`, max `50`), files are atomically renamed (`fs.rename`) into `files/<uuid>.<ext>`.
+- **Disk headroom guard**: `uploadPrecheckMiddleware.js` rejects uploads with HTTP `503` if free space on `UPLOAD_ROOT` drops below `256 MB` (`MIN_FREE_DISK_BYTES`).
+- **Logs directory**: `/usr/src/app/logs` holds rotating Winston files (`error.log` and `combined.log`, `10 MB` max size, `5` tailable files each). If you bind-mount a host directory to `/usr/src/app/uploads` or `/usr/src/app/logs`, ensure UID/GID `1000:1000` (`node:node`) owns it and has write permissions.
+
+---
+
+## 6. Nginx Reverse Proxy Contract
+
+[`frontend/nginx.conf`](../frontend/nginx.conf) serves the compiled SPA and proxies `/api/` to `backend:8000`:
+
+| Directive | Value | Why It Matters |
+| --- | --- | --- |
+| `resolver` | `127.0.0.11 valid=30s ipv6=off` + `set $backend_upstream http://backend:8000` | Resolves Docker's internal DNS dynamically so recreating `backend` does not leave Nginx pointing at a stale container IP. |
+| `client_max_body_size` | `2055m` | Matches the maximum configurable `PlatformSettings.maxVideoSizeMB` (`2048 MB`) plus `1 MB` multipart overhead and extra headroom. |
+| `proxy_request_buffering` | `off` | Streams large uploads directly to Express/Multer instead of buffering 2 GB files in Nginx temp storage. |
+| `proxy_buffering` | `off` | Enables immediate low-latency `HTTP 206 Partial Content` video range streaming and streaming UTF-8 BOM CSV exports. |
+| `proxy_http_version` | `1.1` | Clean HTTP/1.1 upstream connections for streaming and range requests. |
+| `proxy_read_timeout`, `proxy_send_timeout`, `client_body_timeout` | `300s` | Prevents premature `504 Gateway Timeout` during slow multi-hundred-MB uploads or long downloads. |
+| `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto` | Standard Nginx vars | Required for Express `trust proxy` (`TRUST_PROXY`), accurate per-IP rate limiting (`express-rate-limit`), and `req.secure` detection behind TLS. |
+| `try_files` (`location /`) | `$uri $uri/ /index.html` | Serves client-side React Router paths (`/courses`, `/admin`, `/instructor`, `/reset-password/:token`, etc.) on full page reloads. |
+
+If you place an outer TLS reverse proxy (Caddy, Traefik, Cloudflare, AWS ALB, host Nginx) in front of `mern_frontend`, preserve `X-Forwarded-For` and `X-Forwarded-Proto: https`, increase `TRUST_PROXY` to match the total proxy hop count (e.g., `2` for outer proxy -> `mern_frontend` -> `mern_backend`, or `loopback,uniquelocal`), and match the `2055m` body size and `300s` timeouts on the outer proxy as well.
+
+---
+
+## 7. HTTPS / TLS Production Checklist
+
+Complete every item before exposing Foundry LMS to real users:
+
+- [ ] **Terminate TLS** at an outer reverse proxy or load balancer with valid certificates and HTTP-to-HTTPS redirects.
+- [ ] **Set `NODE_ENV=production`** in `backend/.env` (enforces MongoDB replica set transactions, sets Winston level to `info`, enables `req.secure`-aware cookies).
+- [ ] **Set `COOKIE_SECURE=true`** when all traffic arrives over HTTPS so `lms_media` cookies carry the `Secure` flag.
+- [ ] **Configure `TRUST_PROXY` accurately** (`1` for a single proxy hop, `2` for outer TLS proxy + `mern_frontend`, or `loopback,uniquelocal` for private proxy subnets) so `req.ip` and `req.secure` cannot be spoofed and rate limiting keys by real client IP.
+- [ ] **Set `CLIENT_URL`** to the exact public HTTPS origin (e.g., `https://lms.example.com`) with no trailing slash so CORS and password reset links work properly.
+- [ ] **Generate a strong `JWT_SECRET`** (at least 64 random hex/base64 characters). Never reuse example values.
+- [ ] **Rotate the seeded `ADMIN_PASSWORD`** immediately after first login (and update or remove the default password from `.env` once seeded; `seedAdmin` skips creating a new `super_admin` if one already exists).
+- [ ] **Restrict MongoDB port `27017`**: remove public exposure or restrict to loopback/private VPC firewall rules, and enable MongoDB authentication for non-isolated networks.
+- [ ] **Verify `UPLOAD_ROOT` disk capacity & backups**: provision headroom above expected media volume (`uploadPrecheckMiddleware` enforces a `256 MB` minimum free space floor) and schedule coordinated `mongo_data` + `media_data` backups.
+- [ ] **Configure SMTP** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) so password reset and staff onboarding emails are delivered instead of mock-logged.
+- [ ] **Adjust `PlatformSettings` in `/admin`**: review `allowPublicRegistration`, `maxVideoSizeMB`, `maxDocumentSizeMB`, and `maxImageSizeMB`.
+
+---
+
+## 8. SMTP Email Configuration & Dev Fallback
+
+Email delivery is handled by [`backend/src/services/emailService.js`](../backend/src/services/emailService.js) using Nodemailer:
+
+- **Enabled only when all 4 credentials are non-empty**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASS`.
+- **TLS behavior**:
+  - `SMTP_PORT=465` → implicit TLS (`secure: true`, `requireTLS: false`).
+  - Any other port (e.g., `587`) → STARTTLS required (`secure: false`, `requireTLS: true`).
+- **Sender address**: `SMTP_FROM` (falls back to `"LMS Support" <noreply@example.com>` for password resets and `"Foundry LMS" <noreply@example.com>` for staff onboarding).
+- **Development mock fallback**: If any of the 4 credentials is missing, Nodemailer is bypassed and the service logs via Winston (`logger.info`):
+  - Password reset: `MOCK EMAIL DISPATCHED (No SMTP credentials found) | To: <email> | Link: <resetUrl>`
+  - Staff onboarding: `MOCK STAFF ONBOARDING EMAIL (No SMTP credentials found) | To: <email> | Role: <role> | Login: <loginUrl>` *(the temporary password is returned once in the admin API response modal, not written to logs).*
+- **SMTP outage behavior**: Failed `sendMail` calls log the error and return HTTP `503 Email service temporarily unavailable`. For password resets, `authController.js` rolls back the reset token fields on send failure.
+
+---
+
+## 9. Database Seeding & Admin Bootstrap
+
+On every startup, `backend/app.js` connects to MongoDB and runs `seedAll()` (`backend/src/seed/index.js`), which executes sequentially:
+
+1. **`seedAdmin()`** ([`backend/src/seed/adminSeeder.js`](../backend/src/seed/adminSeeder.js)):
+   - If any `role: "super_admin"` user exists, exits without changes.
+   - Reads `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. Skips if any are missing.
+   - If a user with `ADMIN_EMAIL` already exists with `role: "admin"`, promotes that account to `super_admin` (`isActive: true`).
+   - Otherwise creates the `super_admin` user (`mustChangePassword: false`).
+2. **`seedCourses()`** ([`backend/src/seed/courseSeeder.js`](../backend/src/seed/courseSeeder.js)):
+   - Runs inside `runOptionalTransaction(...)`.
+   - If courses already exist, backfills missing `status` fields to `"published"` and repairs any missing `module.course` / `lesson.module` links.
+   - On an empty database, inserts 7 published demo courses (the first populated with 2 modules and 3 placeholder YouTube lessons) assigned to the first `instructor`, `super_admin`, or `admin` user found.
+
+### Manual Admin Bootstrap (`scripts/createAdmin.js`)
+
+Use [`backend/scripts/createAdmin.js`](../backend/scripts/createAdmin.js) to manually bootstrap or promote the owner account (e.g., if `ADMIN_*` vars were absent on initial boot):
+
+```bash
+# Inside running Docker backend container
+docker compose exec backend node scripts/createAdmin.js
+
+# Or locally from backend/ (note: requires DB_URL, not MONGO_URI)
+cd backend
+node scripts/createAdmin.js
+```
+
+Behavior: connects strictly to `process.env.DB_URL`, looks up `ADMIN_EMAIL`, promotes an existing `admin` to `super_admin` (`isActive: true`), exits silently if a `super_admin` with that email already exists, or creates a new `super_admin` using `ADMIN_NAME` and `ADMIN_PASSWORD`.
+
+---
+
+## 10. Observability, Logging & Graceful Shutdown
+
+### Winston Logs (`backend/src/utils/logger.js`)
+
+- **Levels**: `info` when `NODE_ENV=production`, `debug` otherwise.
+- **Outputs**:
+  - `backend/logs/error.log` (`error` level only, `10 MB` max size, `5` rotated tailable files).
+  - `backend/logs/combined.log` (all logs at current level, `10 MB` max size, `5` rotated tailable files).
+  - Console stdout/stderr (enabled in both dev and prod for `docker compose logs`).
+- **Request Correlation** (`backend/src/middleware/requestLogger.js`):
+  - Every request receives a UUID (`req.id = crypto.randomUUID()`), logged in Morgan HTTP entries and propagated to auth, RBAC, stream, and upload error logs:
+    ```text
+    :client-ip - :user-id [:id] ":method :cleanUrl HTTP/:http-version" :status :res[content-length] - :response-time ms
+    ```
+  - Static `/favicon.ico` requests are skipped.
+- **Sensitive Data Redaction**:
+  - [`sanitizeUrlForLog.js`](../backend/src/utils/sanitizeUrlForLog.js) strips query strings (`?...`) and replaces `/reset-password/<token>` with `/reset-password/[REDACTED]` in HTTP logs, auth error logs, and `mustChangePassword` checks.
+  - `requestLogger.js` additionally scrubs `authorization` and `cookie` header patterns (`authorization=[REDACTED]`, `cookie=[REDACTED]`).
+
+### Log Inspection Commands
+
+```bash
+# Follow backend container logs (last 100 lines)
+docker compose logs -f --tail=100 backend
+
+# Filter by request UUID
+docker compose logs backend | grep "<request-id>"
+
+# Inspect log files inside the backend container
+docker compose exec backend ls -lh /usr/src/app/logs
+docker compose exec backend tail -n 50 /usr/src/app/logs/error.log
+```
+
+```powershell
+# PowerShell 5.1 filtering
+docker compose logs --tail=200 backend | Select-String "error|MOCK|Media reaper"
+```
+
+### Graceful Shutdown & Media Reaper
+
+- When MongoDB connects cleanly, `backend/app.js` starts `mediaReaperService.startMediaReaper()`, which runs every `15 minutes` under the `media_reaper` lease lock (`60s` TTL) to:
+  1. Sweep expired `tmp/` files (`> 2 hours`),
+  2. Claim and delete stale unattached `pending` `FileAsset` records (`> 24 hours`),
+  3. Recover unqueued `deleting` assets (`> 60 seconds`),
+  4. Retry due `PendingDeletion` tombstones,
+  5. Remove orphaned files in `files/` not referenced in `FileAsset` or `PendingDeletion` (`> 1 hour`).
+- On `SIGTERM` or `SIGINT`, `app.js` calls `mediaReaperService.stopMediaReaper()` (clearing the interval) and `server.close(() => process.exit(0))` so in-flight HTTP requests drain cleanly.
+
+---
+
+## 11. CI/CD Pipeline Overview
+
+Automated checks run on every push and pull request targeting `main`:
+
+| Workflow / Config | Trigger | Jobs & Checks |
+| --- | --- | --- |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Push / PR to `main` | **Backend Tests** (`node 22`, `npm ci`, `JWT_SECRET=ci-test-jwt-secret`, `NODE_ENV=test`, `npm run test:coverage` -> Codecov upload flag `backend`). **Frontend Lint, Build & i18n Parity** (`node 22`, `npm ci`, `npm run lint`, `npm run build`, EN/AR key parity script against `frontend/src/i18n/translations.js`). |
+| [`.github/workflows/docker-image.yml`](../.github/workflows/docker-image.yml) | Push / PR to `main` | Builds both `./backend/Dockerfile` (`lms-backend:<timestamp>`) and `./frontend/Dockerfile` (`lms-frontend:<timestamp>`) to verify container builds remain green. |
+| [`codecov.yml`](../codecov.yml) | Upload from `ci.yml` | Tracks `backend/` coverage (`range: "60...90"`, `carryforward: true`, informational project/patch checks, ignores `backend/src/tests/**`, `backend/scripts/**`, `frontend/dist/**`). |
