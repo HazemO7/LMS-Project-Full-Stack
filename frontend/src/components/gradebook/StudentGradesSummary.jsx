@@ -60,6 +60,7 @@ const StudentGradesError = ({ assessmentState, t }) => {
   const handleRetry = () => {
     invokeIfError(hasQuizFailure(state), state.onRetryQuizzes);
     invokeIfError(hasAssignmentFailure(state), state.onRetryAssignments);
+    invokeIfError(Boolean(state.progressLoadFailed), state.onRetryProgress);
   };
 
   return (
@@ -115,9 +116,28 @@ const ProgressBarTrack = ({ value, label }) => {
   );
 };
 
-const StudentKpiStrip = ({ summary, t }) => {
+const ProgressStaleNotice = ({ assessmentState, t }) => {
+  if (!assessmentState?.progressLoadFailed) return null;
+  return (
+    <AlertBanner variant="warning">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span>{t('gradebook.progressLoadError')}</span>
+        <button
+          type="button"
+          onClick={assessmentState.onRetryProgress}
+          className="inline-flex min-h-[36px] items-center rounded-lg border border-[#F59E0B] bg-white px-3 py-1.5 text-xs font-semibold text-[#92400E] hover:bg-[#FFFBEB]"
+        >
+          {t('common.retry')}
+        </button>
+      </div>
+    </AlertBanner>
+  );
+};
+
+const StudentKpiStrip = ({ summary, progressLoadFailed, t }) => {
+  const progressValue = progressLoadFailed ? null : summary.progressPercentage;
   const gradeLabel = formatGradePercentage(summary.overallGradePercentage);
-  const progressLabel = formatGradePercentage(summary.progressPercentage);
+  const progressLabel = formatGradePercentage(progressValue);
   const pointsLabel = `${formatPointsValue(summary.earnedPoints)} / ${formatPointsValue(summary.totalPoints)}`;
 
   return (
@@ -143,7 +163,7 @@ const StudentKpiStrip = ({ summary, t }) => {
         icon={<TrendUp size={18} weight="duotone" aria-hidden="true" />}
         iconBoxClass="bg-[#CCFBF1] text-[#0F766E]"
       >
-        <ProgressBarTrack value={summary.progressPercentage} label={progressLabel} />
+        <ProgressBarTrack value={progressValue} label={progressLabel} />
       </StudentKpiCard>
     </div>
   );
@@ -171,7 +191,6 @@ const AssessmentRowButton = ({ row, isQuiz, onSelect, t }) => (
     <button
       type="button"
       onClick={() => onSelect(row.id)}
-      aria-label={t('gradebook.openAssessmentAria', { title: row.title })}
       className="grid min-h-[58px] w-full grid-cols-1 items-center gap-2 px-4 py-3 text-start transition-colors hover:bg-[#0D9488]/10 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]"
     >
       <div className="min-w-0 text-start">
@@ -301,7 +320,12 @@ export const StudentGradesSummary = ({
 
   return (
     <div className="space-y-6">
-      <StudentKpiStrip summary={summary} t={t} />
+      <ProgressStaleNotice assessmentState={assessmentState} t={t} />
+      <StudentKpiStrip
+        summary={summary}
+        progressLoadFailed={Boolean(assessmentState?.progressLoadFailed)}
+        t={t}
+      />
       <StudentGradesContent
         summary={summary}
         onSelectQuiz={onSelectQuiz}

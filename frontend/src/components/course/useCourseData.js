@@ -155,6 +155,7 @@ export const useCourseData = ({ id, currentUserRole, userLoading }) => {
     assignmentsLoadFailed: assignmentState.assignmentsLoadFailed,
     setAssignmentsError: assignmentState.setAssignmentsError,
     progressData: progressState.progressData,
+    progressLoadFailed: progressState.progressLoadFailed,
     loading: core.loading,
     error: core.error,
     setError: core.setError,

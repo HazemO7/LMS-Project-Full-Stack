@@ -163,6 +163,15 @@ export const useCourseAssignmentState = (id, scopeGenRef, activeCourseIdRef = nu
   };
 };
 
+const applyProgressResult = (pData, setters) => {
+  if (pData) {
+    setters.setProgressData(pData);
+    setters.setProgressLoadFailed(false);
+    return;
+  }
+  setters.setProgressLoadFailed(true);
+};
+
 const runProgressFetch = async ({
   id,
   currentUserRole,
@@ -171,17 +180,21 @@ const runProgressFetch = async ({
   activeCourseIdRef,
   progressReqIdRef,
   setProgressData,
+  setProgressLoadFailed,
 }) => {
   if (!isActiveCourseScope(activeCourseIdRef, id)) return null;
   const reqId = ++progressReqIdRef.current;
   const scopeCheck = { scopeGenRef, reqIdRef: progressReqIdRef, activeCourseIdRef, scopeGen, reqId, id };
   if (currentUserRole !== 'student') {
-    if (isCurrentScopedReq(scopeCheck)) setProgressData(null);
+    if (isCurrentScopedReq(scopeCheck)) {
+      setProgressData(null);
+      setProgressLoadFailed(false);
+    }
     return null;
   }
   const pData = await progressAPI.getCourseProgress(id).catch(() => null);
   if (!isCurrentScopedReq(scopeCheck)) return null;
-  if (pData) setProgressData(pData);
+  applyProgressResult(pData, { setProgressData, setProgressLoadFailed });
   return pData;
 };
 
@@ -195,10 +208,12 @@ export const useCourseProgressState = (
   activeCourseIdRef = null
 ) => {
   const [progressData, setProgressData] = useState(null);
+  const [progressLoadFailed, setProgressLoadFailed] = useState(false);
   const progressReqIdRef = useRef(0);
 
   useEffect(() => {
     setProgressData(null);
+    setProgressLoadFailed(false);
   }, [id]);
 
   const bumpReqId = useCallback(() => {
@@ -207,6 +222,7 @@ export const useCourseProgressState = (
 
   const clearOnDenied = useCallback(() => {
     setProgressData(null);
+    setProgressLoadFailed(false);
   }, []);
 
   const refresh = useCallback(
@@ -219,10 +235,11 @@ export const useCourseProgressState = (
         activeCourseIdRef,
         progressReqIdRef,
         setProgressData,
+        setProgressLoadFailed,
       }),
     [id, currentUserRole, scopeGenRef, activeCourseIdRef]
   );
 
   const actions = useMemo(() => ({ bumpReqId, clearOnDenied, refresh }), [bumpReqId, clearOnDenied, refresh]);
-  return { progressData, refreshProgress: refresh, actions };
+  return { progressData, progressLoadFailed, refreshProgress: refresh, actions };
 };

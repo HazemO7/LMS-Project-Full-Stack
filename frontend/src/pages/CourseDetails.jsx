@@ -581,8 +581,10 @@ const renderGradebookWorkspace = ({
         assignmentsError: data.assignmentsError,
         quizzesLoadFailed: data.quizzesLoadFailed,
         assignmentsLoadFailed: data.assignmentsLoadFailed,
+        progressLoadFailed: data.progressLoadFailed,
         onRetryQuizzes: data.refreshQuizzes,
         onRetryAssignments: data.refreshAssignments,
+        onRetryProgress: data.refreshProgress,
       }}
       refreshVersion={gradebookProps.refreshVersion}
       onSelectQuiz={gradebookProps.onSelectQuiz}
