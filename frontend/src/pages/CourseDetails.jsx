@@ -40,6 +40,7 @@ import { QuizWorkspace } from '../components/quiz/QuizWorkspace';
 import { QuizBuilderModal } from '../components/quiz/QuizBuilderModal';
 import { AssignmentWorkspace } from '../components/assignment/AssignmentWorkspace';
 import { AssignmentModal } from '../components/assignment/AssignmentModal';
+import { CourseGradebookView } from '../components/gradebook/CourseGradebookView';
 import { VideoPlayer } from '../components/media/VideoPlayer';
 import { MarkdownRenderer } from '../components/media/MarkdownRenderer';
 import { LessonAttachmentsSection } from '../components/media/LessonAttachmentsSection';
@@ -550,29 +551,71 @@ const WorkspaceSelectionLoading = ({ panelClass, t }) => (
   </section>
 );
 
-const CourseWorkspaceMain = ({
+const shouldShowGradebook = (nav, data) => Boolean(nav.isGradebookView && !data.accessDenied);
+
+const renderGradebookWorkspace = ({
   courseId,
-  modulesEmpty,
-  focusMode,
   canManage,
   isStudent,
-  mediaSession,
   nav,
   data,
-  quizProps,
-  assignmentProps,
-  lessonProps,
+  gradebookProps,
+  lang,
   t,
   formatCount,
   tServer,
-}) => {
-  const panelClass = getWorkspacePanelClass(focusMode);
+}) => (
+  <div className={getWorkspacePanelClass(false)}>
+    <CourseGradebookView
+      courseId={courseId}
+      course={data.course}
+      canManage={canManage}
+      isStudent={isStudent}
+      quizzes={data.quizzes}
+      assignments={data.assignments}
+      progressData={data.progressData}
+      assessmentState={{
+        quizzesLoaded: data.quizzesLoaded,
+        assignmentsLoaded: data.assignmentsLoaded,
+        quizzesError: data.quizzesError,
+        assignmentsError: data.assignmentsError,
+        quizzesLoadFailed: data.quizzesLoadFailed,
+        assignmentsLoadFailed: data.assignmentsLoadFailed,
+        progressLoadFailed: data.progressLoadFailed,
+        onRetryQuizzes: data.refreshQuizzes,
+        onRetryAssignments: data.refreshAssignments,
+        onRetryProgress: data.refreshProgress,
+      }}
+      refreshVersion={gradebookProps.refreshVersion}
+      onSelectQuiz={gradebookProps.onSelectQuiz}
+      onSelectAssignment={gradebookProps.onSelectAssignment}
+      onBackToCurriculum={nav.closeGradebookView}
+      lang={lang}
+      t={t}
+      formatCount={formatCount}
+      tServer={tServer}
+    />
+  </div>
+);
 
-  if (!nav.isSelectionSettled) {
-    return <WorkspaceSelectionLoading panelClass={panelClass} t={t} />;
-  }
+const renderActiveItemWorkspace = (props) => {
+  const {
+    courseId,
+    canManage,
+    isStudent,
+    mediaSession,
+    nav,
+    data,
+    quizProps,
+    assignmentProps,
+    panelClass,
+    t,
+    formatCount,
+    tServer,
+  } = props;
+  const itemType = nav.activeItem?.type;
 
-  if (nav.activeItem?.type === 'assignment') {
+  if (itemType === 'assignment') {
     return (
       <section aria-label={t('assignment.activeAssignmentAria')} className={panelClass}>
         <div className="p-6 sm:p-8">
@@ -607,7 +650,7 @@ const CourseWorkspaceMain = ({
     );
   }
 
-  if (nav.activeItem?.type === 'quiz') {
+  if (itemType === 'quiz') {
     return (
       <section aria-label={t('quiz.activeQuizAria')} className={panelClass}>
         <div className="p-6 sm:p-8">
@@ -638,18 +681,22 @@ const CourseWorkspaceMain = ({
     );
   }
 
-  return renderLessonWorkspace({
-    courseId,
-    modulesEmpty,
-    focusMode,
-    canManage,
-    isStudent,
-    mediaSession,
-    nav,
-    data,
-    lessonProps,
-    t,
-  });
+  return renderLessonWorkspace(props);
+};
+
+const CourseWorkspaceMain = (props) => {
+  const { focusMode, nav, data, t } = props;
+  const panelClass = getWorkspacePanelClass(focusMode);
+
+  if (shouldShowGradebook(nav, data)) {
+    return renderGradebookWorkspace(props);
+  }
+
+  if (!nav.isSelectionSettled) {
+    return <WorkspaceSelectionLoading panelClass={panelClass} t={t} />;
+  }
+
+  return renderActiveItemWorkspace({ ...props, panelClass });
 };
 
 const handleSavedAssessment = ({
@@ -752,7 +799,7 @@ const CourseModals = ({
 export const CourseDetails = () => {
   const { id } = useParams();
   const { currentUser, userLoading } = useAuth();
-  const { t, formatCount, tServer } = useLanguage();
+  const { lang, t, formatCount, tServer } = useLanguage();
   const { addToast } = useToast();
 
   const data = useCourseData({ id, currentUserRole: currentUser?.role, userLoading });
@@ -794,6 +841,7 @@ export const CourseDetails = () => {
   const [editingAssignment, setEditingAssignment] = useState(null);
   const [quizRefreshVersion, setQuizRefreshVersion] = useState(0);
   const [assignmentRefreshVersion, setAssignmentRefreshVersion] = useState(0);
+  const [structureVersion, setStructureVersion] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -850,6 +898,7 @@ export const CourseDetails = () => {
     data.setError('');
     try {
       await executeTargetDelete({ deleteTarget, data, addToast, t });
+      setStructureVersion((prev) => prev + 1);
       if (isStudent) {
         await data.refreshProgress();
       }
@@ -866,18 +915,25 @@ export const CourseDetails = () => {
 
   const courseId = data.course._id || data.course.id;
   const mobileSummary = buildMobileSummary(nav, formatCount);
+  const effectiveFocusMode = focusMode && !nav.isGradebookView;
+  const gradebookRefreshVersion = `${quizRefreshVersion}:${assignmentRefreshVersion}:${structureVersion}`;
 
   return (
     <div>
       <CourseHeader
         course={data.course}
         canManage={canManage}
+        isStudent={isStudent}
         accessDenied={data.accessDenied}
         progressData={data.progressData}
         completedCount={data.progressData?.completedCount ?? 0}
         totalLessons={data.progressData?.totalLessons ?? nav.lessonCount}
         percentage={data.progressData?.percentage ?? 0}
-        focusMode={focusMode}
+        focusMode={effectiveFocusMode}
+        isGradebookView={nav.isGradebookView}
+        onToggleGradebook={() =>
+          nav.isGradebookView ? nav.closeGradebookView() : nav.openGradebookView()
+        }
         onToggleFocusMode={() => setFocusMode((prev) => !prev)}
         onEditCourse={() => setShowEditModal(true)}
         onAddModule={() => setShowModuleModal(true)}
@@ -926,7 +982,7 @@ export const CourseDetails = () => {
                 canManage={canManage}
                 isStudent={isStudent}
                 hasProgress={Boolean(data.progressData)}
-                focusMode={focusMode}
+                focusMode={effectiveFocusMode}
                 selectedLessonId={nav.selectedLessonId}
                 selectedQuizId={nav.selectedQuizId}
                 selectedAssignmentId={nav.selectedAssignmentId}
@@ -973,7 +1029,7 @@ export const CourseDetails = () => {
               <CourseWorkspaceMain
                 courseId={courseId}
                 modulesEmpty={modules.length === 0}
-                focusMode={focusMode}
+                focusMode={effectiveFocusMode}
                 canManage={canManage}
                 isStudent={isStudent}
                 mediaSession={mediaSession}
@@ -1021,6 +1077,18 @@ export const CourseDetails = () => {
                     }),
                   onToggleComplete: handleToggleComplete,
                 }}
+                gradebookProps={{
+                  refreshVersion: gradebookRefreshVersion,
+                  onSelectQuiz: (quizId) => {
+                    nav.selectQuiz(quizId, true);
+                    setMobileSyllabusOpen(false);
+                  },
+                  onSelectAssignment: (assignmentId) => {
+                    nav.selectAssignment(assignmentId, true);
+                    setMobileSyllabusOpen(false);
+                  },
+                }}
+                lang={lang}
                 t={t}
                 formatCount={formatCount}
                 tServer={tServer}
@@ -1069,9 +1137,13 @@ export const CourseDetails = () => {
             setAssignmentModuleId(null);
           },
           onCloseDelete: () => !deleting && setDeleteTarget(null),
-          onModuleCreated: (newMod) => data.setCourse((prev) => appendModuleToCourse(prev, newMod)),
+          onModuleCreated: (newMod) => {
+            data.setCourse((prev) => appendModuleToCourse(prev, newMod));
+            setStructureVersion((prev) => prev + 1);
+          },
           onLessonCreated: (newLesson, moduleId) => {
             data.setCourse((prev) => appendLessonToCourse(prev, moduleId, newLesson));
+            setStructureVersion((prev) => prev + 1);
             const newId = newLesson._id || newLesson.id;
             if (newId) nav.selectLesson(newId);
           },
@@ -1081,10 +1153,14 @@ export const CourseDetails = () => {
               ...updated,
               modules: prev?.modules || updated.modules,
             })),
-          onModuleUpdated: (updatedMod) =>
-            data.setCourse((prev) => updateModuleInCourse(prev, updatedMod)),
-          onLessonUpdated: (updatedLesson) =>
-            data.setCourse((prev) => updateLessonInCourse(prev, updatedLesson)),
+          onModuleUpdated: (updatedMod) => {
+            data.setCourse((prev) => updateModuleInCourse(prev, updatedMod));
+            setStructureVersion((prev) => prev + 1);
+          },
+          onLessonUpdated: (updatedLesson) => {
+            data.setCourse((prev) => updateLessonInCourse(prev, updatedLesson));
+            setStructureVersion((prev) => prev + 1);
+          },
           onQuizSaved: (savedQuiz, isEdit) =>
             handleSavedAssessment({
               savedItem: savedQuiz,

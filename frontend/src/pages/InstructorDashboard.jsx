@@ -110,7 +110,7 @@ const getPendingSlice = (pendingData) => ({
 
 export const InstructorDashboard = () => {
   const { currentUser } = useAuth();
-  const { lang, t, tServer } = useLanguage();
+  const { lang, t, formatCount, tServer } = useLanguage();
   const canUseAllScope = isAdminOrSuper(currentUser);
   const studio = useInstructorDashboard({ canUseAllScope });
   const isRefreshing = studio.dashboardLoading || studio.pendingLoading;
@@ -165,6 +165,7 @@ export const InstructorDashboard = () => {
           onPageChange={studio.setCoursesPage}
           lang={lang}
           t={t}
+          formatCount={formatCount}
           tServer={tServer}
         />
       </div>

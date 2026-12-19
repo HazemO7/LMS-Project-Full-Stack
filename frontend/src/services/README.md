@@ -1,7 +1,7 @@
 # API Services
 
 ## Overview
-Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed resource wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `quizzesAPI`, `assignmentsAPI`, `progressAPI`, `usersAPI`, `adminAPI`, `instructorAPI`) over `fetch` and `XMLHttpRequest`.
+Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed resource wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `quizzesAPI`, `assignmentsAPI`, `progressAPI`, `usersAPI`, `adminAPI`, `instructorAPI`, `gradebookAPI`) plus the `downloadBlob` helper over `fetch` and `XMLHttpRequest`.
 
 ## Interface
 - `[api.js:authAPI]`: Exported object with async methods `login(credentials)`, `register(userData)`, `logout(tokenOverride)`, `forgotPassword(email)`, `resetPassword(token, password)`, `changePassword({ currentPassword, newPassword })`.
@@ -15,6 +15,8 @@ Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed r
 - `[api.js:usersAPI]`: Exported object with async methods `getMe()`, `updateMe(userData)`.
 - `[api.js:adminAPI]`: Exported object with async methods `getStats()`, `getUsers({ page = 1, limit = 10, role = 'all', status = 'all', search = '', cursor = '', cursorMode = false } = {})`, `createUser(payload)`, `updateUserRole(userId, role)`, `updateUserStatus(userId, payload)`, `deleteUser(userId)`, `getCourses({ page = 1, limit = 10, search = '' } = {})`, `transferCourse(courseId, newInstructorId)`, `getCourseEnrollments(courseId)`, `enrollUser(courseId, payload)`, `unenrollUser(courseId, userId)`, `getSettings()`, `updateSettings(payload)`, `getAuditLogs({ page = 1, limit = 15, action = 'all' } = {})`.
 - `[api.js:instructorAPI]`: Exported object with async methods `getDashboard({ scope = 'mine', status = 'all', page = 1, limit = 25 } = {})` (`GET /instructor/dashboard`) and `getPendingSubmissions({ scope = 'mine', courseId = '', page = 1, limit = 25 } = {})` (`GET /instructor/pending-submissions`).
+- `[api.js:downloadBlob]`: Exported async function `(path, fallbackFilename = 'download.csv', fallbackError = 'Failed to download file')` returning `Promise<{ blob, filename }>`.
+- `[api.js:gradebookAPI]`: Exported object with async methods `getCourseGradebook(courseId, { page = 1, limit = 25, search = '', sort = 'enrolled_desc' } = {})` (`GET /courses/:id/gradebook`) and `exportCourseGradebookCsv(courseId, fallbackFilename = 'gradebook.csv')` (`GET /courses/:id/gradebook/export` via `downloadBlob`).
 
 ## Invariants
 - `[api.js:BASE_URL]`: Defaults to `'/api'` when `import.meta.env.VITE_API_URL` is falsy.
@@ -26,9 +28,11 @@ Centralized HTTP client module (`frontend/src/services/api.js`) exposing typed r
 - `[api.js:quizzesAPI]` & `[api.js:assignmentsAPI]`: URL-encode IDs via `encodeURIComponent` and attach `getHeaders()` on all quiz, attempt, assignment, submission, and grading endpoints; `submitAttempt` sends `{ answers }` via `POST`; `listSubmissions` passes `status` query parameter defaulting to `'all'`.
 - `[api.js:adminAPI.getUsers]`: Appends `cursor` query parameter only when `cursor` is truthy and `cursorMode=true` only when `cursorMode` is truthy.
 - `[api.js:instructorAPI]`: Uses `requestJson`, `getHeaders()`, and `URLSearchParams` (via `buildQueryString` / `hasQueryValue`), omitting `undefined`, `null`, and `''` query parameters so resetting filters (e.g., `courseId: ''`) never sends empty query strings.
+- `[api.js:downloadBlob]`: Uses `BASE_URL`, `customFetch`, and `parseError` on `!res.ok` (so JSON error responses such as `403`, `413`, and `429` reject with `err.status` and message); sends `Accept: 'text/csv, application/json'` and `Authorization: 'Bearer <token>'` when `localStorage.getItem('token')` is truthy while strictly omitting `'Content-Type': 'application/json'`; extracts `filename` from `Content-Disposition` by trying RFC 5987 `filename*=` first (stripping outer quotes and running `decodeURIComponent` inside `try/catch`, skipping empty/invalid values), then quoted/unquoted `filename=`, then `fallbackFilename`.
+- `[api.js:gradebookAPI]`: URL-encodes `courseId` via `encodeURIComponent`; `getCourseGradebook` ignores explicit `undefined`/`null` option values (`mergeDefinedOptions` preserving defaults `page = 1`, `limit = 25`, `search = ''`, `sort = 'enrolled_desc'`), trims `search` before passing it to `buildQueryString` (omitting empty or whitespace-only searches), and uses `requestJson` + `getHeaders()`; `exportCourseGradebookCsv` delegates to `downloadBlob` with fallback error `'Failed to export course gradebook'`.
 
 ## Side Effects
-- `[api.js:getHeaders]`, `[api.js:filesAPI.upload]`, & `[api.js:filesAPI.uploadSubmission]`: Read `'token'` from `window.localStorage` via `localStorage.getItem('token')`.
+- `[api.js:getHeaders]`, `[api.js:getBlobHeaders]`, `[api.js:filesAPI.upload]`, & `[api.js:filesAPI.uploadSubmission]`: Read `'token'` from `window.localStorage` via `localStorage.getItem('token')`.
 - `[api.js:customFetch]`, `[api.js:filesAPI.upload]`, `[api.js:filesAPI.uploadSubmission]`, & `[api.js:createStallWatchdog]`: Perform outbound HTTP requests via `fetch()` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) and `XMLHttpRequest` (`POST`) against `BASE_URL` endpoints, and schedule/clear inactivity timeout timers via `window.setTimeout` / `window.clearTimeout`.
 
 ## Verification
