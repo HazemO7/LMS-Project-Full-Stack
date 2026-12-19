@@ -1,7 +1,7 @@
 # Components
 
 ## Overview
-Shared React layout, navigation, route-guard, preview, and curriculum-authoring modal components under `frontend/src/components`, plus specialized subpackages for administrative dashboards, assignments and grading, course catalog and curriculum views, instructor studio, media handling, quiz authoring/taking, user profile editing, and reusable UI primitives.
+Shared React layout, navigation, route-guard, preview, and curriculum-authoring modal components under `frontend/src/components`, plus specialized subpackages for administrative dashboards, assignments and grading, course catalog and curriculum views, course gradebook and student grades, instructor studio, media handling, quiz authoring/taking, user profile editing, and reusable UI primitives.
 
 ## Interface
 - `[AuthShell.jsx:AuthShell]`: Exported React layout component accepting `{ title, subtitle, asideTitle, asideBody, asidePoints = [], children }`.
