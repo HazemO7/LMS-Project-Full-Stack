@@ -7,6 +7,7 @@ import {
   ClockCountdown,
   ListChecks,
   Plus,
+  Table,
   UsersThree,
 } from '@phosphor-icons/react';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
@@ -273,13 +274,20 @@ const InstructorCourseCard = ({ course, scope, lang, t }) => {
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-[#CCFBF1] bg-[#F0FDFA]/55 px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#CCFBF1] bg-[#F0FDFA]/55 px-5 py-3">
         <Link
           to={`/course/${encodeURIComponent(meta.id)}`}
           className="inline-flex min-h-[40px] items-center gap-1.5 py-1 text-sm font-semibold text-[#0F766E] transition-colors hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
         >
           {t('instructor.openCourseCta')}
           <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
+        </Link>
+        <Link
+          to={`/course/${encodeURIComponent(meta.id)}?view=gradebook`}
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] transition-colors hover:border-[#0D9488] hover:bg-[#0D9488]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+        >
+          <Table size={14} weight="duotone" aria-hidden="true" />
+          {t('instructor.gradebookCta')}
         </Link>
       </div>
     </article>

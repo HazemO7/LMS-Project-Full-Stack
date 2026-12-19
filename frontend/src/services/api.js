@@ -416,6 +416,66 @@ const buildQueryString = (entries) => {
   return params.toString();
 };
 
+const getBlobHeaders = () => {
+  const token = localStorage.getItem('token');
+  return {
+    Accept: 'text/csv, application/json',
+    ...(token && { Authorization: `Bearer ${token}` }),
+  };
+};
+
+const stripOuterQuotes = (value) => value.trim().replace(/^"(.*)"$/, '$1').trim();
+
+const tryDecodeUriComponent = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return '';
+  }
+};
+
+const parseFilenameStar = (disposition) => {
+  const rawMatch = disposition.match(/filename\*\s*=\s*([^;\r\n]+)/i);
+  if (!rawMatch) return '';
+  const unquoted = stripOuterQuotes(rawMatch[1]);
+  const valueMatch = unquoted.match(/^(?:[^';\s]*'[^';\s]*')?(.*)$/);
+  if (!valueMatch) return '';
+  const cleaned = stripOuterQuotes(valueMatch[1]);
+  if (!cleaned) return '';
+  return tryDecodeUriComponent(cleaned).trim();
+};
+
+const parsePlainFilename = (disposition) => {
+  const quoted = disposition.match(/(?:^|;\s*)filename\s*=\s*"([^"\r\n]+)"/i);
+  if (quoted && quoted[1].trim()) return quoted[1].trim();
+  const unquoted = disposition.match(/(?:^|;\s*)filename\s*=\s*([^;\r\n"]+)/i);
+  if (unquoted && unquoted[1].trim()) return unquoted[1].trim();
+  return '';
+};
+
+const extractContentDispositionFilename = (disposition, fallbackFilename) => {
+  const header = String(disposition || '');
+  return parseFilenameStar(header) || parsePlainFilename(header) || fallbackFilename;
+};
+
+export const downloadBlob = async (
+  path,
+  fallbackFilename = 'download.csv',
+  fallbackError = 'Failed to download file'
+) => {
+  const res = await customFetch(`${BASE_URL}${path}`, {
+    method: 'GET',
+    headers: getBlobHeaders(),
+  });
+  if (!res.ok) throw await parseError(res, fallbackError);
+  const blob = await res.blob();
+  const filename = extractContentDispositionFilename(
+    res.headers.get('Content-Disposition') || '',
+    fallbackFilename
+  );
+  return { blob, filename };
+};
+
 export const instructorAPI = {
   getDashboard: ({ scope = 'mine', status = 'all', page = 1, limit = 25 } = {}) => {
     const query = buildQueryString([
@@ -443,4 +503,45 @@ export const instructorAPI = {
       'Failed to load pending submissions'
     );
   },
+};
+
+const GRADEBOOK_QUERY_DEFAULTS = {
+  page: 1,
+  limit: 25,
+  search: '',
+  sort: 'enrolled_desc',
+};
+
+const mergeDefinedOptions = (defaults, options) => {
+  const merged = { ...defaults };
+  for (const [key, value] of Object.entries(options || {})) {
+    if (value !== undefined && value !== null) merged[key] = value;
+  }
+  return merged;
+};
+
+const buildGradebookQuery = (options) => {
+  const opts = mergeDefinedOptions(GRADEBOOK_QUERY_DEFAULTS, options);
+  const trimmedSearch = opts.search ? String(opts.search).trim() : '';
+  return buildQueryString([
+    ['page', opts.page],
+    ['limit', opts.limit],
+    ['search', trimmedSearch],
+    ['sort', opts.sort],
+  ]);
+};
+
+export const gradebookAPI = {
+  getCourseGradebook: (courseId, options) =>
+    requestJson(
+      `/courses/${encodeURIComponent(courseId)}/gradebook?${buildGradebookQuery(options)}`,
+      { headers: getHeaders() },
+      'Failed to load course gradebook'
+    ),
+  exportCourseGradebookCsv: (courseId, fallbackFilename = 'gradebook.csv') =>
+    downloadBlob(
+      `/courses/${encodeURIComponent(courseId)}/gradebook/export`,
+      fallbackFilename,
+      'Failed to export course gradebook'
+    ),
 };

@@ -295,6 +295,11 @@ const shouldStripStraySubmission = (matchedUrlItem, urlSelection) => {
   return !isMatchingUrlAssignment(matchedUrlItem, urlSelection.urlAssignmentId);
 };
 
+const isAutoPinBlocked = (urlSelection, quizzesLoaded, assignmentsLoaded) => {
+  if (urlSelection.urlView === 'gradebook') return true;
+  return !quizzesLoaded || !assignmentsLoaded;
+};
+
 const resolveAutoPinParams = ({
   urlSelection,
   matchedUrlItem,
@@ -304,7 +309,7 @@ const resolveAutoPinParams = ({
   quizzesError,
   assignmentsError,
 }) => {
-  if (!quizzesLoaded || !assignmentsLoaded) return null;
+  if (isAutoPinBlocked(urlSelection, quizzesLoaded, assignmentsLoaded)) return null;
   if (!matchedUrlItem) {
     return resolveUnmatchedPinParams(urlSelection, activeItem, { quizzesError, assignmentsError });
   }
@@ -329,6 +334,7 @@ const buildNavOutputs = ({
   prevItem,
   nextItem,
   isSelectionSettled,
+  isGradebookView,
   selectedSubmissionId,
   actions,
 }) => ({
@@ -337,6 +343,7 @@ const buildNavOutputs = ({
   prevItem,
   nextItem,
   isSelectionSettled,
+  isGradebookView,
   selectedLessonId: getSelectedIdForType(activeItem, 'lesson'),
   selectedQuizId: getSelectedIdForType(activeItem, 'quiz'),
   selectedAssignmentId: getSelectedIdForType(activeItem, 'assignment'),
@@ -348,6 +355,7 @@ const buildNavOutputs = ({
 });
 
 const readUrlSelection = (searchParams) => ({
+  urlView: searchParams.get('view') || '',
   urlAssignmentId: searchParams.get('assignment'),
   urlQuizId: searchParams.get('quiz'),
   urlLessonId: searchParams.get('lesson'),
@@ -392,7 +400,25 @@ const useCurriculumActions = (setSearchParams) => {
     );
   }, [setSearchParams]);
 
-  return { selectItem, selectLesson, selectQuiz, selectAssignment, clearSubmissionParam };
+  const openGradebookView = useCallback(
+    (shouldScroll = false) => {
+      setSearchParams({ view: 'gradebook' }, { replace: true });
+      if (shouldScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [setSearchParams]
+  );
+
+  return useMemo(
+    () => ({
+      selectItem,
+      selectLesson,
+      selectQuiz,
+      selectAssignment,
+      clearSubmissionParam,
+      openGradebookView,
+    }),
+    [selectItem, selectLesson, selectQuiz, selectAssignment, clearSubmissionParam, openGradebookView]
+  );
 };
 
 const useAutoPinSelection = ({
@@ -433,21 +459,63 @@ const useAutoPinSelection = ({
 const resolveSelectionState = ({
   items,
   urlSelection,
-  progressData,
+  fallbackItem,
   quizzesLoaded,
   assignmentsLoaded,
 }) => {
+  const isGradebookView = urlSelection.urlView === 'gradebook';
   const areQuizzesLoaded = quizzesLoaded !== false;
   const areAssignmentsLoaded = assignmentsLoaded !== false;
+  if (isGradebookView) {
+    return {
+      isGradebookView: true,
+      areQuizzesLoaded,
+      areAssignmentsLoaded,
+      matchedUrlItem: null,
+      activeItem: null,
+      isSelectionSettled: true,
+    };
+  }
   const matchedUrlItem = findUrlMatchedItem(items, urlSelection);
-  const activeItem = matchedUrlItem || resolveInitialItem(items, progressData || null);
+  const activeItem = matchedUrlItem || fallbackItem;
   const isSelectionSettled =
     Boolean(matchedUrlItem) || (areQuizzesLoaded && areAssignmentsLoaded);
-  return { areQuizzesLoaded, areAssignmentsLoaded, matchedUrlItem, activeItem, isSelectionSettled };
+  return {
+    isGradebookView: false,
+    areQuizzesLoaded,
+    areAssignmentsLoaded,
+    matchedUrlItem,
+    activeItem,
+    isSelectionSettled,
+  };
+};
+
+const resolveNavViewDetails = (selection, items, urlSelection) => {
+  if (selection.isGradebookView) {
+    return { prevItem: null, nextItem: null, selectedSubmissionId: null };
+  }
+  const { prevItem, nextItem } = getAdjacentItems(items, selection.activeItem);
+  return {
+    prevItem,
+    nextItem,
+    selectedSubmissionId: getSelectedSubmissionId(selection.activeItem, urlSelection),
+  };
+};
+
+const useCloseGradebookView = (fallbackItem, selectItem, setSearchParams) => {
+  const fallbackType = fallbackItem?.type || null;
+  const fallbackId = fallbackItem?.id || null;
+  return useCallback(() => {
+    if (fallbackType && fallbackId) {
+      selectItem(fallbackType, fallbackId, true);
+      return;
+    }
+    setSearchParams({}, { replace: true });
+  }, [fallbackType, fallbackId, selectItem, setSearchParams]);
 };
 
 /**
- * Manages ?lesson=, ?quiz=, ?assignment=, and ?submission= selection and unified Prev/Next traversal.
+ * Manages ?view=gradebook, ?lesson=, ?quiz=, ?assignment=, and ?submission= selection and unified Prev/Next traversal.
  */
 export const useCurriculumNavigation = ({
   modules = [],
@@ -466,10 +534,14 @@ export const useCurriculumNavigation = ({
     () => flattenCurriculumItems(modules, quizzes, assignments),
     [modules, quizzes, assignments]
   );
+  const fallbackItem = useMemo(
+    () => resolveInitialItem(items, progressData || null),
+    [items, progressData]
+  );
   const selection = resolveSelectionState({
     items,
     urlSelection,
-    progressData,
+    fallbackItem,
     quizzesLoaded,
     assignmentsLoaded,
   });
@@ -486,8 +558,12 @@ export const useCurriculumNavigation = ({
   });
 
   const actions = useCurriculumActions(setSearchParams);
-  const { prevItem, nextItem } = getAdjacentItems(items, selection.activeItem);
-  const selectedSubmissionId = getSelectedSubmissionId(selection.activeItem, urlSelection);
+  const closeGradebookView = useCloseGradebookView(fallbackItem, actions.selectItem, setSearchParams);
+  const { prevItem, nextItem, selectedSubmissionId } = resolveNavViewDetails(
+    selection,
+    items,
+    urlSelection
+  );
 
   return buildNavOutputs({
     items,
@@ -495,7 +571,8 @@ export const useCurriculumNavigation = ({
     prevItem,
     nextItem,
     isSelectionSettled: selection.isSelectionSettled,
+    isGradebookView: selection.isGradebookView,
     selectedSubmissionId,
-    actions,
+    actions: { ...actions, closeGradebookView },
   });
 };

@@ -47,11 +47,13 @@ const runScopedListFetch = async ({
     if (!isCurrentScopedReq(scopeCheck)) return false;
     setters.setItems(filterDeletedItems(normalizeArrayResponse(res), deletedIdsRef.current));
     setters.setError('');
+    setters.setLoadFailed(false);
     setters.setLoaded(true);
     return true;
   } catch (err) {
     if (!isCurrentScopedReq(scopeCheck)) return false;
     setters.setError(formatLoadError(err, fallbackError));
+    setters.setLoadFailed(true);
     setters.setLoaded(true);
     return false;
   }
@@ -61,6 +63,7 @@ const useScopedListState = ({ id, scopeGenRef, activeCourseIdRef, fetchFn, fallb
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const reqIdRef = useRef(0);
   const deletedIdsRef = useRef(new Set());
 
@@ -75,7 +78,7 @@ const useScopedListState = ({ id, scopeGenRef, activeCourseIdRef, fetchFn, fallb
         deletedIdsRef,
         fetchFn,
         fallbackError,
-        setters: { setItems, setError, setLoaded },
+        setters: { setItems, setError, setLoadFailed, setLoaded },
       }),
     [id, scopeGenRef, activeCourseIdRef, fetchFn, fallbackError]
   );
@@ -86,6 +89,7 @@ const useScopedListState = ({ id, scopeGenRef, activeCourseIdRef, fetchFn, fallb
     setItems([]);
     setLoaded(false);
     setError('');
+    setLoadFailed(false);
   }, []);
 
   const clearOnDenied = useCallback(() => {
@@ -93,6 +97,7 @@ const useScopedListState = ({ id, scopeGenRef, activeCourseIdRef, fetchFn, fallb
     setItems([]);
     setLoaded(true);
     setError('');
+    setLoadFailed(false);
   }, []);
 
   const removeById = useCallback((targetId) => {
@@ -107,7 +112,7 @@ const useScopedListState = ({ id, scopeGenRef, activeCourseIdRef, fetchFn, fallb
     [loadSafely, resetForFetch, clearOnDenied]
   );
 
-  return { items, loaded, error, setError, removeById, refresh, actions };
+  return { items, loaded, error, loadFailed, setError, removeById, refresh, actions };
 };
 
 /**
@@ -126,6 +131,7 @@ export const useCourseQuizState = (id, scopeGenRef, activeCourseIdRef = null) =>
     quizzes: state.items,
     quizzesLoaded: state.loaded,
     quizzesError: state.error,
+    quizzesLoadFailed: state.loadFailed,
     setQuizzesError: state.setError,
     removeQuizById: state.removeById,
     refreshQuizzes: state.refresh,
@@ -149,6 +155,7 @@ export const useCourseAssignmentState = (id, scopeGenRef, activeCourseIdRef = nu
     assignments: state.items,
     assignmentsLoaded: state.loaded,
     assignmentsError: state.error,
+    assignmentsLoadFailed: state.loadFailed,
     setAssignmentsError: state.setError,
     removeAssignmentById: state.removeById,
     refreshAssignments: state.refresh,

@@ -1,5 +1,13 @@
 import React from 'react';
-import { CornersIn, CornersOut, PencilSimple, Plus, SealCheck } from '@phosphor-icons/react';
+import {
+  CornersIn,
+  CornersOut,
+  GraduationCap,
+  PencilSimple,
+  Plus,
+  SealCheck,
+  Table,
+} from '@phosphor-icons/react';
 import { Breadcrumb } from '../ui/Breadcrumb';
 import { getCourseStatusMeta } from '../media/mediaFormatters';
 
@@ -107,15 +115,141 @@ const CourseProgressCard = ({ summary, t }) => {
   );
 };
 
+const getGradebookButtonClass = (isGradebookView) =>
+  isGradebookView
+    ? 'border-[#2DD4BF] bg-[#0F766E] text-white ring-1 ring-[#2DD4BF]/60 hover:bg-[#115E59]'
+    : 'border-[#2DD4BF]/50 bg-[#114B4D] text-[#CCFBF1] hover:bg-[#155E61] hover:text-white';
+
+const canShowGradebookToggle = ({ accessDenied, canManage, isStudent, onToggleGradebook }) => {
+  if (accessDenied || typeof onToggleGradebook !== 'function') return false;
+  return Boolean(canManage || isStudent);
+};
+
+const GradebookToggleButton = ({ canManage, isGradebookView, onToggleGradebook, t }) => {
+  const Icon = canManage ? Table : GraduationCap;
+  const label = canManage ? t('gradebook.headerGradebookBtn') : t('gradebook.headerMyGradesBtn');
+  return (
+    <button
+      type="button"
+      aria-pressed={isGradebookView}
+      onClick={onToggleGradebook}
+      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${getGradebookButtonClass(isGradebookView)}`}
+    >
+      <Icon size={15} aria-hidden="true" />
+      {label}
+    </button>
+  );
+};
+
+const FocusModeButton = ({ focusMode, onToggleFocusMode, t }) => (
+  <button
+    type="button"
+    aria-pressed={focusMode}
+    onClick={onToggleFocusMode}
+    className="hidden min-h-[40px] items-center gap-1.5 rounded-lg border border-[#2DD4BF]/50 bg-[#114B4D] px-3.5 py-2 text-xs font-semibold text-[#CCFBF1] hover:bg-[#155E61] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] lg:inline-flex"
+  >
+    {focusMode ? (
+      <CornersIn size={15} aria-hidden="true" />
+    ) : (
+      <CornersOut size={15} aria-hidden="true" />
+    )}
+    {focusMode ? t('player.focusModeOff') : t('player.focusModeOn')}
+  </button>
+);
+
+const ManageCourseButtons = ({ onEditCourse, onAddModule, t }) => (
+  <>
+    <button
+      type="button"
+      onClick={onEditCourse}
+      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#2DD4BF]/50 bg-[#114B4D] px-3.5 py-2 text-xs font-semibold text-[#CCFBF1] hover:bg-[#155E61] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+    >
+      <PencilSimple size={15} aria-hidden="true" />
+      {t('player.editCourse')}
+    </button>
+    <button
+      type="button"
+      onClick={onAddModule}
+      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3.5 py-2 text-xs font-bold text-[#0B3B3C] hover:bg-[#FBBF24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24]"
+    >
+      <Plus size={15} weight="bold" aria-hidden="true" />
+      {t('player.addModule')}
+    </button>
+  </>
+);
+
+const CourseHeaderActions = ({
+  accessDenied,
+  canManage,
+  isStudent,
+  isGradebookView,
+  onToggleGradebook,
+  focusMode,
+  onToggleFocusMode,
+  onEditCourse,
+  onAddModule,
+  t,
+}) => {
+  const showGradebook = canShowGradebookToggle({
+    accessDenied,
+    canManage,
+    isStudent,
+    onToggleGradebook,
+  });
+  const showFocus = !accessDenied && !isGradebookView;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {showGradebook && (
+        <GradebookToggleButton
+          canManage={canManage}
+          isGradebookView={isGradebookView}
+          onToggleGradebook={onToggleGradebook}
+          t={t}
+        />
+      )}
+
+      {showFocus && (
+        <FocusModeButton
+          focusMode={focusMode}
+          onToggleFocusMode={onToggleFocusMode}
+          t={t}
+        />
+      )}
+
+      {canManage && (
+        <ManageCourseButtons
+          onEditCourse={onEditCourse}
+          onAddModule={onAddModule}
+          t={t}
+        />
+      )}
+    </div>
+  );
+};
+
+const CourseStatusPill = ({ canManage, status, t }) => {
+  if (!canManage || !status) return null;
+  const meta = getCourseStatusMeta(status);
+  return (
+    <span className={`mb-2 inline-block rounded-md px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}>
+      {t(meta.key)}
+    </span>
+  );
+};
+
 export const CourseHeader = ({
   course,
   canManage,
+  isStudent = false,
   accessDenied,
   progressData,
   completedCount,
   totalLessons,
   percentage,
   focusMode,
+  isGradebookView = false,
+  onToggleGradebook,
   onToggleFocusMode,
   onEditCourse,
   onAddModule,
@@ -141,55 +275,23 @@ export const CourseHeader = ({
             ]}
           />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {!accessDenied && (
-              <button
-                type="button"
-                aria-pressed={focusMode}
-                onClick={onToggleFocusMode}
-                className="hidden min-h-[40px] items-center gap-1.5 rounded-lg border border-[#2DD4BF]/50 bg-[#114B4D] px-3.5 py-2 text-xs font-semibold text-[#CCFBF1] hover:bg-[#155E61] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] lg:inline-flex"
-              >
-                {focusMode ? (
-                  <CornersIn size={15} aria-hidden="true" />
-                ) : (
-                  <CornersOut size={15} aria-hidden="true" />
-                )}
-                {focusMode ? t('player.focusModeOff') : t('player.focusModeOn')}
-              </button>
-            )}
-
-            {canManage && (
-              <>
-                <button
-                  type="button"
-                  onClick={onEditCourse}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#2DD4BF]/50 bg-[#114B4D] px-3.5 py-2 text-xs font-semibold text-[#CCFBF1] hover:bg-[#155E61] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
-                >
-                  <PencilSimple size={15} aria-hidden="true" />
-                  {t('player.editCourse')}
-                </button>
-                <button
-                  type="button"
-                  onClick={onAddModule}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3.5 py-2 text-xs font-bold text-[#0B3B3C] hover:bg-[#FBBF24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24]"
-                >
-                  <Plus size={15} weight="bold" aria-hidden="true" />
-                  {t('player.addModule')}
-                </button>
-              </>
-            )}
-          </div>
+          <CourseHeaderActions
+            accessDenied={accessDenied}
+            canManage={canManage}
+            isStudent={isStudent}
+            isGradebookView={isGradebookView}
+            onToggleGradebook={onToggleGradebook}
+            focusMode={focusMode}
+            onToggleFocusMode={onToggleFocusMode}
+            onEditCourse={onEditCourse}
+            onAddModule={onAddModule}
+            t={t}
+          />
         </div>
 
         <div className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-end">
           <div className="text-start lg:col-span-8">
-            {canManage && course.status && (
-              <span
-                className={`mb-2 inline-block rounded-md px-2.5 py-0.5 text-xs font-semibold ${getCourseStatusMeta(course.status).badgeClass}`}
-              >
-                {t(getCourseStatusMeta(course.status).key)}
-              </span>
-            )}
+            <CourseStatusPill canManage={canManage} status={course.status} t={t} />
             <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
               <bdi>{course.title}</bdi>
             </h1>
