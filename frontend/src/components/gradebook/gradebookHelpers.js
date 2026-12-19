@@ -50,8 +50,8 @@ const STATIC_QUIZ_DISPLAY = {
 };
 
 const parseNumeric = (value) => {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'boolean') return null;
+  if (value === null || value === undefined) return null;
+  if (value === '' || typeof value === 'boolean') return null;
   const num = Number(value);
   return Number.isFinite(num) ? num : null;
 };
@@ -159,11 +159,14 @@ export const buildFallbackCsvFilename = (courseTitle) => {
   return cleaned ? `${cleaned}-gradebook.csv` : 'gradebook.csv';
 };
 
+const hasBrowserDownloadApi = () =>
+  typeof document !== 'undefined' && typeof URL !== 'undefined';
+
 /**
  * Triggers a browser file download for a Blob and revokes the temporary object URL after 1s.
  */
 export const triggerBlobDownload = (blob, filename) => {
-  if (!blob || typeof document === 'undefined' || typeof URL === 'undefined') return;
+  if (!blob || !hasBrowserDownloadApi()) return;
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

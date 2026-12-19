@@ -462,12 +462,12 @@ const GradebookBody = ({ gradebook, lang, t, tServer }) => {
   return <GradebookMatrixTable data={gradebook.data} lang={lang} t={t} />;
 };
 
-const hasNoPublishedAssessments = (data) =>
-  Boolean(
-    data &&
-      data.assessments.quizzes.length === 0 &&
-      data.assessments.assignments.length === 0
-  );
+const hasNoPublishedAssessments = (data) => {
+  if (!data) return false;
+  return data.assessments.quizzes.length + data.assessments.assignments.length === 0;
+};
+
+const isReadyWithoutError = (loading, error) => !loading && !error;
 
 const GradebookExportError = ({ exportError, onDismiss, tServer }) => {
   if (!exportError) return null;
@@ -479,12 +479,14 @@ const GradebookExportError = ({ exportError, onDismiss, tServer }) => {
 };
 
 const GradebookZeroAssessmentNote = ({ data, loading, error, t }) => {
-  if (loading || error || !hasNoPublishedAssessments(data)) return null;
+  if (!isReadyWithoutError(loading, error)) return null;
+  if (!hasNoPublishedAssessments(data)) return null;
   return <AlertBanner variant="info">{t('gradebook.noPublishedAssessmentsNote')}</AlertBanner>;
 };
 
 const GradebookPaginationBar = ({ pagination, loading, error, setPage, t }) => {
-  if (loading || error || !pagination) return null;
+  if (!isReadyWithoutError(loading, error)) return null;
+  if (!pagination) return null;
   return (
     <Pagination
       page={pagination.page}
