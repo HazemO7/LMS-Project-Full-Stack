@@ -132,6 +132,8 @@ const AssignmentRolePanel = ({
   canManage,
   isStudent,
   mediaSession,
+  initialSubmissionId,
+  onInvalidSubmission,
   state,
   t,
   tServer,
@@ -142,6 +144,8 @@ const AssignmentRolePanel = ({
       <InstructorGradingPanel
         assignment={assignment}
         mediaSession={mediaSession}
+        initialSubmissionId={initialSubmissionId}
+        onInvalidSubmission={onInvalidSubmission}
         onGraded={state.handleGraded}
         t={t}
         tServer={tServer}
@@ -196,6 +200,8 @@ const AssignmentContentBody = ({
   canManage,
   isStudent,
   mediaSession,
+  initialSubmissionId,
+  onInvalidSubmission,
   navigation,
   actions,
   state,
@@ -245,6 +251,8 @@ const AssignmentContentBody = ({
         canManage={canManage}
         isStudent={isStudent}
         mediaSession={mediaSession}
+        initialSubmissionId={initialSubmissionId}
+        onInvalidSubmission={onInvalidSubmission}
         state={state}
         t={t}
         tServer={tServer}
@@ -270,6 +278,8 @@ export const AssignmentWorkspace = (props) => {
     isStudent,
     mediaSession,
     refreshVersion = 0,
+    initialSubmissionId,
+    onInvalidSubmission,
     navigation,
     actions,
     t,
@@ -299,6 +309,8 @@ export const AssignmentWorkspace = (props) => {
       canManage={canManage}
       isStudent={isStudent}
       mediaSession={mediaSession}
+      initialSubmissionId={initialSubmissionId}
+      onInvalidSubmission={onInvalidSubmission}
       navigation={navigation}
       actions={actions}
       state={state}

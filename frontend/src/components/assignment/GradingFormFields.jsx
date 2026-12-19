@@ -169,6 +169,29 @@ const GradedByLine = ({ submission, lang, t }) => {
   );
 };
 
+const StudentHeaderBadges = ({ submission, statusMeta, t }) => (
+  <div className="flex flex-wrap items-center gap-2">
+    <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
+      {t(statusMeta.key)}
+    </span>
+    {submission.isLate && (
+      <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 text-xs font-semibold text-[#DC2626]">
+        {t('submission.lateBadge')}
+      </span>
+    )}
+    {submission.isEnrolled === false && (
+      <span className="rounded-md bg-[#F1F5F9] px-2 py-0.5 text-xs font-semibold text-[#334155] ring-1 ring-[#CBD5E1]">
+        {t('grading.unenrolledBadge')}
+      </span>
+    )}
+    {submission.student?.isActive === false && (
+      <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 text-xs font-semibold text-[#991B1B] ring-1 ring-[#FECACA]">
+        {t('grading.suspendedBadge')}
+      </span>
+    )}
+  </div>
+);
+
 export const SelectedStudentHeader = ({ submission, lang, t }) => {
   const statusMeta = getSubmissionStatusMeta(submission.status);
   const studentName = submission.student?.name || t('grading.unknownStudent');
@@ -192,16 +215,7 @@ export const SelectedStudentHeader = ({ submission, lang, t }) => {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
-          {t(statusMeta.key)}
-        </span>
-        {submission.isLate && (
-          <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 text-xs font-semibold text-[#DC2626]">
-            {t('submission.lateBadge')}
-          </span>
-        )}
-      </div>
+      <StudentHeaderBadges submission={submission} statusMeta={statusMeta} t={t} />
     </div>
   );
 };

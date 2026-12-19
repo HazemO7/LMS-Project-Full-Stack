@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageProvider';
@@ -42,6 +42,9 @@ const Profile = lazy(() =>
 );
 const AdminDashboard = lazy(() =>
   import('./pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const InstructorDashboard = lazy(() =>
+  import('./pages/InstructorDashboard').then((m) => ({ default: m.InstructorDashboard }))
 );
 
 const RouteFallback = () => {
@@ -88,6 +91,11 @@ const NotFound = () => {
   );
 };
 
+const CourseDetailsRoute = () => {
+  const { id } = useParams();
+  return <CourseDetails key={id} />;
+};
+
 const isPasswordRotationExemptPath = (pathname) =>
   pathname === '/profile' ||
   pathname === '/forgot-password' ||
@@ -128,6 +136,14 @@ const AppShell = () => {
 
             {/* Protected Routes */}
             <Route
+              path="/instructor"
+              element={
+                <ProtectedRoute allowedRoles={['super_admin', 'admin', 'instructor']}>
+                  <InstructorDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/course/new"
               element={
                 <ProtectedRoute allowedRoles={['super_admin', 'admin', 'instructor']}>
@@ -147,7 +163,7 @@ const AppShell = () => {
               path="/course/:id"
               element={
                 <ProtectedRoute>
-                  <CourseDetails />
+                  <CourseDetailsRoute />
                 </ProtectedRoute>
               }
             />

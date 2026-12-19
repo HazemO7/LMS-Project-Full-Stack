@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Globe, List, Moon, Plus, ShieldCheck, SignOut, Sun, UserCircle, X } from '@phosphor-icons/react';
+import { ChalkboardTeacher, Globe, List, Moon, Plus, ShieldCheck, SignOut, Sun, UserCircle, X } from '@phosphor-icons/react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -20,7 +20,7 @@ const getNavPermissions = (userToken, currentUser) => {
 };
 
 const navLinkClass = ({ isActive }) =>
-  `inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${
+  `inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] xl:gap-1.5 xl:px-3 xl:text-sm ${
     isActive
       ? 'bg-[#CCFBF1] text-[#0F766E] font-semibold'
       : 'text-[#335C5D] hover:bg-[#F0FDFA] hover:text-[#0B3B3C]'
@@ -41,19 +41,30 @@ const PrimaryNavLinks = ({ canCreateCourse, canAccessAdmin, onNavigate, t }) => 
       {t('nav.contact')}
     </NavLink>
     {canCreateCourse && (
+      <NavLink to="/instructor" className={navLinkClass} onClick={onNavigate}>
+        <ChalkboardTeacher size={15} weight="duotone" aria-hidden="true" className="shrink-0 lg:hidden xl:block" />
+        {t('nav.instructorStudio')}
+      </NavLink>
+    )}
+    {canCreateCourse && (
       <NavLink to="/course/new" className={navLinkClass} onClick={onNavigate}>
-        <Plus size={15} weight="bold" aria-hidden="true" />
+        <Plus size={15} weight="bold" aria-hidden="true" className="shrink-0 lg:hidden xl:block" />
         {t('nav.createCourse')}
       </NavLink>
     )}
     {canAccessAdmin && (
       <NavLink to="/admin" className={navLinkClass} onClick={onNavigate}>
-        <ShieldCheck size={15} weight="duotone" aria-hidden="true" />
+        <ShieldCheck size={15} weight="duotone" aria-hidden="true" className="shrink-0 lg:hidden xl:block" />
         {t('nav.adminConsole')}
       </NavLink>
     )}
   </>
 );
+
+const getProfileLabel = (currentUser, t) => currentUser?.name || t('nav.profile');
+
+const getProfileTitle = (profileLabel, roleLabel) =>
+  roleLabel ? `${profileLabel} (${roleLabel})` : undefined;
 
 const DesktopAuthControls = ({ userToken, currentUser, roleLabel, onLogout, t }) => {
   if (!userToken) {
@@ -61,13 +72,13 @@ const DesktopAuthControls = ({ userToken, currentUser, roleLabel, onLogout, t })
       <>
         <Link
           to="/login"
-          className="inline-flex min-h-[40px] items-center whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium text-[#335C5D] transition-colors hover:bg-[#F0FDFA] hover:text-[#0B3B3C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+          className="inline-flex min-h-[40px] items-center whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-medium text-[#335C5D] transition-colors hover:bg-[#F0FDFA] hover:text-[#0B3B3C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] xl:px-3 xl:text-sm"
         >
           {t('nav.signIn')}
         </Link>
         <Link
           to="/register"
-          className="inline-flex min-h-[40px] items-center whitespace-nowrap rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2"
+          className="inline-flex min-h-[40px] items-center whitespace-nowrap rounded-lg bg-[#0F766E] px-2.5 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 xl:px-4 xl:text-sm"
         >
           {t('nav.createAccount')}
         </Link>
@@ -75,16 +86,19 @@ const DesktopAuthControls = ({ userToken, currentUser, roleLabel, onLogout, t })
     );
   }
 
+  const profileLabel = getProfileLabel(currentUser, t);
+
   return (
     <>
       <Link
         to="/profile"
-        className="inline-flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 text-sm font-medium text-[#0D2E2F] transition-colors hover:border-[#5EEAD4] hover:bg-[#CCFBF1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+        title={getProfileTitle(profileLabel, roleLabel)}
+        className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-2 py-1.5 text-[13px] font-medium text-[#0D2E2F] transition-colors hover:border-[#5EEAD4] hover:bg-[#CCFBF1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] xl:gap-2 xl:px-3 xl:text-sm"
       >
-        <UserCircle size={18} weight="duotone" aria-hidden="true" className="text-[#0D9488]" />
-        <span>{currentUser?.name || t('nav.profile')}</span>
+        <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-[#0D9488]" />
+        <span className="max-w-[5rem] truncate xl:max-w-[10rem]">{profileLabel}</span>
         {roleLabel && (
-          <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-semibold text-[#92400E] ring-1 ring-[#FDE68A]">
+          <span className="hidden rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-semibold text-[#92400E] ring-1 ring-[#FDE68A] xl:inline">
             {roleLabel}
           </span>
         )}
@@ -92,10 +106,12 @@ const DesktopAuthControls = ({ userToken, currentUser, roleLabel, onLogout, t })
       <button
         type="button"
         onClick={onLogout}
-        className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#CCFBF1] bg-white px-3 py-1.5 text-sm font-medium text-[#335C5D] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+        aria-label={t('nav.signOut')}
+        title={t('nav.signOut')}
+        className="inline-flex min-h-[38px] w-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#CCFBF1] bg-white px-0 py-1.5 text-[13px] font-medium text-[#335C5D] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] xl:w-auto xl:px-3 xl:text-sm"
       >
-        <SignOut size={16} aria-hidden="true" className="rtl:rotate-180" />
-        {t('nav.signOut')}
+        <SignOut size={16} aria-hidden="true" className="shrink-0 rtl:rotate-180" />
+        <span className="hidden xl:inline">{t('nav.signOut')}</span>
       </button>
     </>
   );
@@ -175,8 +191,8 @@ const LanguageToggle = ({ langLabel, onToggle, ariaLabel, compact = false }) => 
     type="button"
     onClick={onToggle}
     aria-label={ariaLabel}
-    className={`inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-[#99F6E4] bg-[#F0FDFA] text-xs font-semibold text-[#0F766E] transition-colors hover:bg-[#CCFBF1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${
-      compact ? 'h-11 min-w-11 gap-1 px-3' : 'min-h-[38px] gap-1.5 px-3 py-1.5'
+    className={`inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-[#99F6E4] bg-[#F0FDFA] font-semibold text-[#0F766E] transition-colors hover:bg-[#CCFBF1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${
+      compact ? 'h-11 min-w-11 gap-1 px-3 text-xs' : 'min-h-[38px] gap-1 px-2 py-1.5 text-[13px] xl:gap-1.5 xl:px-3 xl:text-sm'
     }`}
   >
     <Globe size={15} weight="duotone" aria-hidden="true" />
@@ -234,16 +250,16 @@ export const Navbar = () => {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#99F6E4] border-t-2 border-t-[#0F766E] bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6 xl:gap-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-4 xl:px-8">
+        <div className="flex items-center gap-3 xl:gap-8">
           <Link
             to="/"
             onClick={closeMobile}
-            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+            className="shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
           >
             <BrandMark />
           </Link>
-          <nav className="hidden items-center gap-1 lg:flex" aria-label={t('nav.mainAria')}>
+          <nav className="hidden items-center gap-0.5 lg:flex xl:gap-1" aria-label={t('nav.mainAria')}>
             <PrimaryNavLinks
               canCreateCourse={permissions.canCreateCourse}
               canAccessAdmin={permissions.canAccessAdmin}
@@ -252,7 +268,7 @@ export const Navbar = () => {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-2 lg:flex">
+        <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-2">
           <ThemeToggle isDark={isDark} onToggle={toggleTheme} ariaLabel={themeAriaLabel} />
           <LanguageToggle langLabel={langLabel} onToggle={toggleLanguage} ariaLabel={t('nav.switchAria')} />
           <DesktopAuthControls

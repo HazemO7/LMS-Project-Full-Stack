@@ -63,18 +63,38 @@ const SubmissionRowScore = ({ sub, maxPoints }) => {
   );
 };
 
-const SubmissionRowMeta = ({ sub, maxPoints, lang, t }) => (
-  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#4A6F70]">
+const SubmissionRowBadges = ({ sub, t }) => (
+  <>
     {sub.isLate && (
       <span className="rounded bg-[#FEF2F2] px-1.5 py-0.5 font-semibold text-[#DC2626]">
         {t('submission.lateBadge')}
       </span>
     )}
+    {sub.isEnrolled === false && (
+      <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-semibold text-[#334155] ring-1 ring-[#CBD5E1]">
+        {t('grading.unenrolledBadge')}
+      </span>
+    )}
+    {sub.student?.isActive === false && (
+      <span className="rounded bg-[#FEF2F2] px-1.5 py-0.5 font-semibold text-[#991B1B] ring-1 ring-[#FECACA]">
+        {t('grading.suspendedBadge')}
+      </span>
+    )}
+  </>
+);
+
+const SubmissionRowMeta = ({ sub, maxPoints, lang, t }) => (
+  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#4A6F70]">
+    <SubmissionRowBadges sub={sub} t={t} />
     <SubmissionRowScore sub={sub} maxPoints={maxPoints} />
     <span dir="ltr" className="font-mono-tabular">
       #{sub.submissionCount ?? 1}
     </span>
-    {sub.submittedAt && <span>{formatAssignmentDate(sub.submittedAt, lang)}</span>}
+    {sub.submittedAt && (
+      <span dir="ltr" className="font-mono-tabular">
+        {formatAssignmentDate(sub.submittedAt, lang)}
+      </span>
+    )}
   </div>
 );
 
@@ -197,13 +217,15 @@ const GradingPanelBody = ({
 export const InstructorGradingPanel = ({
   assignment,
   mediaSession,
+  initialSubmissionId = '',
+  onInvalidSubmission,
   onGraded,
   t,
   tServer,
   lang,
 }) => {
   const assignmentId = getEntityId(assignment);
-  const state = useInstructorGrading(assignmentId);
+  const state = useInstructorGrading({ assignmentId, initialSubmissionId, onInvalidSubmission });
 
   return (
     <div className="space-y-4 rounded-2xl border border-[#99F6E4] bg-[#F0FDFA]/40 p-5">

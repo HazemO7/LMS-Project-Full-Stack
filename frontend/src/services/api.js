@@ -405,3 +405,42 @@ export const adminAPI = {
     return requestJson(`/admin/audit-logs?${params.toString()}`, { headers: getHeaders() }, 'Failed to load audit logs');
   },
 };
+
+const hasQueryValue = (value) => value !== undefined && value !== null && value !== '';
+
+const buildQueryString = (entries) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of entries) {
+    if (hasQueryValue(value)) params.set(key, String(value));
+  }
+  return params.toString();
+};
+
+export const instructorAPI = {
+  getDashboard: ({ scope = 'mine', status = 'all', page = 1, limit = 25 } = {}) => {
+    const query = buildQueryString([
+      ['scope', scope],
+      ['status', status],
+      ['page', page],
+      ['limit', limit],
+    ]);
+    return requestJson(
+      `/instructor/dashboard?${query}`,
+      { headers: getHeaders() },
+      'Failed to load instructor dashboard'
+    );
+  },
+  getPendingSubmissions: ({ scope = 'mine', courseId = '', page = 1, limit = 25 } = {}) => {
+    const query = buildQueryString([
+      ['scope', scope],
+      ['courseId', courseId],
+      ['page', page],
+      ['limit', limit],
+    ]);
+    return requestJson(
+      `/instructor/pending-submissions?${query}`,
+      { headers: getHeaders() },
+      'Failed to load pending submissions'
+    );
+  },
+};
