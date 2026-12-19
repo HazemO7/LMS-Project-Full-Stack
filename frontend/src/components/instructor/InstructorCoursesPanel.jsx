@@ -177,31 +177,19 @@ const CourseProgressSection = ({ value, t }) => {
   );
 };
 
-const CourseMetricsRow = ({ course, t }) => (
+const CourseMetricsRow = ({ course, formatCount }) => (
   <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-[#335C5D]">
     <span className="inline-flex items-center gap-1">
       <UsersThree size={14} weight="duotone" aria-hidden="true" className="text-[#0D9488]" />
-      <span>
-        <TokenizedText template={t('instructor.courseStudents', { count: TOKEN_SENTINEL })}>
-          <span dir="ltr" className="font-mono-tabular font-semibold text-[#0D2E2F]">
-            {course.enrolledCount ?? 0}
-          </span>
-        </TokenizedText>
-      </span>
+      <span>{formatCount(course.enrolledCount ?? 0, 'student')}</span>
     </span>
     <span className="inline-flex items-center gap-1">
       <ListChecks size={14} weight="duotone" aria-hidden="true" className="text-[#0D9488]" />
-      <span dir="ltr" className="font-mono-tabular font-semibold text-[#0D2E2F]">
-        {course.publishedQuizCount ?? 0}
-      </span>
-      <span>{t('quiz.sectionLabel')}</span>
+      <span>{formatCount(course.publishedQuizCount ?? 0, 'quiz')}</span>
     </span>
     <span className="inline-flex items-center gap-1">
       <ClipboardText size={14} weight="duotone" aria-hidden="true" className="text-[#0D9488]" />
-      <span dir="ltr" className="font-mono-tabular font-semibold text-[#0D2E2F]">
-        {course.publishedAssignmentCount ?? 0}
-      </span>
-      <span>{t('assignment.sectionLabel')}</span>
+      <span>{formatCount(course.publishedAssignmentCount ?? 0, 'assignment')}</span>
     </span>
   </div>
 );
@@ -215,7 +203,7 @@ const getCourseCardMeta = (course) => ({
 
 const shouldShowInstructor = (scope, instructor) => scope === 'all' && Boolean(instructor?.name);
 
-const InstructorCourseCard = ({ course, scope, lang, t }) => {
+const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
   const [failedThumbId, setFailedThumbId] = useState('');
   const meta = getCourseCardMeta(course);
   const updatedStr = formatStudioDate(course.updatedAt, lang);
@@ -263,7 +251,7 @@ const InstructorCourseCard = ({ course, scope, lang, t }) => {
             </p>
           )}
 
-          <CourseMetricsRow course={course} t={t} />
+          <CourseMetricsRow course={course} formatCount={formatCount} />
           <CourseProgressSection value={course.averageProgressPercentage} t={t} />
 
           <p className="mt-3 text-start text-xs text-[#4A6F70]">
@@ -343,7 +331,7 @@ const CoursesEmptyState = ({ isFiltered, onResetFilter, t }) => (
   </div>
 );
 
-const CoursesPanelBody = ({ loading, error, courses, statusFilter, scope, lang, onRetry, onResetFilter, t, tServer }) => {
+const CoursesPanelBody = ({ loading, error, courses, statusFilter, scope, lang, onRetry, onResetFilter, t, formatCount, tServer }) => {
   if (error) {
     return (
       <AlertBanner variant="error">
@@ -373,6 +361,7 @@ const CoursesPanelBody = ({ loading, error, courses, statusFilter, scope, lang, 
           scope={scope}
           lang={lang}
           t={t}
+          formatCount={formatCount}
         />
       ))}
     </div>
@@ -400,6 +389,7 @@ export const InstructorCoursesPanel = ({
   onPageChange,
   lang,
   t,
+  formatCount,
   tServer,
 }) => {
   const { page, totalPages } = getPaginationBounds(pagination);
@@ -436,6 +426,7 @@ export const InstructorCoursesPanel = ({
           onRetry={onRetry}
           onResetFilter={() => onStatusChange('all')}
           t={t}
+          formatCount={formatCount}
           tServer={tServer}
         />
       </div>

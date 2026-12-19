@@ -76,6 +76,7 @@ export const CourseGradebookView = ({
   onBackToCurriculum,
   lang,
   t,
+  formatCount,
   tServer,
 }) => {
   const gradebook = useCourseGradebook({
@@ -108,6 +109,7 @@ export const CourseGradebookView = ({
           onSelectQuiz,
           onSelectAssignment,
           t,
+          formatCount,
         }}
         t={t}
       />

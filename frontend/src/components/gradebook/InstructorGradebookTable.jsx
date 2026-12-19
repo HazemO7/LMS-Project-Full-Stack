@@ -229,27 +229,35 @@ const AssessmentColumnHeader = ({ item, typeLabel, typeClass, maxPoints }) => (
   </th>
 );
 
-const StudentStickyCell = ({ student, t }) => (
-  <td className="sticky start-0 z-10 min-w-[220px] max-w-[260px] border-e border-[#CCFBF1] bg-white px-4 py-3 text-start align-top">
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="font-semibold text-[#0D2E2F]">
-        <bdi>{getStudentName(student, t)}</bdi>
-      </span>
-      {student?.isActive === false && (
-        <span className="rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[11px] font-semibold text-[#991B1B] ring-1 ring-[#FECACA]">
-          {t('grading.suspendedBadge')}
-        </span>
-      )}
-    </div>
-    {student?.email && (
-      <p className="mt-0.5 truncate text-xs text-[#4A6F70]">
-        <bdi dir="ltr" className="font-mono-tabular">
-          {student.email}
-        </bdi>
-      </p>
-    )}
-  </td>
-);
+const StudentStickyCell = ({ student, t }) => {
+  const studentName = getStudentName(student, t);
+  return (
+    <td className="sticky start-0 z-10 min-w-[220px] max-w-[260px] border-e border-[#CCFBF1] bg-white px-4 py-3 text-start align-top">
+      <div className="max-w-[228px]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className="min-w-0 max-w-full truncate font-semibold text-[#0D2E2F]"
+            title={studentName}
+          >
+            <bdi>{studentName}</bdi>
+          </span>
+          {student?.isActive === false && (
+            <span className="shrink-0 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[11px] font-semibold text-[#991B1B] ring-1 ring-[#FECACA]">
+              {t('grading.suspendedBadge')}
+            </span>
+          )}
+        </div>
+        {student?.email && (
+          <p className="mt-0.5 truncate text-xs text-[#4A6F70]" title={student.email}>
+            <bdi dir="ltr" className="font-mono-tabular">
+              {student.email}
+            </bdi>
+          </p>
+        )}
+      </div>
+    </td>
+  );
+};
 
 const RowProgressCell = ({ value }) => {
   const pctLabel = formatGradePercentage(value);

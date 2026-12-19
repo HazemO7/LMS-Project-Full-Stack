@@ -911,7 +911,6 @@ export const TRANSLATIONS = {
     'instructor.coursesFilteredEmptyBody': 'Try another status filter or reset to view all courses.',
     'instructor.showAllCoursesBtn': 'Show all statuses',
     'instructor.courseInstructor': 'Instructor: {{name}}',
-    'instructor.courseStudents': '{{count}} students',
     'instructor.coursePendingBadge': '{{count}} to grade',
     'instructor.courseAvgProgress': 'Avg. progress',
     'instructor.courseUpdated': 'Updated {{date}}',
@@ -996,7 +995,6 @@ export const TRANSLATIONS = {
     'gradebook.studentColAssessment': 'Assessment',
     'gradebook.studentColStatus': 'Status',
     'gradebook.studentColScore': 'Score',
-    'gradebook.attemptsCount': '{{count}} attempts',
     'gradebook.tableRegionAria': 'Course gradebook table',
   },
 
@@ -1906,7 +1904,6 @@ export const TRANSLATIONS = {
     'instructor.coursesFilteredEmptyBody': 'جرّب فلتر حالة آخر أو أعد التعيين لعرض جميع الكورسات.',
     'instructor.showAllCoursesBtn': 'عرض جميع الحالات',
     'instructor.courseInstructor': 'المدرب: {{name}}',
-    'instructor.courseStudents': '{{count}} طلاب',
     'instructor.coursePendingBadge': '{{count}} للتصحيح',
     'instructor.courseAvgProgress': 'متوسط التقدّم',
     'instructor.courseUpdated': 'آخر تحديث {{date}}',
@@ -1991,7 +1988,6 @@ export const TRANSLATIONS = {
     'gradebook.studentColAssessment': 'التقييم',
     'gradebook.studentColStatus': 'الحالة',
     'gradebook.studentColScore': 'الدرجة',
-    'gradebook.attemptsCount': '{{count}} محاولات',
     'gradebook.tableRegionAria': 'جدول سجل درجات الكورس',
   },
 };
@@ -2085,6 +2081,16 @@ export const COUNT_FORMS = {
       two: 'تكليفان',
       few: '{{n}} تكليفات',
       many: '{{n}} تكليفاً',
+    },
+  },
+  student: {
+    en: { zero: '0 students', one: '1 student', many: '{{n}} students' },
+    ar: {
+      zero: '0 طلاب',
+      one: 'طالب واحد',
+      two: 'طالبان',
+      few: '{{n}} طلاب',
+      many: '{{n}} طالباً',
     },
   },
 };

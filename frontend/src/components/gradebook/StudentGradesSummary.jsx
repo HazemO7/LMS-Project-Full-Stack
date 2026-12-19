@@ -15,22 +15,11 @@ import {
   formatPointsValue,
 } from './gradebookHelpers';
 
-const TOKEN_SENTINEL = '__TOKEN__';
-
-const AttemptsMeta = ({ count, t }) => {
-  const [prefix = '', suffix = ''] = t('gradebook.attemptsCount', {
-    count: TOKEN_SENTINEL,
-  }).split(TOKEN_SENTINEL);
-  return (
-    <span className="mt-0.5 block text-xs text-[#4A6F70]">
-      {prefix}
-      <span dir="ltr" className="font-mono-tabular font-medium">
-        {count}
-      </span>
-      {suffix}
-    </span>
-  );
-};
+const AttemptsMeta = ({ count, formatCount }) => (
+  <span className="mt-0.5 block text-xs text-[#4A6F70]">
+    {formatCount(count ?? 0, 'attempt')}
+  </span>
+);
 
 const StudentGradesSkeleton = ({ t }) => (
   <div role="status" aria-busy="true" aria-label={t('common.loading')} className="space-y-5">
@@ -186,7 +175,7 @@ const AssessmentRowBadges = ({ row, showLate, t }) => (
   </div>
 );
 
-const AssessmentRowButton = ({ row, isQuiz, onSelect, t }) => (
+const AssessmentRowButton = ({ row, isQuiz, onSelect, formatCount, t }) => (
   <li>
     <button
       type="button"
@@ -197,7 +186,7 @@ const AssessmentRowButton = ({ row, isQuiz, onSelect, t }) => (
         <span className="block truncate text-sm font-semibold text-[#0D2E2F]">
           <bdi>{row.title}</bdi>
         </span>
-        {isQuiz && <AttemptsMeta count={row.attemptsUsed} t={t} />}
+        {isQuiz && <AttemptsMeta count={row.attemptsUsed} formatCount={formatCount} />}
       </div>
       <div className="sm:w-44">
         <AssessmentRowBadges row={row} showLate={!isQuiz} t={t} />
@@ -218,7 +207,7 @@ const AssessmentRowButton = ({ row, isQuiz, onSelect, t }) => (
   </li>
 );
 
-const AssessmentGroupList = ({ heading, rows, isQuiz, onSelect, t }) => {
+const AssessmentGroupList = ({ heading, rows, isQuiz, onSelect, formatCount, t }) => {
   if (rows.length === 0) return null;
   const Icon = isQuiz ? ListChecks : ClipboardText;
   return (
@@ -244,6 +233,7 @@ const AssessmentGroupList = ({ heading, rows, isQuiz, onSelect, t }) => {
               row={row}
               isQuiz={isQuiz}
               onSelect={onSelect}
+              formatCount={formatCount}
               t={t}
             />
           ))}
@@ -274,7 +264,7 @@ const getAssessmentGateState = (assessmentState) => {
   return 'ready';
 };
 
-const StudentGradesContent = ({ summary, onSelectQuiz, onSelectAssignment, t }) => {
+const StudentGradesContent = ({ summary, onSelectQuiz, onSelectAssignment, formatCount, t }) => {
   if (summary.totalAssessments === 0) return <StudentNoAssessments t={t} />;
   return (
     <div className="space-y-6">
@@ -283,6 +273,7 @@ const StudentGradesContent = ({ summary, onSelectQuiz, onSelectAssignment, t }) 
         rows={summary.quizRows}
         isQuiz
         onSelect={onSelectQuiz}
+        formatCount={formatCount}
         t={t}
       />
       <AssessmentGroupList
@@ -290,6 +281,7 @@ const StudentGradesContent = ({ summary, onSelectQuiz, onSelectAssignment, t }) 
         rows={summary.assignmentRows}
         isQuiz={false}
         onSelect={onSelectAssignment}
+        formatCount={formatCount}
         t={t}
       />
     </div>
@@ -303,6 +295,7 @@ export const StudentGradesSummary = ({
   assessmentState,
   onSelectQuiz,
   onSelectAssignment,
+  formatCount,
   t,
 }) => {
   const summary = useMemo(
@@ -330,6 +323,7 @@ export const StudentGradesSummary = ({
         summary={summary}
         onSelectQuiz={onSelectQuiz}
         onSelectAssignment={onSelectAssignment}
+        formatCount={formatCount}
         t={t}
       />
     </div>
