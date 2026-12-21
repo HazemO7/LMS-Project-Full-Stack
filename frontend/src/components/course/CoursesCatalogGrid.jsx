@@ -1,3 +1,7 @@
+/**
+ * @file Course catalog card grid, skeleton loading state, and contextual empty states.
+ */
+
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, CheckCircle, Plus, Trash } from '@phosphor-icons/react';
@@ -94,6 +98,7 @@ const CourseCardCover = ({ course, thumbId, failedThumbId, onThumbError }) => {
       </div>
     );
   }
+  // Uses the file endpoint directly; course thumbnails are served as public/session-accessible images.
   return (
     <div className="h-36 w-full overflow-hidden border-b border-[#CCFBF1] bg-[#E6F7F5]">
       <img
@@ -117,6 +122,7 @@ const CourseCatalogCard = ({
   formatCount,
   t,
 }) => {
+  // Track the specific failed asset ID so changing a course thumbnail retries automatically.
   const [failedThumbId, setFailedThumbId] = useState('');
   const id = course._id || course.id;
   const thumbId = getAssetId(course.thumbnail);
@@ -191,6 +197,23 @@ const CourseCatalogCard = ({
   );
 };
 
+/**
+ * Renders the responsive course catalog grid, loading skeletons, or an empty state card.
+ *
+ * @param {object} props Component props.
+ * @param {boolean} props.loading Whether catalog courses are currently loading.
+ * @param {Array<object>} props.displayedCourses Courses to render in the active tab.
+ * @param {{ title: string, body: string, actionType: string }} props.emptyContent Empty-state copy descriptor.
+ * @param {string|null} props.userToken Auth token used to determine sign-in vs. open-course CTA copy.
+ * @param {Function} props.canManageFn Predicate returning whether the user can manage a given course.
+ * @param {Array<string>} props.enrolledIds Course IDs the current student is enrolled in.
+ * @param {Function} props.onBrowseAll Handler to switch from enrolled tab back to all courses.
+ * @param {Function} props.onClearSearch Handler to reset active search filters.
+ * @param {Function} props.onDelete Handler invoked when deleting a manageable course.
+ * @param {Function} props.formatCount Count formatter callback receiving `(count, unit)`.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Grid of course cards, loading skeleton grid, or empty state.
+ */
 export const CoursesGrid = ({
   loading,
   displayedCourses,

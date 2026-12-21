@@ -1,8 +1,19 @@
+/**
+ * @file Visual password strength meter and requirement checklist synced with shared password rules.
+ */
 import React from 'react';
 import { CheckCircle, Circle } from '@phosphor-icons/react';
 import { useLanguage } from '../../context/LanguageContext';
 import { getPasswordChecks } from '../../utils/passwordRules';
 
+/**
+ * Renders a five-segment strength bar and optional rule checklist for a candidate password.
+ *
+ * @param {object} props - Component props.
+ * @param {string} [props.password=''] - Current password input value.
+ * @param {boolean} [props.showChecklist=true] - Whether to display the individual requirement list.
+ * @returns {React.ReactElement} Password strength indicator and checklist.
+ */
 export const PasswordStrengthMeter = ({ password = '', showChecklist = true }) => {
   const { t } = useLanguage();
   const checks = getPasswordChecks(password, t);
@@ -23,7 +34,11 @@ export const PasswordStrengthMeter = ({ password = '', showChecklist = true }) =
         <div>
           <div className="mb-1.5 flex items-center justify-between text-xs font-medium">
             <span className="text-[#335C5D]">{t('pw.strength')}</span>
-            <span aria-live="polite" className={strength.text}>
+            <span
+              // Announce strength tier changes politely without interrupting typing.
+              aria-live="polite"
+              className={strength.text}
+            >
               {strength.label}
             </span>
           </div>

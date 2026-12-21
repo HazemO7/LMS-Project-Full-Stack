@@ -1,6 +1,22 @@
+/**
+ * @file Access gate shown when a viewer opens a course without access to its curriculum.
+ */
+
 import React from 'react';
 import { ArrowRight, BookOpen, LockKey } from '@phosphor-icons/react';
 
+/**
+ * Renders an enrollment prompt for students or an informational staff-only notice when access is denied.
+ *
+ * @param {object} props Component props.
+ * @param {boolean} props.isStudent Whether the current user has the student role.
+ * @param {boolean} props.enrolling Whether enrollment submission is in progress.
+ * @param {Function} props.onEnroll Click handler triggered to enroll the student.
+ * @param {number} [props.moduleCount=0] Optional module count badge displayed before enrolling.
+ * @param {Function} [props.formatCount] Count formatter callback receiving `(count, unit)`.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Enrollment gate card.
+ */
 export const CourseEnrollmentGate = ({
   isStudent,
   enrolling,

@@ -1,3 +1,8 @@
+/**
+ * @file Login page for route `/login` (public access).
+ * Authenticates users, preserves post-redirect destinations, and surfaces lockout/attempt warnings.
+ */
+
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -10,6 +15,10 @@ import { AlertBanner } from '../components/ui/AlertBanner';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
 import { PasswordInput } from '../components/ui/PasswordInput';
 
+/**
+ * Renders the sign-in form with remaining-attempt feedback and HTTP 423 lockout countdown.
+ * @returns {JSX.Element} Login page layout.
+ */
 export const Login = () => {
   const { loginUser } = useAuth();
   const { t, tServer } = useLanguage();
@@ -19,6 +28,7 @@ export const Login = () => {
     register,
     handleSubmit,
     formState: { errors, submitCount },
+  // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
   } = useForm({ shouldFocusError: false });
 
   const [error, setError] = useState('');
@@ -27,11 +37,13 @@ export const Login = () => {
   const [lockedUntil, setLockedUntil] = useState(null);
   const [countdown, setCountdown] = useState('');
 
+  // Navigation state flags forwarded by ProtectedRoute, Register, and Profile password changes.
   const fromPath = location.state?.from?.pathname || '/courses';
   const redirectedFromProtected = Boolean(location.state?.from);
   const justRegistered = Boolean(location.state?.registered);
   const passwordChanged = Boolean(location.state?.passwordChanged);
 
+  // Tick a 1-second MM:SS countdown while locked out, then unlock and clear stale error state.
   useEffect(() => {
     if (!lockedUntil) {
       setCountdown('');
@@ -64,6 +76,7 @@ export const Login = () => {
     return () => clearInterval(interval);
   }, [lockedUntil]);
 
+  // Auto-dismiss transient errors, but keep lockout banners visible until the timer expires.
   useEffect(() => {
     if (error && !lockedUntil) {
       const timer = setTimeout(() => setError(''), 6000);
@@ -81,6 +94,7 @@ export const Login = () => {
       navigate(fromPath, { replace: true });
     } catch (err) {
       setError(err.message || 'Login failed');
+      // Backend returns HTTP 401 with remainingAttempts before locking, and HTTP 423 with lockedUntil.
       if (err.status === 401 && err.remainingAttempts !== undefined) {
         setRemainingAttempts(err.remainingAttempts);
       }

@@ -1,3 +1,8 @@
+/**
+ * @file Instructor/admin gradebook matrix table with search, sort, pagination,
+ * summary KPIs, assessment status cells, and CSV export controls.
+ */
+
 import React from 'react';
 import {
   ArrowsClockwise,
@@ -229,6 +234,7 @@ const AssessmentColumnHeader = ({ item, typeLabel, typeClass, maxPoints }) => (
   </th>
 );
 
+// Sticky logical start-0 column keeps student identity pinned during horizontal matrix scroll in LTR and RTL.
 const StudentStickyCell = ({ student, t }) => {
   const studentName = getStudentName(student, t);
   return (
@@ -328,6 +334,7 @@ const AssignmentMatrixCell = ({ cell, maxPoints, t }) => {
 const GradebookMatrixRow = ({ row, quizzes, assignments, totalPossiblePoints, lang, t }) => {
   const quizCells = row.quizzes || {};
   const assignmentCells = row.assignments || {};
+  // Prefer per-row denominator when provided by the API, falling back to the course header aggregate.
   const possible = row.totalPossiblePoints ?? totalPossiblePoints;
 
   return (
@@ -509,6 +516,18 @@ const GradebookPaginationBar = ({ pagination, loading, error, setPage, t }) => {
   );
 };
 
+/**
+ * Renders the full instructor/admin gradebook management workspace including toolbar,
+ * summary metrics, paginated student-by-assessment matrix, empty/error states, and CSV export errors.
+ *
+ * @param {object} props
+ * @param {object} props.gradebook - State and actions returned by useCourseGradebook.
+ * @param {string} props.courseTitle - Course title used to build the fallback CSV filename.
+ * @param {string} props.lang - Active UI locale code.
+ * @param {(key: string, params?: object) => string} props.t - Translation function.
+ * @param {(msg: string) => string} props.tServer - Server error message translator.
+ * @returns {JSX.Element}
+ */
 export const InstructorGradebookTable = ({ gradebook, courseTitle, lang, t, tServer }) => {
   const { data, loading, error, setPage } = gradebook;
 

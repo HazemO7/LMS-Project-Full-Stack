@@ -1,3 +1,7 @@
+/**
+ * @file Toast notification provider rendering an accessible `aria-live="polite"` stack
+ * capped at 4 simultaneous messages with automatic dismissal timers.
+ */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, Info, Warning, WarningCircle, X } from '@phosphor-icons/react';
 import { ToastContext } from './ToastContext';
@@ -26,6 +30,12 @@ const VARIANT_STYLES = {
   },
 };
 
+/**
+ * Manages transient toast notifications and cleans up all pending timers on unmount.
+ * Must render inside `LanguageProvider` to localize the dismiss button label.
+ * @param {{ children: React.ReactNode }} props
+ * @returns {React.ReactElement}
+ */
 export const ToastProvider = ({ children }) => {
   const { t } = useLanguage();
   const [toasts, setToasts] = useState([]);
@@ -44,6 +54,7 @@ export const ToastProvider = ({ children }) => {
     (message, variant = 'info') => {
       if (!message) return;
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      // Keep errors visible longer (5.5s vs 4s) and cap the visible stack at 4 toasts.
       const duration = variant === 'error' ? 5500 : 4000;
 
       setToasts((prev) => [...prev.slice(-3), { id, message, variant }]);
@@ -57,6 +68,7 @@ export const ToastProvider = ({ children }) => {
     []
   );
 
+  // Cancel any remaining auto-dismiss timers if the provider unmounts.
   useEffect(() => {
     const timers = timersRef.current;
     return () => {

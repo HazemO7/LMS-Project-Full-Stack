@@ -1,6 +1,11 @@
+/**
+ * @file Pure quiz validation, question ordering, student projection, and grading helpers.
+ */
+
 const crypto = require("crypto");
 const AppError = require("../utils/AppError");
 
+// Integer scale factor prevents IEEE-754 rounding drift at percentage passing-score boundaries.
 const PASSING_SCORE_SCALE = 10_000;
 
 const QUESTION_RULES = {
@@ -58,6 +63,10 @@ const validateSingleQuestion = (question, index) => {
 
 /**
  * Validates all quiz questions against uniform option-set rules.
+ *
+ * @param {Array<object>} questions - Raw question definitions to validate.
+ * @returns {void}
+ * @throws {AppError} 400 when question count, type, points, or option rules fail.
  */
 const validateQuizQuestions = (questions) => {
     if (!Array.isArray(questions)) {
@@ -71,17 +80,25 @@ const validateQuizQuestions = (questions) => {
 
 /**
  * Sums integer point values across all quiz questions.
+ *
+ * @param {Array<object>} questions - Quiz questions (defaults missing `points` to 1).
+ * @returns {number} Total possible points.
  */
 const computeTotalPoints = (questions) =>
     (questions || []).reduce((sum, question) => sum + (question.points ?? 1), 0);
 
 /**
- * Builds the frozen questionOrder array for a new attempt, optionally shuffling via crypto.randomInt.
+ * Builds the frozen `questionOrder` array for a new attempt, optionally shuffling via `crypto.randomInt`.
+ *
+ * @param {Array<object>} questions - Quiz question documents.
+ * @param {boolean} [shuffleQuestions=false] - Whether to randomize question sequence.
+ * @returns {Array<import("mongoose").Types.ObjectId>} Frozen question ID sequence.
  */
 const buildQuestionOrder = (questions, shuffleQuestions = false) => {
     const order = (questions || []).map((q) => q._id);
     if (!shuffleQuestions || order.length < 2) return order;
 
+    // Fisher-Yates shuffle with CSPRNG to avoid biased modulo shuffling.
     for (let i = order.length - 1; i > 0; i -= 1) {
         const j = crypto.randomInt(i + 1);
         [order[i], order[j]] = [order[j], order[i]];
@@ -109,6 +126,10 @@ const resolveOrderedQuestionIds = (questions, questionOrder) => {
 
 /**
  * Projects ordered quiz questions for an active student attempt, stripping answer keys and explanations.
+ *
+ * @param {Array<object>} questions - Full quiz questions with answer flags.
+ * @param {Array} [questionOrder=[]] - Frozen attempt question ID sequence.
+ * @returns {Array<object>} Student-safe ordered questions.
  */
 const stripQuestionsForStudent = (questions, questionOrder = []) => {
     const byId = new Map((questions || []).map((q) => [String(q._id), q]));
@@ -125,6 +146,10 @@ const toNormalizedIdSet = (ids) =>
 
 /**
  * Set-normalized exact equality for option ID collections across all question types.
+ *
+ * @param {Iterable} selectedIds - Option IDs submitted by the student.
+ * @param {Iterable} correctIds - Authoritative correct option IDs.
+ * @returns {boolean} True when both sets contain the exact same normalized IDs.
  */
 const areOptionSetsEqual = (selectedIds, correctIds) => {
     const selectedSet = toNormalizedIdSet(selectedIds);
@@ -136,6 +161,7 @@ const areOptionSetsEqual = (selectedIds, correctIds) => {
 const buildAnswerMap = (answers = []) => {
     const answerMap = new Map();
     for (const entry of answers) {
+        // Normalize hex casing so uppercase/lowercase ObjectId strings collide properly.
         const key = String(entry.questionId).toLowerCase();
         if (answerMap.has(key)) {
             throw new AppError("Duplicate questionId in answers payload", 400);
@@ -176,7 +202,13 @@ const hasMetPassingScore = (earnedPoints, totalPoints, passingScoreSnapshot) => 
 };
 
 /**
- * Grades submitted answers strictly against quiz.questions using set-normalized option equality.
+ * Grades submitted answers strictly against `quiz.questions` using set-normalized option equality.
+ *
+ * @param {object} quiz - Quiz document containing authoritative `questions` and `totalPoints`.
+ * @param {Array<object>} answers - Student answer entries (`{ questionId, selectedOptionIds }`).
+ * @param {number} passingScoreSnapshot - Passing percentage captured when the attempt started.
+ * @returns {{ earnedPoints: number, totalPoints: number, percentage: number, passed: boolean, gradedItems: Array<object> }}
+ * @throws {AppError} 400 if duplicate `questionId` entries are present.
  */
 const gradeAttemptAnswers = (quiz, answers, passingScoreSnapshot) => {
     const answerMap = buildAnswerMap(answers);
@@ -197,15 +229,23 @@ const gradeAttemptAnswers = (quiz, answers, passingScoreSnapshot) => {
 
 /**
  * Computes quiz-level answer-key reveal eligibility for a student.
+ *
+ * @param {{ hasPassedAnyAttempt: boolean, maxAttempts: number, finalizedCount: number }} params
+ * @returns {boolean} True after passing or exhausting finite attempts; unlimited quizzes stay hidden unless passed.
  */
 const computeCanRevealAnswers = ({ hasPassedAnyAttempt, maxAttempts, finalizedCount }) => {
     if (hasPassedAnyAttempt) return true;
+    // maxAttempts <= 0 denotes unlimited attempts, so never reveal on count exhaustion.
     if (maxAttempts <= 0) return false;
     return finalizedCount >= maxAttempts;
 };
 
 /**
- * Projects a QuizAttempt document, omitting gradedItems whenever answer reveal is not permitted.
+ * Projects a QuizAttempt document, omitting `gradedItems` whenever answer reveal is not permitted.
+ *
+ * @param {object} attempt - Mongoose QuizAttempt document or plain object.
+ * @param {{ canRevealAnswers: boolean }} options - Reveal authorization flag.
+ * @returns {object} Plain attempt object safe to return to the actor.
  */
 const projectAttemptForActor = (attempt, { canRevealAnswers }) => {
     const plain = attempt.toObject ? attempt.toObject() : { ...attempt };

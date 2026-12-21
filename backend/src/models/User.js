@@ -1,5 +1,11 @@
+/**
+ * @file Mongoose model for platform user accounts, RBAC roles, lockout state, and session revocation fields.
+ */
 const mongoose = require("mongoose");
 
+/**
+ * Schema representing a user account across the 4-tier RBAC hierarchy.
+ */
 const userSchema = new mongoose.Schema(
     {
         name: {
@@ -24,6 +30,7 @@ const userSchema = new mongoose.Schema(
             type: Boolean,
             default: true,
         },
+        // When true, authmiddleware blocks all endpoints except profile read, change-password, and logout.
         mustChangePassword: {
             type: Boolean,
             default: false,
@@ -55,6 +62,7 @@ const userSchema = new mongoose.Schema(
         passwordChangedAt: {
             type: Date,
         },
+        // Monotonic counter embedded in JWTs; incrementing invalidates all previously issued Bearer tokens.
         tokenVersion: {
             type: Number,
             default: 0,
@@ -70,15 +78,28 @@ const userSchema = new mongoose.Schema(
     },
     { timestamps: true });
 
+/**
+ * Checks whether the account is currently locked due to repeated failed login attempts.
+ *
+ * @returns {boolean} `true` if `lockUntil` is set in the future.
+ */
 userSchema.methods.isLocked = function() {
     return !!(this.lockUntil && this.lockUntil > Date.now());
 };
 
+/**
+ * Clears failed login attempt count and expiration timestamp in memory (caller must persist).
+ *
+ * @returns {void}
+ */
 userSchema.methods.resetLoginAttempts = function() {
     this.loginAttempts = 0;
     this.lockUntil = null;
 };
 
+/**
+ * Mongoose model for `User` documents.
+ */
 const User = mongoose.model("User", userSchema);
 
 module.exports = User;

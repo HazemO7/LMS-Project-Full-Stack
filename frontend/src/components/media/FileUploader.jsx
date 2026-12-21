@@ -1,3 +1,7 @@
+/**
+ * @file Reusable drag-and-drop and click-to-browse file uploader with progress bar and uploaded asset list.
+ */
+
 import React, { useId } from 'react';
 import { CloudArrowUp, File as FileIcon, FilmSlate, Trash, X } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
@@ -231,6 +235,24 @@ const UploadedFilesList = ({ files, sessionReady, removingId, disabled, onRemove
   );
 };
 
+/**
+ * Renders a file upload dropzone, validation/error banner, cancelable progress bar, and existing file list.
+ *
+ * @param {object} props Component props.
+ * @param {string} props.courseId Course ID scoping uploads and the `lms_media` cookie session.
+ * @param {string} [props.accept] HTML file `accept` filter (MIME types, wildcards, or extensions).
+ * @param {string} [props.label] Optional label linked to the hidden file input.
+ * @param {string} [props.helperText] Optional format/size hint rendered inside the dropzone.
+ * @param {boolean} [props.multiple=false] Allows selecting or dropping multiple files at once.
+ * @param {Array<object>} [props.existingFiles=[]] Currently attached or pending file asset objects.
+ * @param {Function} [props.uploadFn=filesAPI.upload] Upload transport receiving `(file, courseId, onProgress, { signal })`.
+ * @param {number} [props.maxFiles=Infinity] Maximum allowed total files including `existingFiles`.
+ * @param {Function} [props.onUploaded] Called with each newly uploaded asset object.
+ * @param {Function} [props.onRemove] Called after an asset is removed; omitting hides remove buttons.
+ * @param {Function} [props.onUploadingChange] Called with `true`/`false` as uploads or deletions start/finish.
+ * @param {boolean} [props.disabled=false] Disables file selection and removal controls.
+ * @returns {JSX.Element} File uploader UI.
+ */
 export const FileUploader = ({
   courseId,
   accept,
@@ -247,6 +269,7 @@ export const FileUploader = ({
 }) => {
   const { t, tServer } = useLanguage();
   const inputId = useId();
+  // Image thumbnails load via /api/files/... using the lms_media cookie established by this hook.
   const { sessionReady } = useMediaSession(courseId);
   const uploader = useFileUploader({
     courseId,

@@ -1,3 +1,8 @@
+/**
+ * @file Hook for loading, filtering, selecting, and deep-link-resolving student
+ * submissions inside the instructor grading panel.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { assignmentsAPI } from '../../services/api';
 import { getEntityId } from './assignmentHelpers';
@@ -15,6 +20,8 @@ const pickSelectedSubmission = (submissions, selectedId) => {
   return matched || submissions[0];
 };
 
+// Only treat a deep-linked submission ID as invalid after the unfiltered ('all') list
+// for the current assignment finishes loading, avoiding false negatives under active filters.
 const isScopeReadyForDeepLink = (assignmentId, activeFilter, fetchedScope) =>
   activeFilter === 'all' &&
   fetchedScope.assignmentId === assignmentId &&
@@ -45,6 +52,7 @@ const evaluateMissingDeepLink = ({
     if (resolvedDeepLinkRef.current === deepLinkKey) resolvedDeepLinkRef.current = '';
     return;
   }
+  // Fire onInvalidSubmission at most once per assignmentId:submissionId pair to prevent redirect loops.
   if (resolvedDeepLinkRef.current === deepLinkKey) return;
   resolvedDeepLinkRef.current = deepLinkKey;
   onInvalidRef.current?.();
@@ -101,6 +109,11 @@ const useDeepLinkResolution = ({
 
 /**
  * Fetches filtered assignment submissions for instructors/admins with stale-request and deep-link guards.
+ * @param {object} params - Hook parameters.
+ * @param {string} params.assignmentId - Assignment identifier whose submissions are listed.
+ * @param {string} [params.initialSubmissionId=''] - Optional deep-linked submission ID to pre-select.
+ * @param {Function} [params.onInvalidSubmission] - Callback invoked once if the deep-linked ID is absent from `all`.
+ * @returns {object} Filter state, submissions list, selected submission, loading/error state, and refresh callback.
  */
 export const useInstructorGrading = ({
   assignmentId,
@@ -116,6 +129,7 @@ export const useInstructorGrading = ({
   const [fetchedScope, setFetchedScope] = useState({ assignmentId: '', filter: '' });
   const [reloadTick, setReloadTick] = useState(0);
 
+  // Sync deep-link changes during render and reset to 'all' so the target row is always reachable.
   if (prevInitialSubmissionId !== initialSubmissionId) {
     setPrevInitialSubmissionId(initialSubmissionId);
     if (initialSubmissionId) {

@@ -1,3 +1,7 @@
+/**
+ * @file Transactional SMTP email delivery (password resets and staff onboarding) with dev mock fallback.
+ */
+
 const nodemailer = require('nodemailer');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
@@ -10,15 +14,25 @@ const HTML_ESCAPE_MAP = {
     "'": '&#39;',
 };
 
+/**
+ * Escapes HTML special characters to prevent markup injection inside HTML email templates.
+ * @param {*} value - Raw interpolated value.
+ * @returns {string} HTML-escaped string.
+ */
 const escapeHtml = (value) =>
     String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
 
+/**
+ * Builds a Nodemailer SMTP transporter enforcing TLS, or returns null when SMTP credentials are absent.
+ * @returns {Object|null} Configured transporter, or null to trigger development mock logging.
+ */
 const createTransporter = () => {
     const host = process.env.SMTP_HOST;
     const port = process.env.SMTP_PORT;
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
 
+    // Treat incomplete SMTP configuration as disabled so local/dev runs fall back cleanly to mock logging.
     if (!host || !port || !user || !pass) {
         return null;
     }
@@ -37,9 +51,11 @@ const createTransporter = () => {
 };
 
 /**
- * Sends a password reset email
- * @param {string} email 
- * @param {string} resetUrl 
+ * Sends a password reset email via SMTP, or logs a mock message when SMTP env vars are unset.
+ * @param {string} email - Recipient email address.
+ * @param {string} resetUrl - Full frontend password-reset URL containing the plain token.
+ * @returns {Promise<void>}
+ * @throws {AppError} 503 when SMTP delivery fails.
  */
 const sendPasswordResetEmail = async (email, resetUrl) => {
     const transporter = createTransporter();
@@ -76,12 +92,21 @@ const sendPasswordResetEmail = async (email, resetUrl) => {
 };
 
 /**
- * Sends a staff onboarding welcome email with temporary credentials.
+ * Sends a staff onboarding welcome email with temporary credentials, or logs a mock dispatch when SMTP is unconfigured.
+ * @param {Object} params - Onboarding email payload.
+ * @param {string} params.email - Recipient sign-in email address.
+ * @param {string} params.name - Staff member display name.
+ * @param {string} params.role - Assigned role slug (`super_admin`, `admin`, `instructor`, or `student`).
+ * @param {string} params.temporaryPassword - Generated or supplied initial password.
+ * @param {string} params.loginUrl - Application login URL.
+ * @returns {Promise<{ mocked: boolean }>} `{ mocked: true }` on dev fallback, `{ mocked: false }` after SMTP send.
+ * @throws {AppError} 503 when SMTP delivery fails.
  */
 const sendStaffOnboardingEmail = async ({ email, name, role, temporaryPassword, loginUrl }) => {
     const transporter = createTransporter();
 
     if (!transporter) {
+        // Return `mocked: true` so callers know credentials were not actually emailed over SMTP.
         logger.info(
             `MOCK STAFF ONBOARDING EMAIL (No SMTP credentials found) | To: ${email} | Role: ${role} | Login: ${loginUrl}`
         );

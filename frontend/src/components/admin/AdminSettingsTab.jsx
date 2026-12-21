@@ -1,3 +1,6 @@
+/**
+ * @file Super-admin platform settings tab for public registration and upload size limits.
+ */
 import React from 'react';
 import { AlertBanner } from '../ui/AlertBanner';
 
@@ -89,6 +92,22 @@ const SettingsForm = ({ form, saving, onFieldChange, onSubmit, t }) => (
   </form>
 );
 
+/**
+ * Renders platform configuration controls with loading and retryable error states.
+ *
+ * @param {object} props - Component props.
+ * @param {object} props.form - Controlled settings form state.
+ * @param {boolean} props.loaded - True once settings have been fetched from the server.
+ * @param {boolean} props.loading - True during initial load or retry.
+ * @param {boolean} props.saving - Disables the form while saving.
+ * @param {string} props.loadError - Raw server or fallback error message from the last fetch.
+ * @param {() => void} props.onRetry - Retries loading platform settings.
+ * @param {(field: string, value: string|boolean) => void} props.onFieldChange - Field updater callback.
+ * @param {(e: React.FormEvent) => void} props.onSubmit - Form submit handler.
+ * @param {(key: string) => string} props.t - Translation helper.
+ * @param {(msg: string) => string} props.tServer - Server error translator.
+ * @returns {React.ReactElement} Settings tab panel.
+ */
 export const AdminSettingsTab = ({
   form, loaded, loading, saving, loadError, onRetry, onFieldChange, onSubmit, t, tServer,
 }) => (

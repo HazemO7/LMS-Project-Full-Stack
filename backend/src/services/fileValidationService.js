@@ -1,3 +1,7 @@
+/**
+ * @file Upload filename sanitization, magic-byte content sniffing, and per-kind size limit validation.
+ */
+
 const fs = require("fs/promises");
 const path = require("path");
 const AppError = require("../utils/AppError");
@@ -22,6 +26,7 @@ const sliceSafeUtf16 = (str, maxLen) => {
     if (maxLen <= 0) return "";
     let end = Math.min(str.length, maxLen);
     const lastCode = str.charCodeAt(end - 1);
+    // Avoid slicing between a UTF-16 high surrogate and its trailing low surrogate pair.
     if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
         end -= 1;
     }
@@ -38,6 +43,8 @@ const truncateFilename = (cleaned) => {
 
 /**
  * Sanitizes an uploaded filename by stripping directories, control bytes, and excess length.
+ * @param {*} rawName - Untrusted original filename supplied in multipart metadata.
+ * @returns {string} Safe display filename capped at `MAX_FILENAME_LENGTH` UTF-16 code units.
  */
 const sanitizeOriginalName = (rawName) => {
     const base = path.basename(String(rawName || "file"));
@@ -66,6 +73,7 @@ const stripUtf8BomAndWhitespace = (head) => {
 };
 
 const hasDangerousActivePrefix = (head) => {
+    // Reject ZIP/Office containers (`PK`) and SVG/XML/HTML active-content preambles before magic matching.
     if (hasPrefixBytes(head, PK_SIGNATURE)) return true;
     const text = stripUtf8BomAndWhitespace(head);
     return DANGEROUS_TEXT_PREFIXES.some((prefix) => text.startsWith(prefix));
@@ -113,6 +121,7 @@ const MAGIC_DETECTORS = [
 ];
 
 const detectAllowedFileType = (head) => {
+    // Detect solely from file header magic bytes, ignoring untrusted client-declared MIME headers.
     if (hasDangerousActivePrefix(head)) return null;
     const found = MAGIC_DETECTORS.find((entry) => entry.match(head));
     return found ? found.meta : null;
@@ -136,6 +145,14 @@ const assertAllowedKind = (kind, allowedKinds) => {
 
 /**
  * Validates an uploaded temp file's non-empty size, magic bytes, extension, and per-kind cap.
+ * @param {Object} params - Validation inputs.
+ * @param {string} params.tmpPath - Path to the temporary uploaded file on disk.
+ * @param {string} params.originalName - Client-supplied original filename.
+ * @param {number} params.size - File size in bytes.
+ * @param {Object} [params.settings] - Platform settings document supplying per-kind MB caps.
+ * @param {Array<string>} [params.allowedKinds] - Optional allowlist of kinds (`video`, `document`, `image`).
+ * @returns {Promise<{ kind: string, mimeType: string, ext: string, originalName: string }>} Canonical detected metadata.
+ * @throws {AppError} 415 for empty/spoofed/disallowed files or extension mismatches, 413 when exceeding size cap.
  */
 const validateUploadedFile = async ({ tmpPath, originalName, size, settings, allowedKinds }) => {
     if (!Number.isFinite(size) || size <= 0) {

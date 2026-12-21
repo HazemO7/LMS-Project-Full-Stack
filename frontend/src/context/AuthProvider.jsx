@@ -1,11 +1,20 @@
+/**
+ * @file Authentication provider managing JWT persistence in `localStorage` (`token`),
+ * `/users/me` hydration, quiz draft cleanup in `sessionStorage`, and cross-tab sync.
+ */
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AuthContext } from './AuthContext';
 import { authAPI, usersAPI } from '../services/api';
 
+// Prefix for unsaved quiz draft entries in `sessionStorage`, cleared on account transitions.
 const QUIZ_DRAFT_PREFIX = 'foundry_quiz_draft_';
 
+// Monotonic generation check prevents stale `/users/me` responses from overwriting newer auth state.
 const isStaleAuthCall = (gen, authGenRef) => gen !== authGenRef.current;
 
+/**
+ * Removes all saved quiz draft keys for the current session from `sessionStorage`.
+ */
 const clearQuizDrafts = () => {
   try {
     Object.keys(sessionStorage)
@@ -16,6 +25,11 @@ const clearQuizDrafts = () => {
   }
 };
 
+/**
+ * Clears local auth credentials, quiz drafts, and provider state, bumping `authGenRef`
+ * so any in-flight profile fetch resolves as stale.
+ * @param {object} params - Provider refs and state setters.
+ */
 const clearStoredSession = ({
   authGenRef,
   tokenRef,
@@ -32,6 +46,11 @@ const clearStoredSession = ({
   setUserLoading(false);
 };
 
+/**
+ * Fetches `/users/me` for the token-change effect, honoring unmount cancellation
+ * and only clearing the stored session on HTTP 401 (preserving it across transient failures).
+ * @param {object} params - Generation token, cancellation check, refs, and setters.
+ */
 const fetchUserForEffect = ({
   gen,
   isCancelled,
@@ -59,6 +78,12 @@ const fetchUserForEffect = ({
     });
 };
 
+/**
+ * Provides authentication state and lifecycle helpers to the application tree.
+ * Synchronizes `localStorage.token` across browser tabs via the `storage` event.
+ * @param {{ children: React.ReactNode }} props
+ * @returns {React.ReactElement}
+ */
 export const AuthProvider = ({ children }) => {
   const [userToken, setUserToken] = useState(() => localStorage.getItem('token'));
   const [currentUser, setCurrentUser] = useState(null);
@@ -103,6 +128,7 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  // Hydrate current user whenever `userToken` changes, ignoring stale/unmounted completions.
   useEffect(() => {
     let active = true;
     if (!userToken) {
@@ -127,6 +153,7 @@ export const AuthProvider = ({ children }) => {
   const loginUser = useCallback(
     (token) => {
       localStorage.setItem('token', token);
+      // Re-fetch in place if the same token is re-applied; otherwise reset state and drafts for the new session.
       if (tokenRef.current === token) {
         refreshUser();
         return;
@@ -142,6 +169,7 @@ export const AuthProvider = ({ children }) => {
   );
 
   const logoutUser = useCallback((options = {}) => {
+    // Snapshot token before clearing storage; `skipApi` allows local-only sign-out.
     const tokenSnapshot = localStorage.getItem('token');
     try {
       if (!options?.skipApi) {
@@ -158,6 +186,7 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  // Mirror login/logout/localStorage.clear() events across other tabs on the same origin.
   useEffect(() => {
     const handleStorage = (event) => {
       if (event.key !== 'token' && event.key !== null) return;

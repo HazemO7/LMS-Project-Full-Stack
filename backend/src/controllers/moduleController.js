@@ -1,3 +1,7 @@
+/**
+ * @file Module CRUD HTTP handlers delegating curriculum mutations under `withSuperAdminLock`.
+ */
+
 const Module = require("../models/Module");
 const { withSuperAdminLock } = require("../services/governanceLockService");
 const {
@@ -20,7 +24,13 @@ const handleCreateModuleError = (res, req, error) => {
     return res.status(500).json({ message: "Failed to create module" });
 };
 
-// Create Module
+/**
+ * Creates a module under `withSuperAdminLock` to prevent races with ownership transfers or course deletes.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const createModule = async (req, res) => {
     try {
         const outcome = await withSuperAdminLock(() => executeModuleCreate(req));
@@ -35,7 +45,13 @@ const createModule = async (req, res) => {
     }
 };
 
-// Get All Modules
+/**
+ * Lists all module documents.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getModules = async (req, res) => {
     try {
         const modules = await Module.find();
@@ -46,7 +62,13 @@ const getModules = async (req, res) => {
     }
 };
 
-// Get Module By ID
+/**
+ * Returns a single module by ID after validating the ObjectId format.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getModuleById = async (req, res) => {
     try {
         if (!isValidObjectId(req.params.id)) {
@@ -82,12 +104,24 @@ const handleModuleMutationError = (res, req, actionLabel, error) => {
     return res.status(500).json({ message: `Failed to ${actionLabel.toLowerCase()}` });
 };
 
+/**
+ * Validates `:id`, executes a module update or deletion inside `withSuperAdminLock`,
+ * and formats the 200 response.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {string} actionLabel
+ * @param {Function} mutationFn
+ * @param {Function} formatResponse
+ * @returns {Promise<import("express").Response>}
+ */
 const runModuleMutation = async (req, res, actionLabel, mutationFn, formatResponse) => {
     try {
         if (!isValidObjectId(req.params.id)) {
             return res.status(400).json({ message: "Invalid module ID" });
         }
 
+        // Serialize against concurrent course transfers, deletions, and lesson list edits.
         const outcome = await withSuperAdminLock(mutationFn);
         if (outcome.status !== 200) {
             return res.status(outcome.status).json(outcome.body);
@@ -100,7 +134,13 @@ const runModuleMutation = async (req, res, actionLabel, mutationFn, formatRespon
     }
 };
 
-// Update Module
+/**
+ * Updates module metadata and/or its ordered lesson ID list under the governance lock.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const updateModule = (req, res) => {
     const { error, uniqueIds } = parseIdList(
         req.body.lesson,
@@ -119,7 +159,13 @@ const updateModule = (req, res) => {
     );
 };
 
-// Delete Module
+/**
+ * Deletes a module and cleans up dependent references under the governance lock.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const deleteModule = (req, res) =>
     runModuleMutation(
         req,

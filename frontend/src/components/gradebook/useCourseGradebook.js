@@ -1,3 +1,8 @@
+/**
+ * @file Stateful data hook for the instructor course gradebook matrix: paginated
+ * fetches, debounced search, sorting, stale-request cancellation, and CSV export.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gradebookAPI } from '../../services/api';
 import {
@@ -12,11 +17,13 @@ const SEARCH_DEBOUNCE_MS = 300;
 const SORT_OPTION_SET = new Set(GRADEBOOK_SORT_OPTIONS);
 const DEFAULT_SORT = 'enrolled_desc';
 
+// Guard against out-of-order responses and post-unmount state updates using a monotonic request ID.
 const isActiveRequest = (mountedRef, reqIdRef, reqId) =>
   mountedRef.current && reqIdRef.current === reqId;
 
 const resolveSortKey = (value) => (SORT_OPTION_SET.has(value) ? value : DEFAULT_SORT);
 
+// Snap back when roster filtering or deletions shrink totalPages below the currently requested page.
 const clampPageIfNeeded = (currentPage, totalPages, setPage) => {
   if (currentPage > totalPages) setPage(totalPages);
 };
@@ -47,6 +54,8 @@ const useDebouncedSearch = (onCommit) => {
 
   useEffect(() => cancelTimer, [cancelTimer]);
 
+  // Compare against committedRef (not state) so duplicate trims or quick clear/retype cycles
+  // inside the debounce window never trigger redundant fetches or reset pagination unnecessarily.
   const commitQuery = useCallback(
     (trimmed) => {
       if (trimmed === committedRef.current) return;
@@ -120,12 +129,14 @@ const finalizeCsvExport = (refs, setExporting) => {
 };
 
 const runCsvExport = async (courseId, courseTitle, refs, setters) => {
+  // Synchronous ref guard blocks duplicate downloads from rapid double-clicks before state flushes.
   if (refs.exportingRef.current) return;
   refs.exportingRef.current = true;
   setters.setExporting(true);
   setters.setExportError('');
   try {
     const fallback = buildFallbackCsvFilename(courseTitle);
+    // exportCourseGradebookCsv uses Content-Disposition filename*/filename when exposed, else fallback.
     const { blob, filename } = await gradebookAPI.exportCourseGradebookCsv(courseId, fallback);
     if (refs.mountedRef.current) triggerBlobDownload(blob, filename);
   } catch (err) {
@@ -160,6 +171,7 @@ const useGradebookFetchEffect = ({ isActive, courseId, page, search, sort, refre
   const reqIdRef = useRef(0);
   const [retryCount, setRetryCount] = useState(0);
 
+  // Encodes retryCount and refreshKey into one dependency so manual retries refetch with identical query params.
   const fetchKey = `${courseId}:${page}:${search}:${sort}:${refreshKey}:${retryCount}`;
 
   useEffect(() => {
@@ -172,6 +184,7 @@ const useGradebookFetchEffect = ({ isActive, courseId, page, search, sort, refre
   }, [isActive, courseId, page, search, sort, fetchKey, setPage, mountedRef]);
 
   const retry = useCallback(() => setRetryCount((prev) => prev + 1), []);
+  // Key payload by courseId so rows from a previously viewed course never flash during navigation.
   const data = dataState.courseId === courseId ? dataState.payload : null;
 
   return { data, loading, error, retry };
@@ -186,12 +199,19 @@ const selectActiveQueryState = (isActive, query) => ({
 /**
  * Manages paginated instructor course gradebook fetches, debounced search, sorting, and CSV export.
  * Strictly inert (zero network requests) when enabled is false or courseId is empty.
+ *
+ * @param {object} params
+ * @param {string} params.courseId - Target course identifier.
+ * @param {boolean} [params.enabled=false] - Enables network requests for authorized managers only.
+ * @param {string|number} [params.refreshVersion=''] - External invalidation token that triggers refetching.
+ * @returns {{ data: object|null, loading: boolean, error: string, page: number, setPage: Function, limit: number, searchInput: string, setSearchInput: Function, committedSearch: string, clearSearch: Function, sort: string, setSort: Function, retry: Function, exportCsv: Function, exporting: boolean, exportError: string, clearExportError: Function }}
  */
 export const useCourseGradebook = ({ courseId, enabled = false, refreshVersion = '' }) => {
   const isActive = Boolean(enabled && courseId);
   const mountedRef = useMountedRef();
   const [page, setPage] = useState(1);
   const [sort, setSortState] = useState(DEFAULT_SORT);
+  // Reset pagination whenever search or sort changes so results never land on a stale empty page.
   const resetToFirstPage = useCallback(() => setPage(1), []);
   const search = useDebouncedSearch(resetToFirstPage);
   const refreshKey = String(refreshVersion || '');

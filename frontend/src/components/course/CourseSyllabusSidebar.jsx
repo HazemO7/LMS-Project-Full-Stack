@@ -1,3 +1,7 @@
+/**
+ * @file Course curriculum sidebar combining module lessons, per-module assessments, and course-final assessments.
+ */
+
 import React from 'react';
 import { PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import { ModuleLessonsList } from './SyllabusLessonList';
@@ -20,6 +24,7 @@ const getEntityId = (entity, fallback) => entity._id || entity.id || fallback;
 
 const isCompletedSubmissionStatus = (status) => status === 'submitted' || status === 'graded';
 
+// Server-requested resubmissions override any previously cached completion flag.
 const isAssignmentDone = (assignment, isAssignmentCompleted, isAssignmentResubmitRequested) => {
   const aId = assignment._id || assignment.id;
   const subStatus = assignment.mySubmission?.status;
@@ -267,6 +272,7 @@ const ModuleCard = ({
   formatCount,
   t,
 }) => {
+  // Keep an unpopulated module ID visible rather than silently dropping curriculum entries.
   if (typeof mod === 'string') {
     return (
       <div className="rounded-xl border border-[#99F6E4] bg-white p-3 text-xs text-[#335C5D]">
@@ -449,6 +455,40 @@ const DEFAULT_SIDEBAR_PROPS = {
   isAssignmentResubmitRequested: noopFalse,
 };
 
+/**
+ * Renders the course syllabus sidebar with ordered modules, nested lessons/quizzes/assignments,
+ * per-module completion bars, and course-final assessments (`module === null`).
+ *
+ * @param {object} rawProps Component props merged with `DEFAULT_SIDEBAR_PROPS`.
+ * @param {Array<object|string>} rawProps.modules Ordered course module records (or fallback ID strings).
+ * @param {Array<object>} [rawProps.quizzes=[]] Course quizzes grouped into modules or course finals.
+ * @param {Array<object>} [rawProps.assignments=[]] Course assignments grouped into modules or course finals.
+ * @param {number} rawProps.flattenedCount Total lesson count shown in the curriculum summary.
+ * @param {boolean} rawProps.canManage Whether management controls (edit/delete/add) are shown.
+ * @param {boolean} rawProps.isStudent Whether student progress badges and bars are shown.
+ * @param {boolean} rawProps.hasProgress Whether progress data has been loaded for the student.
+ * @param {boolean} [rawProps.focusMode=false] Hides the sidebar on desktop viewports when enabled.
+ * @param {string|null} rawProps.selectedLessonId Active lesson ID.
+ * @param {string|null} [rawProps.selectedQuizId=null] Active quiz ID.
+ * @param {string|null} [rawProps.selectedAssignmentId=null] Active assignment ID.
+ * @param {Function} rawProps.isLessonCompleted Predicate checking lesson completion by ID.
+ * @param {Function} [rawProps.isQuizPassed] Predicate checking quiz pass state by ID.
+ * @param {Function} [rawProps.isAssignmentCompleted] Predicate checking assignment completion by ID.
+ * @param {Function} [rawProps.isAssignmentResubmitRequested] Predicate checking pending resubmission by ID.
+ * @param {boolean} rawProps.mobileSyllabusOpen Whether the collapsible sidebar is expanded on mobile.
+ * @param {Function} rawProps.onSelectLesson Lesson selection handler.
+ * @param {Function} rawProps.onSelectQuiz Quiz selection handler.
+ * @param {Function} rawProps.onSelectAssignment Assignment selection handler.
+ * @param {Function} rawProps.onAddModule Add-module handler.
+ * @param {Function} rawProps.onEditModule Edit-module handler.
+ * @param {Function} rawProps.onDeleteModule Delete-module handler.
+ * @param {Function} rawProps.onAddLesson Add-lesson handler receiving `moduleId`.
+ * @param {Function} rawProps.onAddQuiz Add-quiz handler receiving `moduleId` or `null` for course final.
+ * @param {Function} rawProps.onAddAssignment Add-assignment handler receiving `moduleId` or `null` for course final.
+ * @param {Function} rawProps.formatCount Count formatter callback receiving `(count, unit)`.
+ * @param {Function} rawProps.t Translation function.
+ * @returns {JSX.Element} Sidebar `<aside>` element.
+ */
 export const CourseSyllabusSidebar = (rawProps) => {
   const {
     modules,
@@ -481,6 +521,7 @@ export const CourseSyllabusSidebar = (rawProps) => {
   } = { ...DEFAULT_SIDEBAR_PROPS, ...rawProps };
   const showModuleProgress = Boolean(isStudent && hasProgress);
   const visibilityClass = getVisibilityClass(focusMode, mobileSyllabusOpen);
+  // Reuse the same grouping/ordering rules as useCurriculumNavigation so sidebar order matches Prev/Next.
   const quizGroups = groupQuizzesByModule(quizzes);
   const assignmentGroups = groupAssignmentsByModule(assignments);
   const showEmpty = shouldShowEmptyModules({

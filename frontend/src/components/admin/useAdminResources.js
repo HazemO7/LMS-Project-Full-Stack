@@ -1,9 +1,32 @@
+/**
+ * @file Data-fetching and state hooks for the admin console tabs (stats, users, courses, staff pool, settings, audit logs).
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminAPI } from '../../services/api';
 import { buildSettingsPatch, DEFAULT_SETTINGS, normalizeSettingsData } from './adminConstants';
 
+/**
+ * Checks whether a request sequence ID still represents the latest in-flight fetch.
+ *
+ * @param {React.MutableRefObject<number>} reqIdRef - Monotonic request counter ref.
+ * @param {number} reqId - Sequence ID captured when the request began.
+ * @returns {boolean} True if no newer request has superseded this one.
+ */
 const isActiveReq = (reqIdRef, reqId) => reqId === reqIdRef.current;
 
+/**
+ * Executes an async fetch guarded by a monotonic request ID so stale out-of-order
+ * responses cannot overwrite state from newer filters, pages, or mutations.
+ *
+ * @param {object} params - Fetch configuration.
+ * @param {React.MutableRefObject<number>} params.reqIdRef - Sequence counter ref for the resource.
+ * @param {(busy: boolean) => void} params.setLoading - Loading state setter.
+ * @param {() => void} [params.onStart] - Optional reset hook run before awaiting `task`.
+ * @param {(isCurrent: () => boolean, reqId: number) => Promise<void>} params.task - Async fetch body.
+ * @param {(message: string) => void} params.onError - Error callback invoked only for the latest request.
+ * @param {string} params.fallbackError - Default message when the thrown error has no message.
+ * @returns {Promise<void>} Resolves when the guarded task finishes.
+ */
 const runGuardedFetch = async ({ reqIdRef, setLoading, onStart, task, onError, fallbackError }) => {
   const reqId = ++reqIdRef.current;
   onStart?.();
@@ -17,11 +40,21 @@ const runGuardedFetch = async ({ reqIdRef, setLoading, onStart, task, onError, f
   }
 };
 
+/**
+ * Pages through all active users of a single role using cursor pagination (`cursorMode: true`).
+ * Avoids offset drift (skipped/duplicated accounts) if users change while loading the full pool.
+ *
+ * @param {string} role - Target role (`instructor`, `admin`, or `super_admin`).
+ * @param {number} reqId - Calling fetch's sequence ID for cancellation checks.
+ * @param {React.MutableRefObject<number>} reqIdRef - Shared sequence counter ref.
+ * @returns {Promise<object[]>} All fetched active users for the role, or `[]` if superseded.
+ */
 const fetchAllActiveByRole = async (role, reqId, reqIdRef) => {
   const all = [];
   let cursor = '';
   do {
     const res = await adminAPI.getUsers({ limit: 100, role, status: 'active', cursor, cursorMode: true });
+    // Abort early if a newer staff pool refresh superseded this loop.
     if (reqId !== reqIdRef.current) return [];
     all.push(...(res.data || []));
     cursor = res.nextCursor || '';
@@ -29,6 +62,12 @@ const fetchAllActiveByRole = async (role, reqId, reqIdRef) => {
   return all;
 };
 
+/**
+ * Merges multiple user lists while preserving first-seen order and deduplicating by `_id`.
+ *
+ * @param {object[][]} lists - Arrays of user records returned by parallel role queries.
+ * @returns {object[]} Unique user records.
+ */
 const deduplicateUsersById = (lists) => {
   const merged = [];
   const seenIds = new Set();
@@ -43,9 +82,17 @@ const deduplicateUsersById = (lists) => {
   return merged;
 };
 
+/**
+ * Applies a paginated list response and clamps `currentPage` if deletions shrank `totalPages`.
+ *
+ * @param {object} res - API list response containing `data` and `totalPages`.
+ * @param {number} currentPage - Page number that was requested.
+ * @param {{ setTotalPages: (n: number) => void, setPage: (n: number) => void, onItems: (items: object[]) => void }} handlers - State updaters.
+ */
 const applyPagedListResult = (res, currentPage, handlers) => {
   const totalPages = Math.max(1, res.totalPages || 1);
   handlers.setTotalPages(totalPages);
+  // Skip stale page items when clamping triggers an immediate refetch of the last valid page.
   if (currentPage > totalPages) {
     handlers.setPage(totalPages);
     return;
@@ -53,6 +100,13 @@ const applyPagedListResult = (res, currentPage, handlers) => {
   handlers.onItems(res.data || []);
 };
 
+/**
+ * Returns a cloned Set with `id` toggled in or out.
+ *
+ * @param {Set<string>} prev - Previous expanded-ID set.
+ * @param {string} id - Identifier to toggle.
+ * @returns {Set<string>} Updated Set copy.
+ */
 const toggleSetItem = (prev, id) => {
   const next = new Set(prev);
   if (next.has(id)) next.delete(id);
@@ -60,6 +114,13 @@ const toggleSetItem = (prev, id) => {
   return next;
 };
 
+/**
+ * Hydrates normalized platform settings and snapshots the baseline for minimal PATCH diffs.
+ *
+ * @param {object|null} data - Settings payload from the API.
+ * @param {React.MutableRefObject<object|null>} baselineRef - Ref holding the last synced settings.
+ * @param {object} setters - State setter callbacks.
+ */
 const applyLoadedSettings = (data, baselineRef, setters) => {
   if (!data) {
     setters.setSettingsLoaded(false);
@@ -72,8 +133,20 @@ const applyLoadedSettings = (data, baselineRef, setters) => {
   setters.setSettingsLoaded(true);
 };
 
+/**
+ * Persists a settings PATCH and bumps `reqIdRef` so any overlapping GET cannot clobber the saved values.
+ *
+ * @param {object} params - Update parameters.
+ * @param {object} params.patch - Minimal changed-fields settings patch.
+ * @param {React.MutableRefObject<number>} params.reqIdRef - Settings fetch sequence counter ref.
+ * @param {React.MutableRefObject<object|null>} params.baselineRef - Baseline settings snapshot ref.
+ * @param {object} params.setters - Settings state setters.
+ * @param {() => void} params.onSaved - Callback invoked after successful save.
+ * @returns {Promise<void>} Resolves once saved state is applied.
+ */
 const persistSettingsUpdate = async ({ patch, reqIdRef, baselineRef, setters, onSaved }) => {
   const res = await adminAPI.updateSettings(patch);
+  // Invalidate any in-flight GET started before this PATCH resolved to avoid stale overwrite.
   reqIdRef.current += 1;
   setters.setSettingsLoading(false);
   if (res?.data) {
@@ -86,6 +159,12 @@ const persistSettingsUpdate = async ({ patch, reqIdRef, baselineRef, setters, on
   onSaved();
 };
 
+/**
+ * Fetches and manages aggregated platform KPI statistics for the admin Overview tab.
+ *
+ * @param {(message: string) => void} onError - Callback invoked with fetch error messages.
+ * @returns {{ stats: object|null, statsLoading: boolean, fetchStats: () => Promise<void> }} Stats state and refresher.
+ */
 export const useAdminStats = (onError) => {
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(true);
@@ -109,6 +188,14 @@ export const useAdminStats = (onError) => {
   return { stats, statsLoading, fetchStats };
 };
 
+/**
+ * Computes milliseconds until the next active account lockout expires in the current page.
+ * Adds a 50ms cushion so the timer fires strictly after `lockUntil` has elapsed.
+ *
+ * @param {object[]} users - Loaded user records.
+ * @param {number} fetchedAt - Last snapshot timestamp used to filter already-expired locks.
+ * @returns {number|null} Delay in ms, or null if no locks are pending expiry.
+ */
 const findSoonestLockExpiryMs = (users, fetchedAt) => {
   let soonest = Infinity;
   for (const u of users) {
@@ -116,9 +203,18 @@ const findSoonestLockExpiryMs = (users, fetchedAt) => {
     const ts = new Date(u.lockUntil).getTime();
     if (ts > fetchedAt && ts < soonest) soonest = ts;
   }
+  // +50ms buffer avoids firing early due to clock/timer jitter before the lock expires.
   return soonest === Infinity ? null : Math.max(0, soonest - Date.now() + 50);
 };
 
+/**
+ * Manages paginated admin user listings, debounced search, role/status filters,
+ * and automatic one-shot lock-badge expiry updates without background polling.
+ *
+ * @param {string} activeTab - Active admin tab ID; fetches run only when `'users'`.
+ * @param {(message: string) => void} onError - Error callback.
+ * @returns {object} Users state, pagination, filters, and refresh helpers.
+ */
 export const useAdminUsers = (activeTab, onError) => {
   const [users, setUsers] = useState([]);
   const [fetchedAt, setFetchedAt] = useState(() => Date.now());
@@ -170,6 +266,7 @@ export const useAdminUsers = (activeTab, onError) => {
   }, [activeTab, fetchUsers, usersRefreshTick]);
 
   useEffect(() => {
+    // Schedule one wake-up for the soonest lock expiry so badges clear without polling.
     const delay = findSoonestLockExpiryMs(users, fetchedAt);
     if (delay === null) return undefined;
     const timer = window.setTimeout(() => setFetchedAt(Date.now()), delay);
@@ -184,6 +281,13 @@ export const useAdminUsers = (activeTab, onError) => {
   };
 };
 
+/**
+ * Manages paginated admin course listings with 300ms debounced search filtering.
+ *
+ * @param {string} activeTab - Active admin tab ID; fetches run only when `'courses'`.
+ * @param {(message: string) => void} onError - Error callback.
+ * @returns {object} Courses state, search/pagination setters, and refresh helpers.
+ */
 export const useAdminCourses = (activeTab, onError) => {
   const [courses, setCourses] = useState([]);
   const [coursesLoading, setCoursesLoading] = useState(false);
@@ -234,6 +338,14 @@ export const useAdminCourses = (activeTab, onError) => {
   };
 };
 
+/**
+ * Loads all active instructors, admins, and super-admins via parallel cursor pagination
+ * to populate the course ownership transfer dropdown (`super_admin` only).
+ *
+ * @param {string} activeTab - Active admin tab ID; fetches when `'courses'`.
+ * @param {boolean} isSuperAdmin - Skips network calls when false.
+ * @returns {{ staffPool: object[], staffPoolLoading: boolean, staffPoolError: string, fetchStaffPool: () => Promise<void> }} Staff pool state.
+ */
 export const useAdminStaffPool = (activeTab, isSuperAdmin) => {
   const [staffPool, setStaffPool] = useState([]);
   const [staffPoolLoading, setStaffPoolLoading] = useState(false);
@@ -269,6 +381,16 @@ export const useAdminStaffPool = (activeTab, isSuperAdmin) => {
   return { staffPool, staffPoolLoading, staffPoolError, fetchStaffPool };
 };
 
+/**
+ * Loads, tracks dirty diffs for, and saves global platform settings (`super_admin` only).
+ *
+ * @param {string} activeTab - Active admin tab ID; fetches when `'settings'`.
+ * @param {boolean} isSuperAdmin - Skips fetching for non-super admins.
+ * @param {(msg: string) => void} setError - Error banner setter.
+ * @param {(msg: string) => void} setSuccessMsg - Success banner setter.
+ * @param {(key: string) => string} t - Translation helper.
+ * @returns {object} Settings form state, load status, and fetch/submit handlers.
+ */
 export const useAdminSettings = (activeTab, isSuperAdmin, setError, setSuccessMsg, t) => {
   const [settingsForm, setSettingsForm] = useState(DEFAULT_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -330,6 +452,14 @@ export const useAdminSettings = (activeTab, isSuperAdmin, setError, setSuccessMs
   };
 };
 
+/**
+ * Manages paginated, action-filtered audit logs and expandable JSON detail rows (`super_admin` only).
+ *
+ * @param {string} activeTab - Active admin tab ID; fetches when `'audit'`.
+ * @param {boolean} isSuperAdmin - Skips fetching for non-super admins.
+ * @param {(message: string) => void} onError - Error callback.
+ * @returns {object} Audit log state, filter/page setters, and row expansion toggle.
+ */
 export const useAdminAuditLogs = (activeTab, isSuperAdmin, onError) => {
   const [auditLogs, setAuditLogs] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);

@@ -1,3 +1,10 @@
+/**
+ * @file English and Arabic UI translation catalog, pluralization rules, and server error mapping.
+ */
+
+/**
+ * UI string dictionaries keyed by locale (`en`, `ar`) and dotted translation key.
+ */
 export const TRANSLATIONS = {
   en: {
     // Nav & Shell
@@ -1992,6 +1999,9 @@ export const TRANSLATIONS = {
   },
 };
 
+/**
+ * Singular, dual (Arabic), few (Arabic 3-10), zero, and plural templates keyed by noun and locale.
+ */
 export const COUNT_FORMS = {
   course: {
     en: { zero: '0 courses', one: '1 course', many: '{{n}} courses' },
@@ -2095,6 +2105,13 @@ export const COUNT_FORMS = {
   },
 };
 
+/**
+ * Formats a count and noun using English singular/plural or Arabic zero/one/two/few/many rules.
+ * @param {number} count - Numeric quantity to format.
+ * @param {keyof typeof COUNT_FORMS} noun - Noun key registered in `COUNT_FORMS`.
+ * @param {'ar' | 'en'} lang - Target locale.
+ * @returns {string} Localized count phrase, or `String(count)` if the noun is unknown.
+ */
 export const formatPluralCount = (count, noun, lang) => {
   const forms = COUNT_FORMS[noun]?.[lang] || COUNT_FORMS[noun]?.en;
   if (!forms) return String(count);
@@ -2277,6 +2294,14 @@ const translateDynamicServerMessage = (message) => {
   return '';
 };
 
+/**
+ * Maps known backend error messages (exact or dynamic patterns) to Arabic when `lang === 'ar'`.
+ * Falls back to `TRANSLATIONS[lang][fallbackKey]` when `message` is empty, otherwise returns `message`.
+ * @param {string | null | undefined} message - Raw error message from the API or client.
+ * @param {'ar' | 'en'} lang - Active locale.
+ * @param {string} [fallbackKey] - Optional translation key used when `message` is empty.
+ * @returns {string}
+ */
 export const translateServerError = (message, lang, fallbackKey) => {
   if (!message) {
     return fallbackKey ? TRANSLATIONS[lang]?.[fallbackKey] || '' : '';

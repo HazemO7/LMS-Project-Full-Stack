@@ -1,3 +1,8 @@
+/**
+ * @file Active quiz attempt player with accessible timer announcements,
+ * session draft restoration notice, question cards, and submit confirmation dialog.
+ */
+
 import React from 'react';
 import { Clock, PaperPlaneTilt } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -154,6 +159,20 @@ const PlayerSubmitBar = ({ answeredCount, totalQuestions, submitting, onOpenConf
   </div>
 );
 
+/**
+ * Renders an in-progress quiz attempt backed by calibrated countdown and draft persistence.
+ * @param {object} props - Component props.
+ * @param {object} props.quiz - Quiz metadata (`title`).
+ * @param {object} props.attempt - Active attempt record (`_id`/`id`, `attemptNumber`, `expiresAt`).
+ * @param {Array<object>} [props.questions=[]] - Server-ordered (optionally shuffled) attempt question snapshot.
+ * @param {string} [props.serverNow] - Server timestamp used to calibrate countdown drift.
+ * @param {Function} props.onSubmitted - Called with `(result, { wasAutoSubmit })` after submission.
+ * @param {Function} props.onError - Called on fatal/409 already-finalized submission errors.
+ * @param {Function} props.t - Translation function.
+ * @param {Function} props.formatCount - Pluralized counter formatter.
+ * @param {Function} props.tServer - Server error translator.
+ * @returns {React.ReactElement} Interactive quiz player.
+ */
 export const QuizPlayer = ({
   quiz,
   attempt,

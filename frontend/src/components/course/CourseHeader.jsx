@@ -1,3 +1,7 @@
+/**
+ * @file Course player hero header with breadcrumbs, actions, status badge, and progress summary.
+ */
+
 import React from 'react';
 import {
   CornersIn,
@@ -22,6 +26,7 @@ const InstructorByline = ({ instructor, t }) => {
   );
 };
 
+// Prefer unified overall progress fields, falling back to legacy lesson-only counters.
 const resolveProgressSummary = (progressData, legacy) => {
   const overall = progressData?.overall;
   return {
@@ -238,6 +243,27 @@ const CourseStatusPill = ({ canManage, status, t }) => {
   );
 };
 
+/**
+ * Renders the top banner for the course player including breadcrumb, view toggles, management buttons, and progress card.
+ *
+ * @param {object} props Component props.
+ * @param {object} props.course Course document with title, description, status, and optional instructor.
+ * @param {boolean} props.canManage Whether the user can edit the course and manage modules.
+ * @param {boolean} [props.isStudent=false] Whether the user is a student (shows "My Grades" toggle).
+ * @param {boolean} props.accessDenied Whether curriculum access is currently gated.
+ * @param {object|null} props.progressData Backend progress payload, if loaded.
+ * @param {number} [props.completedCount] Legacy fallback completed lesson count.
+ * @param {number} [props.totalLessons] Legacy fallback total lesson count.
+ * @param {number} [props.percentage] Legacy fallback completion percentage.
+ * @param {boolean} props.focusMode Whether desktop focus mode hides the sidebar.
+ * @param {boolean} [props.isGradebookView=false] Whether the gradebook view is currently active.
+ * @param {Function} [props.onToggleGradebook] Handler to toggle between curriculum and gradebook views.
+ * @param {Function} props.onToggleFocusMode Handler to toggle desktop focus mode.
+ * @param {Function} props.onEditCourse Handler to open the edit-course modal.
+ * @param {Function} props.onAddModule Handler to open the add-module modal.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Course header section.
+ */
 export const CourseHeader = ({
   course,
   canManage,
@@ -261,6 +287,7 @@ export const CourseHeader = ({
     percentage,
   });
 
+  // Course titles/descriptions render inside <bdi> so mixed Arabic/English text does not scramble layout.
   return (
     <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">

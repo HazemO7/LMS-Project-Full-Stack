@@ -1,3 +1,6 @@
+/**
+ * @file Super-admin modal for transferring course ownership to another eligible staff member.
+ */
 import React, { useCallback, useState } from 'react';
 import { ArrowsLeftRight } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
@@ -102,6 +105,16 @@ const getCurrentOwnerId = (course) => {
   return course.instructor._id || course.instructor;
 };
 
+/**
+ * Validates the target instructor before issuing a transfer API request.
+ *
+ * @param {object} params - Validation inputs.
+ * @param {object|null} params.course - Target course document.
+ * @param {string} params.selectedId - Chosen new owner user ID.
+ * @param {string} params.currentOwnerId - Current course owner user ID.
+ * @param {(key: string) => string} params.t - Translation helper.
+ * @returns {string} `'SKIP'` when incomplete, a localized error string if unchanged, or `''` when valid.
+ */
 const getTransferValidationError = ({ course, selectedId, currentOwnerId, t }) => {
   if (!course || !selectedId) return 'SKIP';
   if (selectedId === currentOwnerId) return t('admin.sameOwnerError');
@@ -194,6 +207,20 @@ const TransferCourseBody = ({
   );
 };
 
+/**
+ * Modal dialog allowing super-admins to reassign a course to another active instructor or admin.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.open - Controls modal visibility.
+ * @param {() => void} props.onClose - Callback invoked when closing the modal.
+ * @param {object|null} props.course - Course record to transfer.
+ * @param {object[]} [props.instructors=[]] - Eligible active staff accounts loaded via cursor pagination.
+ * @param {boolean} [props.staffLoading=false] - Disables selection while the staff pool is loading.
+ * @param {string} [props.staffError=''] - Error from loading the staff pool, enabling retry.
+ * @param {() => void} [props.onRetryStaff] - Callback to retry loading eligible owners.
+ * @param {(updatedCourse: object) => void} [props.onTransferred] - Callback invoked with the updated course after transfer.
+ * @returns {React.ReactElement} Course ownership transfer modal.
+ */
 export const TransferCourseModal = ({
   open,
   onClose,
@@ -207,6 +234,7 @@ export const TransferCourseModal = ({
   const { t, tServer } = useLanguage();
   const [saving, setSaving] = useState(false);
   const requestClose = useCallback(() => {
+    // Keep the modal open while the transfer request is in flight.
     if (!saving) onClose();
   }, [saving, onClose]);
 
@@ -220,6 +248,7 @@ export const TransferCourseModal = ({
     >
       {open && (
         <TransferCourseBody
+          // Remount per course ID so previous selection and error messages never leak across courses.
           key={course?._id || 'none'}
           course={course}
           instructors={instructors}

@@ -1,3 +1,8 @@
+/**
+ * @file Form field components for editing quiz metadata, policy settings,
+ * and individual questions/options inside the quiz builder modal.
+ */
+
 import React from 'react';
 import { ArrowDown, ArrowUp, Lock, Plus, Trash } from '@phosphor-icons/react';
 
@@ -176,6 +181,18 @@ const QuestionOptionsList = ({ question, qIndex, isLocked, handlers, t }) => (
   </div>
 );
 
+/**
+ * Renders an editable quiz question card with type/points controls, prompt, options, and explanation.
+ * Controls are disabled when `isLocked` is true (e.g., quiz already has student attempts).
+ * @param {object} props - Component props.
+ * @param {object} props.question - Local draft question record.
+ * @param {number} props.qIndex - Zero-based index of the question.
+ * @param {number} props.totalQuestions - Total questions in the draft quiz.
+ * @param {boolean} props.isLocked - Disables structural edits when attempts exist or while saving.
+ * @param {object} props.handlers - Question mutation callbacks (`updateField`, `changeType`, `toggleCorrect`, `changeOptionText`, `addOption`, `removeOption`, `moveQuestion`, `removeQuestion`).
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Question editor card.
+ */
 export const QuestionEditorCard = ({ question, qIndex, totalQuestions, isLocked, handlers, t }) => (
   <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-4">
     <QuestionCardHeader
@@ -397,6 +414,18 @@ const QuizPolicyFields = ({ formState, setField, isLocked, saving, t }) => (
   </>
 );
 
+/**
+ * Renders quiz identity and policy settings fields (title, placement, time limit, passing score, attempts, flags).
+ * Only `passingScore` locks on `isLocked`; ordering, shuffling, time limit, and attempt cap remain editable.
+ * @param {object} props - Component props.
+ * @param {object} props.formState - Controlled quiz builder form state.
+ * @param {Function} props.setField - Field setter `(field, value) => void`.
+ * @param {Array<object>} props.modules - Course modules for placement selection.
+ * @param {boolean} props.isLocked - True when existing attempts lock scoring/question structure.
+ * @param {boolean} props.saving - Disables all fields during network save.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Grid of quiz settings inputs.
+ */
 export const QuizSettingsFields = ({ formState, setField, modules, isLocked, saving, t }) => (
   <div className="grid gap-4 sm:grid-cols-2">
     <QuizIdentityFields

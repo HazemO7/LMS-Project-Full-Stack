@@ -1,5 +1,23 @@
+/**
+ * @file Centralized HTTP client and typed endpoint namespaces for the Foundry backend API.
+ *
+ * `BASE_URL` defaults to the relative `'/api'` path so browser requests stay same-origin
+ * through the Vite dev proxy (`frontend/vite.config.js`) and Nginx proxy (`frontend/nginx.conf`).
+ * Same-origin routing ensures the HttpOnly `lms_media` cookie issued by `POST /api/files/session`
+ * is automatically sent on protected media fetches and `<video>`/`<img>` loads.
+ *
+ * Error normalization:
+ * - `customFetch` converts low-level network failures into a consistent `'Network error: ...'` message.
+ * - `parseError` extracts `msg`/`message` and attaches `status` plus optional `code`,
+ *   `remainingAttempts`, and `lockedUntil` fields for callers such as login lockout UI.
+ */
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
+/**
+ * Builds JSON request headers with the optional Bearer JWT from `localStorage` (`token`).
+ * @param {string | null} [tokenOverride] - Explicit token snapshot (e.g., during logout).
+ * @returns {Record<string, string>}
+ */
 const getHeaders = (tokenOverride) => {
   const token = tokenOverride !== undefined ? tokenOverride : localStorage.getItem('token');
   return {
@@ -8,6 +26,12 @@ const getHeaders = (tokenOverride) => {
   };
 };
 
+/**
+ * Wraps `fetch` to normalize browser connection errors into a user-facing message.
+ * @param {string} url
+ * @param {RequestInit} [options]
+ * @returns {Promise<Response>}
+ */
 const customFetch = async (url, options) => {
   try {
     return await fetch(url, options);
@@ -19,6 +43,12 @@ const customFetch = async (url, options) => {
   }
 };
 
+/**
+ * Parses an error HTTP response body and returns an `Error` enriched with status/metadata.
+ * @param {Response} res
+ * @param {string} fallbackMessage
+ * @returns {Promise<Error & { status: number, code?: string, remainingAttempts?: number, lockedUntil?: string }>}
+ */
 const parseError = async (res, fallbackMessage) => {
   const data = await res.json().catch(() => ({}));
   const error = new Error(data.msg || data.message || fallbackMessage);
@@ -35,12 +65,27 @@ const parseError = async (res, fallbackMessage) => {
   return error;
 };
 
+/**
+ * Executes a JSON API request relative to `BASE_URL`, throwing a normalized error on non-2xx.
+ * @param {string} path - Endpoint path starting with `/`.
+ * @param {RequestInit} options - `fetch` request options.
+ * @param {string} fallbackMessage - Error fallback when body has no message.
+ * @param {boolean} [allowEmpty=false] - Return `{}` instead of failing on empty 2xx bodies.
+ * @returns {Promise<any>}
+ */
 const requestJson = async (path, options, fallbackMessage, allowEmpty = false) => {
   const res = await customFetch(`${BASE_URL}${path}`, options);
   if (!res.ok) throw await parseError(res, fallbackMessage);
   return allowEmpty ? res.json().catch(() => ({})) : res.json();
 };
 
+/**
+ * Builds `fetch` options for JSON endpoints with Bearer auth and optional serialized body.
+ * @param {string} method - HTTP method.
+ * @param {unknown} [body] - Serializable JSON payload (omitted when `undefined`).
+ * @param {RequestInit} [extra] - Additional `fetch` options (e.g., `{ credentials: 'include' }`).
+ * @returns {RequestInit}
+ */
 const jsonOptions = (method, body, extra = {}) => ({
   method,
   headers: getHeaders(),
@@ -48,6 +93,10 @@ const jsonOptions = (method, body, extra = {}) => ({
   ...extra,
 });
 
+/**
+ * Authentication and password management endpoints.
+ * Credential-bearing calls pass `credentials: 'include'` so the server can clear/update cookies.
+ */
 export const authAPI = {
   login: (credentials) =>
     requestJson('/auth/login', jsonOptions('POST', credentials, { credentials: 'include' }), 'Login failed'),
@@ -115,6 +164,7 @@ const makeUploadAbortError = (timedOut) => {
   return err;
 };
 
+// Inactivity watchdog aborts stalled XHR uploads if no progress event fires within `stallMs`.
 const createStallWatchdog = (xhr, stallMs) => {
   let timerId = null;
   let timedOut = false;
@@ -184,6 +234,18 @@ const attachUploadCompletionHandlers = ({ xhr, cleanup, watchdog, resolve, rejec
   };
 };
 
+/**
+ * Uploads a single `File` via `XMLHttpRequest` to report upload progress percentages,
+ * enforce a 120s default inactivity stall timeout, and forward `AbortSignal` cancellations.
+ * @param {string} endpointPath - Upload endpoint path (e.g., `'/files/upload'`).
+ * @param {{
+ *   file: File,
+ *   courseId: string,
+ *   onProgress?: (pct: number) => void,
+ *   options?: { signal?: AbortSignal, stallTimeoutMs?: number },
+ * }} params
+ * @returns {Promise<any>}
+ */
 const uploadFileToEndpoint = (endpointPath, { file, courseId, onProgress, options = {} }) =>
   new Promise((resolve, reject) => {
     const { signal, stallTimeoutMs = 120_000 } = options;
@@ -214,6 +276,9 @@ const uploadFileToEndpoint = (endpointPath, { file, courseId, onProgress, option
     watchdog.arm();
   });
 
+/**
+ * Protected media asset endpoints (URL builder, `lms_media` session cookie, deletion, and XHR uploads).
+ */
 export const filesAPI = {
   getFileUrl: (fileId, options = {}) => {
     const id = extractFileId(fileId);
@@ -240,6 +305,9 @@ export const filesAPI = {
     uploadFileToEndpoint('/files/submission-upload', { file, courseId, onProgress, options }),
 };
 
+/**
+ * Course catalog, enrollment, full curriculum read, and instructor/admin CRUD endpoints.
+ */
 export const coursesAPI = {
   getAll: (page = 1, limit = 10, search = '', options = {}) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit), search });
@@ -262,6 +330,9 @@ export const coursesAPI = {
     requestJson(`/courses/${id}`, jsonOptions('DELETE'), 'Failed to delete course'),
 };
 
+/**
+ * Course module CRUD endpoints.
+ */
 export const modulesAPI = {
   create: (moduleData) =>
     requestJson('/modules', jsonOptions('POST', moduleData), 'Failed to create module'),
@@ -271,6 +342,9 @@ export const modulesAPI = {
     requestJson(`/modules/${id}`, jsonOptions('DELETE'), 'Failed to delete module'),
 };
 
+/**
+ * Lesson CRUD endpoints.
+ */
 export const lessonsAPI = {
   create: (lessonData) =>
     requestJson('/lessons', jsonOptions('POST', lessonData), 'Failed to create lesson'),
@@ -280,6 +354,9 @@ export const lessonsAPI = {
     requestJson(`/lessons/${id}`, jsonOptions('DELETE'), 'Failed to delete lesson'),
 };
 
+/**
+ * Quiz authoring, retrieval, and student attempt lifecycle endpoints.
+ */
 export const quizzesAPI = {
   listByCourse: (courseId) =>
     requestJson(
@@ -311,6 +388,9 @@ export const quizzesAPI = {
     ),
 };
 
+/**
+ * Assignment authoring, student submission upsert, submission listing, and grading endpoints.
+ */
 export const assignmentsAPI = {
   listByCourse: (courseId) =>
     requestJson(
@@ -354,6 +434,9 @@ export const assignmentsAPI = {
     ),
 };
 
+/**
+ * Course progress query and lesson completion endpoints.
+ */
 export const progressAPI = {
   getCourseProgress: (courseId) =>
     requestJson(`/courses/${courseId}/progress`, { headers: getHeaders() }, 'Failed to fetch progress'),
@@ -361,12 +444,18 @@ export const progressAPI = {
     requestJson(`/lessons/${lessonId}/complete`, jsonOptions('POST', { courseId }), 'Failed to update lesson completion'),
 };
 
+/**
+ * Authenticated current-user profile endpoints.
+ */
 export const usersAPI = {
   getMe: () => requestJson('/users/me', { headers: getHeaders() }, 'Failed to fetch user profile'),
   updateMe: (userData) =>
     requestJson('/users/me', jsonOptions('PATCH', userData), 'Failed to update profile'),
 };
 
+/**
+ * Administrative console endpoints for stats, users, courses, enrollments, settings, and audit logs.
+ */
 export const adminAPI = {
   getStats: () =>
     requestJson('/admin/stats', { headers: getHeaders() }, 'Failed to load platform stats'),
@@ -453,11 +542,26 @@ const parsePlainFilename = (disposition) => {
   return '';
 };
 
+/**
+ * Extracts a download filename from `Content-Disposition`, preferring RFC 5987 `filename*`
+ * over plain `filename`, and falling back to `fallbackFilename` when absent or malformed.
+ * @param {string | null} disposition - Raw `Content-Disposition` header value.
+ * @param {string} fallbackFilename
+ * @returns {string}
+ */
 const extractContentDispositionFilename = (disposition, fallbackFilename) => {
   const header = String(disposition || '');
   return parseFilenameStar(header) || parsePlainFilename(header) || fallbackFilename;
 };
 
+/**
+ * Downloads a binary/CSV resource from `BASE_URL + path` with Bearer authentication
+ * and returns the response `Blob` along with the resolved download filename.
+ * @param {string} path - API path starting with `/`.
+ * @param {string} [fallbackFilename='download.csv'] - Used when `Content-Disposition` has no filename.
+ * @param {string} [fallbackError='Failed to download file'] - Fallback error message on non-2xx.
+ * @returns {Promise<{ blob: Blob, filename: string }>}
+ */
 export const downloadBlob = async (
   path,
   fallbackFilename = 'download.csv',
@@ -476,6 +580,9 @@ export const downloadBlob = async (
   return { blob, filename };
 };
 
+/**
+ * Instructor Studio dashboard and pending-submission queue endpoints.
+ */
 export const instructorAPI = {
   getDashboard: ({ scope = 'mine', status = 'all', page = 1, limit = 25 } = {}) => {
     const query = buildQueryString([
@@ -531,6 +638,9 @@ const buildGradebookQuery = (options) => {
   ]);
 };
 
+/**
+ * Course gradebook matrix and streaming CSV export endpoints.
+ */
 export const gradebookAPI = {
   getCourseGradebook: (courseId, options) =>
     requestJson(

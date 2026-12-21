@@ -1,3 +1,8 @@
+/**
+ * @file Admin governance dashboard for route `/admin`.
+ * Protected for `super_admin` and `admin`; `settings` and `audit` tabs are gated to `super_admin`.
+ */
+
 import React, { useCallback, useState } from 'react';
 import { ShieldCheck, UserPlus } from '@phosphor-icons/react';
 import { adminAPI } from '../services/api';
@@ -24,6 +29,15 @@ import {
   useAdminUsers,
 } from '../components/admin/useAdminResources';
 
+/**
+ * Renders the admin hero banner with role badge and staff provisioning trigger.
+ * @param {Object} props
+ * @param {string} [props.callerRole] - Authenticated admin's role key.
+ * @param {boolean} props.isSuperAdmin - Whether the caller holds `super_admin` privileges.
+ * @param {Function} props.onAddStaff - Opens the staff creation modal.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Admin hero section.
+ */
 const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, t }) => (
   <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
     <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
@@ -57,6 +71,14 @@ const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, t }) => (
   </section>
 );
 
+/**
+ * Computes the next tab index for roving-tabindex keyboard navigation.
+ * Mirrors ArrowLeft/ArrowRight when the document direction is RTL.
+ * @param {string} key - Keyboard event key name.
+ * @param {number} idx - Currently focused tab index.
+ * @param {number} count - Total visible tabs.
+ * @returns {number} Target tab index, or `-1` for unhandled keys.
+ */
 const getNextTabIndex = (key, idx, count) => {
   const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
   const forwardKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
@@ -68,6 +90,15 @@ const getNextTabIndex = (key, idx, count) => {
   return -1;
 };
 
+/**
+ * Renders the accessible admin tablist with roving-tabindex arrow navigation.
+ * @param {Object} props
+ * @param {Array<Object>} props.tabs - Visible tab definitions filtered by caller role.
+ * @param {string} props.activeTab - Currently selected tab id.
+ * @param {Function} props.onSelectTab - Updates the active tab id.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Admin tab bar.
+ */
 const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
   const handleTabKeyDown = (e, idx) => {
     const nextIdx = getNextTabIndex(e.key, idx, tabs.length);
@@ -110,6 +141,12 @@ const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
   );
 };
 
+/**
+ * Renders the panel corresponding to the active admin tab.
+ * Double-gates `settings` and `audit` views behind `isSuperAdmin`.
+ * @param {Object} props
+ * @returns {JSX.Element|null} Active tab panel component or `null` if unauthorized.
+ */
 const AdminTabContent = ({
   activeTab, isSuperAdmin, currentUserId, stats, statsLoading, usersState,
   coursesState, settingsState, auditState, handlers, t, tServer,
@@ -198,6 +235,11 @@ const AdminTabContent = ({
   return null;
 };
 
+/**
+ * Groups governance modals and delete confirmation dialog outside the main panel layout.
+ * @param {Object} props
+ * @returns {JSX.Element} Fragment containing admin modals.
+ */
 const AdminDashboardModals = ({
   callerRole, showCreateStaff, closeCreateStaff, transferTarget, closeTransfer,
   enrollmentsTarget, closeEnrollments, deleteUserTarget, closeDeleteConfirm,
@@ -248,6 +290,11 @@ const AdminDashboardModals = ({
   </>
 );
 
+/**
+ * Builds memoizable event handlers for tab switching, search/filter resets, and user mutations.
+ * @param {Object} deps - Dashboard resource states, state setters, mutation runner, and `t`.
+ * @returns {Object} Grouped handler callbacks for tabs and child components.
+ */
 const createDashboardHandlers = ({
   coursesState, usersState, settingsState, auditState, successMsg, setSuccessMsg,
   setActiveTab, setShowCreateStaff, setEnrollmentsTarget, setTransferTarget,
@@ -327,6 +374,10 @@ const createDashboardHandlers = ({
   },
 });
 
+/**
+ * Renders the Admin Dashboard with RBAC-gated tabs, resource hooks, and governance modals.
+ * @returns {JSX.Element} Admin dashboard layout.
+ */
 export const AdminDashboard = () => {
   const { currentUser } = useAuth();
   const { t, tServer } = useLanguage();
@@ -337,6 +388,7 @@ export const AdminDashboard = () => {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // Mirror success messages to both the inline banner and toast queue for visibility across scroll positions.
   const notifySuccess = useCallback(
     (msg) => {
       setSuccessMsg(msg);
@@ -357,6 +409,7 @@ export const AdminDashboard = () => {
   const settingsState = useAdminSettings(activeTab, isSuperAdmin, setError, notifySuccess, t);
   const auditState = useAdminAuditLogs(activeTab, isSuperAdmin, setError);
 
+  // Keep the transfer-modal staff pool in sync for super_admins after user role/status mutations.
   const refreshGovernanceViews = () => {
     usersState.refreshUsers();
     fetchStats();
@@ -390,6 +443,7 @@ export const AdminDashboard = () => {
   const closeCreateStaff = useCallback(() => setShowCreateStaff(false), []);
   const closeTransfer = useCallback(() => setTransferTarget(null), []);
   const closeEnrollments = useCallback(() => setEnrollmentsTarget(null), []);
+  // Block dialog dismissal while the delete request is still in flight.
   const closeDeleteConfirm = useCallback(() => {
     if (!deletingUser) setDeleteUserTarget(null);
   }, [deletingUser]);

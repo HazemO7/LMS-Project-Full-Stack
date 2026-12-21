@@ -1,3 +1,8 @@
+/**
+ * @file Instructor Studio courses panel with RTL-aware status filter tabs,
+ * protected course cover cards, KPI metrics, gradebook links, and pagination.
+ */
+
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -28,6 +33,7 @@ const STATUS_TAB_LABEL_KEYS = {
   archived: 'instructor.filterArchived',
 };
 
+// Placeholder token lets translated templates keep natural word order around bidi-isolated values.
 const TOKEN_SENTINEL = '__TOKEN__';
 
 const splitTemplate = (template) => {
@@ -43,6 +49,7 @@ const getStatusCount = (status, kpis) => {
 
 const isRtlDoc = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
 
+// Mirror horizontal arrow-key navigation in RTL so focus follows visual tab order.
 const getNextTabIndex = (key, idx, count) => {
   const rtl = isRtlDoc();
   const moves = {
@@ -201,14 +208,17 @@ const getCourseCardMeta = (course) => ({
   pendingCount: course.pendingGradingCount ?? 0,
 });
 
+// Instructor attribution is redundant in scope='mine' and shown only in the platform-wide 'all' view.
 const shouldShowInstructor = (scope, instructor) => scope === 'all' && Boolean(instructor?.name);
 
 const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
+  // Store the failing thumbnail ID rather than a boolean so switching assets retries automatically.
   const [failedThumbId, setFailedThumbId] = useState('');
   const meta = getCourseCardMeta(course);
   const updatedStr = formatStudioDate(course.updatedAt, lang);
   const showInstructor = shouldShowInstructor(scope, course.instructor);
 
+  // Draft and archived course covers require a course-scoped media session cookie; published covers are public.
   const isProtectedThumb = Boolean(course.status && course.status !== 'published');
 
   return (
@@ -376,6 +386,27 @@ const getPaginationBounds = (pagination) => ({
   totalPages: pagination?.totalPages || 1,
 });
 
+/**
+ * Renders the Instructor Studio courses section including status filter tabs, responsive
+ * course cards linking to course content and gradebooks, empty/error states, and pagination.
+ *
+ * @param {object} props
+ * @param {'mine'|'all'} props.scope - Active studio scope ('mine' vs admin 'all').
+ * @param {string} props.statusFilter - Selected course status tab ('all'|'published'|'draft'|'archived').
+ * @param {(status: string) => void} props.onStatusChange - Updates the status filter and resets pagination.
+ * @param {object|null} props.kpis - Dashboard KPI summary supplying tab badge counts.
+ * @param {Array<object>} props.courses - Paginated course rows for the current filter and scope.
+ * @param {object|null} props.pagination - Normalized pagination metadata.
+ * @param {boolean} props.loading - Whether the current courses page is loading.
+ * @param {string} props.error - Error message if the dashboard slice fetch failed.
+ * @param {() => void} props.onRetry - Retries the failed dashboard slice request.
+ * @param {(page: number) => void} props.onPageChange - Changes the active courses page.
+ * @param {string} props.lang - Active UI locale code.
+ * @param {(key: string, params?: object) => string} props.t - Translation function.
+ * @param {(count: number, unit: string) => string} props.formatCount - Pluralized count formatter.
+ * @param {(msg: string) => string} props.tServer - Server error message translator.
+ * @returns {JSX.Element}
+ */
 export const InstructorCoursesPanel = ({
   scope,
   statusFilter,

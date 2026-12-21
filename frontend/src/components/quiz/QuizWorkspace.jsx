@@ -1,3 +1,8 @@
+/**
+ * @file Course player workspace for quizzes, switching between the active attempt player
+ * and the overview/preview/results view.
+ */
+
 import React from 'react';
 import { AlertBanner } from '../ui/AlertBanner';
 import { QuizPlayer } from './QuizPlayer';
@@ -39,6 +44,8 @@ const canStudentRetake = (quiz, isStudent) => {
   return maxAttempts === 0 || attemptsUsed < maxAttempts;
 };
 
+// Suppress the start-quiz intro card during post-409 reconciliation so the UI does not flash
+// a "Start Quiz" prompt before authoritative attempt history reloads.
 const shouldShowStudentIntro = ({ isStudent, selectedAttempt, needsReconcile }) => {
   if (!isStudent || selectedAttempt) return false;
   return !needsReconcile;
@@ -113,6 +120,21 @@ const QuizWorkspaceOverview = ({
   );
 };
 
+/**
+ * Orchestrates quiz loading, instructor question preview, student intro/results, and active attempt playback.
+ * @param {object} props - Component props.
+ * @param {string} props.quizId - Quiz identifier to load.
+ * @param {string} [props.moduleTitle] - Module label; falls back to course-final title when omitted.
+ * @param {boolean} props.canManage - True for course instructors/admins.
+ * @param {boolean} props.isStudent - True for enrolled students.
+ * @param {number} [props.refreshVersion=0] - External counter bumped to reload after edits.
+ * @param {{prevItem: object|null, nextItem: object|null, onSelectItem: Function}} props.navigation - Adjacent curriculum navigation.
+ * @param {object} props.actions - Parent callbacks (`onEditQuiz`, `onDeleteQuiz`, `onQuizStateChanged`, `onRefreshProgress`).
+ * @param {Function} props.t - Translation function.
+ * @param {Function} props.formatCount - Pluralized counter formatter.
+ * @param {Function} props.tServer - Server error translator.
+ * @returns {React.ReactElement} Quiz workspace view.
+ */
 export const QuizWorkspace = ({
   quizId,
   moduleTitle,

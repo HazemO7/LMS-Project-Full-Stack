@@ -1,3 +1,8 @@
+/**
+ * @file Student "My Grades" summary view displaying KPI cards, progress bar, and
+ * clickable quiz and assignment rows derived from loaded course payloads.
+ */
+
 import React, { useMemo } from 'react';
 import {
   ArrowRight,
@@ -257,6 +262,8 @@ const StudentNoAssessments = ({ t }) => (
   </div>
 );
 
+// Quiz/assignment failures block the whole summary, whereas progressLoadFailed only degrades
+// the progress card to a warning banner so students can still inspect their grades.
 const getAssessmentGateState = (assessmentState) => {
   const state = assessmentState || {};
   if (hasQuizFailure(state) || hasAssignmentFailure(state)) return 'error';
@@ -288,6 +295,21 @@ const StudentGradesContent = ({ summary, onSelectQuiz, onSelectAssignment, forma
   );
 };
 
+/**
+ * Renders a student's personal grade summary derived purely from already-loaded quiz,
+ * assignment, and progress payloads without calling the instructor gradebook endpoint.
+ *
+ * @param {object} props
+ * @param {Array<object>} props.quizzes - Loaded course quizzes with student attempt summaries.
+ * @param {Array<object>} props.assignments - Loaded course assignments with mySubmission metadata.
+ * @param {object} [props.progressData] - Unified course progress payload.
+ * @param {object} [props.assessmentState] - Loading/failure flags and retry callbacks for each payload.
+ * @param {(quizId: string) => void} props.onSelectQuiz - Opens the clicked quiz in CourseDetails.
+ * @param {(assignmentId: string) => void} props.onSelectAssignment - Opens the clicked assignment in CourseDetails.
+ * @param {(count: number, unit: string) => string} props.formatCount - Pluralized count formatter.
+ * @param {(key: string, params?: object) => string} props.t - Translation function.
+ * @returns {JSX.Element}
+ */
 export const StudentGradesSummary = ({
   quizzes,
   assignments,

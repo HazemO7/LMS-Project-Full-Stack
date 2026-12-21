@@ -1,3 +1,8 @@
+/**
+ * @file Authenticated user profile HTTP handlers (`GET /api/users/me`, `PATCH /api/users/me`)
+ * plus a re-export of admin role updates.
+ */
+
 const User = require('../models/User');
 const bcrypt = require('bcrypt');
 const { validatePasswordPolicy, isPasswordOverByteLimit } = require('../utils/passwordUtils');
@@ -38,6 +43,13 @@ const CONCURRENT_PASSWORD_RESPONSE = {
     body: { message: 'Password was changed concurrently. Please retry.' },
 };
 
+/**
+ * Returns the authenticated user's sanitized profile document.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<void>}
+ */
 const getMe = async (req, res) => {
     try {
         res.status(200).json({ status: "success", data: sanitizeUser(req.user) });
@@ -79,6 +91,15 @@ const validatePasswordChangeInputs = (body) => {
     return null;
 };
 
+/**
+ * Verifies the current password and prepares hashed replacement fields along with
+ * `expectedTokenVersion` for optimistic concurrency checking.
+ *
+ * @param {import("mongoose").Types.ObjectId|string} userId
+ * @param {string} currentPassword
+ * @param {string} newPassword
+ * @returns {Promise<{ expectedTokenVersion?: number, fields?: object, error?: { status: number, body: object } }>}
+ */
 const verifyAndBuildPasswordFields = async (userId, currentPassword, newPassword) => {
     const userDoc = await User.findById(userId).select('password tokenVersion');
     if (!userDoc) return { error: { status: 404, body: { message: 'User not found' } } };
@@ -135,6 +156,16 @@ const buildProfileUpdateData = async (body, currentUser) => {
     };
 };
 
+/**
+ * Persists profile updates; when changing password, conditionally matches `expectedTokenVersion`
+ * and atomically increments `tokenVersion` so concurrent password changes fail with 409
+ * and existing Bearer JWTs are revoked.
+ *
+ * @param {import("mongoose").Types.ObjectId|string} userId
+ * @param {object} updateData
+ * @param {number|undefined} expectedTokenVersion
+ * @returns {Promise<import("mongoose").Document|null>}
+ */
 const persistProfileUpdate = (userId, updateData, expectedTokenVersion) => {
     if (expectedTokenVersion === undefined) {
         return User.findByIdAndUpdate(userId, updateData, { returnDocument: "after" }).select(USER_SAFE_PROJECTION);
@@ -146,6 +177,15 @@ const persistProfileUpdate = (userId, updateData, expectedTokenVersion) => {
     ).select(USER_SAFE_PROJECTION);
 };
 
+/**
+ * PATCH /api/users/me — updates name, email, staff bio/specialty, and optionally password.
+ * Unlike `PUT /api/auth/change-password`, password changes here bump `tokenVersion` and
+ * `passwordChangedAt` to revoke Bearer JWTs but do NOT call `clearMediaCookie` for `lms_media`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const updateMe = async (req, res) => {
     try {
         const { error, updateData, expectedTokenVersion } = await buildProfileUpdateData(req.body, req.user);

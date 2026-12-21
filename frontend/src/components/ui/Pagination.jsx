@@ -1,8 +1,22 @@
+/**
+ * @file Shared pagination navigation controls with RTL-aware arrow icons.
+ */
 import React from 'react';
 import { ArrowLeft, ArrowRight } from '@phosphor-icons/react';
 
 /**
  * Shared accessible pagination bar with 44px touch targets and RTL-mirrored arrows.
+ *
+ * @param {object} props - Component props.
+ * @param {number} props.page - Current 1-based page number.
+ * @param {number} props.totalPages - Total number of pages; hides bar when <= 1.
+ * @param {(page: number) => void} props.onPageChange - Callback invoked with the clamped next page number.
+ * @param {string} props.ariaLabel - Accessible label for the `<nav>` landmark.
+ * @param {string} props.prevLabel - Text label for the previous-page button.
+ * @param {string} props.nextLabel - Text label for the next-page button.
+ * @param {string} props.pageOfLabel - Localized indicator text (e.g., "Page 1 of 4").
+ * @param {string} [props.className=''] - Optional extra wrapper classes.
+ * @returns {React.ReactElement|null} Pagination bar, or null when only one page exists.
  */
 export const Pagination = ({
   page,

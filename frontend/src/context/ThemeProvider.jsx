@@ -1,8 +1,18 @@
+/**
+ * @file Theme provider managing dark study mode via the `.dark` class on `<html>`
+ * and persisting preference in `localStorage` (`foundry_theme`).
+ */
 import React, { useCallback, useEffect, useState } from 'react';
 import { ThemeContext } from './ThemeContext';
 
+// Persisted theme preference; defaults to `'light'` when unset or when storage is unavailable.
 const THEME_STORAGE_KEY = 'foundry_theme';
 
+/**
+ * Provides light/dark study mode state and toggles `document.documentElement.classList`.
+ * @param {{ children: React.ReactNode }} props
+ * @returns {React.ReactElement}
+ */
 export const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(() => {
     try {

@@ -1,3 +1,8 @@
+/**
+ * @file Course catalog page for route `/courses` (public access).
+ * Displays paginated, searchable courses with student enrollment tabs and authoring controls.
+ */
+
 import React, { useState } from 'react';
 import { coursesAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -21,6 +26,10 @@ import {
 } from '../components/course/CoursesHeaderBar';
 import { CoursesGrid } from '../components/course/CoursesCatalogGrid';
 
+/**
+ * Renders the course catalog with search, pagination, student tabs, and delete confirmation.
+ * @returns {JSX.Element} Courses catalog page layout.
+ */
 export const Courses = () => {
   const { userToken, currentUser, userLoading } = useAuth();
   const { t, formatCount, tServer } = useLanguage();
@@ -72,6 +81,7 @@ export const Courses = () => {
     canCreate,
     t,
   });
+  // Attach tabpanel labelling only for students because non-student roles do not render the tablist.
   const panelLabelId = isStudent
     ? catalog.activeTab === 'enrolled'
       ? 'tab-enrolled'
@@ -142,6 +152,7 @@ export const Courses = () => {
 
         <ConfirmDialog
           open={Boolean(courseToDelete)}
+          // Prevent dismissing the dialog while deletion is in flight.
           onClose={() => !deleting && setCourseToDelete(null)}
           onConfirm={handleDeleteConfirm}
           loading={deleting}

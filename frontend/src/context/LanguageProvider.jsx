@@ -1,3 +1,7 @@
+/**
+ * @file Localization provider persisting language preference in `localStorage` (`foundry_lang`),
+ * defaulting to Arabic (`'ar'`) with RTL layout, and exposing translation helpers.
+ */
 import React, { useCallback, useEffect, useState } from 'react';
 import { LanguageContext } from './LanguageContext';
 import {
@@ -6,8 +10,15 @@ import {
   translateServerError,
 } from '../i18n/translations';
 
+// Persisted UI language preference (`'ar'` default RTL unless explicitly saved as `'en'`).
 const STORAGE_KEY = 'foundry_lang';
 
+/**
+ * Provides EN/AR translation helpers, Arabic/English plural formatting, server error
+ * localization, and keeps `<html lang>`, `<html dir>`, and `document.title` in sync.
+ * @param {{ children: React.ReactNode }} props
+ * @returns {React.ReactElement}
+ */
 export const LanguageProvider = ({ children }) => {
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -30,6 +41,7 @@ export const LanguageProvider = ({ children }) => {
     setLang((prev) => (prev === 'ar' ? 'en' : 'ar'));
   }, []);
 
+  // Fall back from active language -> English -> raw key, then replace `{{param}}` tokens.
   const t = useCallback(
     (key, params = {}) => {
       const dict = TRANSLATIONS[lang] || TRANSLATIONS.ar;

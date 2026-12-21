@@ -1,3 +1,7 @@
+/**
+ * @file Instructor dashboard analytics and pending submission queue service.
+ */
+
 const mongoose = require("mongoose");
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
@@ -18,6 +22,7 @@ const {
 const AppError = require("../utils/AppError");
 const logger = require("../utils/logger");
 
+// Legacy courses without an explicit status field are treated as published.
 const DEFAULT_COURSE_STATUS = "published";
 
 const normalizeCourseStatus = (status) => status || DEFAULT_COURSE_STATUS;
@@ -33,15 +38,36 @@ const resolveActor = async (actorId) => {
 const isCourseOwner = (course, actor) =>
     Boolean(course.instructor && String(course.instructor._id || course.instructor) === String(actor._id));
 
+/**
+ * Checks whether an actor can manage the given course (admin role or owning instructor).
+ *
+ * @param {object} course - Course document containing an `instructor` reference.
+ * @param {object} actor - Authenticated user document with `_id` and `role`.
+ * @returns {boolean}
+ */
 const isCourseManager = (course, actor) =>
     isAdminRole(actor.role) || (actor.role === "instructor" && isCourseOwner(course, actor));
 
+/**
+ * Restricts platform-wide `scope=all` queries to admin roles.
+ *
+ * @param {string} scope - Requested dashboard/queue scope ("mine" or "all").
+ * @param {object} actor - Authenticated actor.
+ * @throws {AppError} 403 when a non-admin requests `scope=all`.
+ */
 const assertScopeAuthorized = (scope, actor) => {
     if (scope === "all" && !isAdminRole(actor.role)) {
         throw new AppError("Not authorized to access platform-wide instructor scope", 403);
     }
 };
 
+/**
+ * Builds inner-join lookup stages to exclude orphaned records for unenrolled students.
+ *
+ * @param {string} studentExpr - Aggregation expression resolving the student ObjectId.
+ * @param {string} courseExpr - Aggregation expression resolving the course ObjectId.
+ * @returns {Array<object>} MongoDB `$lookup` and `$unwind` stages.
+ */
 const buildEnrollmentLookupStages = (studentExpr, courseExpr) => [
     {
         $lookup: {
@@ -66,6 +92,13 @@ const buildEnrollmentLookupStages = (studentExpr, courseExpr) => [
     { $unwind: "$enrollmentDoc" },
 ];
 
+/**
+ * Builds inner-join lookup stages to filter out records referencing deleted users.
+ *
+ * @param {string} localField - Local field containing the user ObjectId.
+ * @param {object} [projection={ _id: 1 }] - Fields to project from the matched user.
+ * @returns {Array<object>} MongoDB `$lookup` and `$unwind` stages.
+ */
 const buildUserLookupStages = (localField, projection = { _id: 1 }) => [
     {
         $lookup: {
@@ -177,6 +210,14 @@ const groupCountsByCourseId = (docs) => {
     return counts;
 };
 
+/**
+ * Aggregates enrollment, grading, lesson, quiz, and assignment metrics across scoped courses.
+ *
+ * @param {Array<object>} scopedCourses - Courses included in the dashboard snapshot.
+ * @param {Array<object>} publishedQuizzes - Published quizzes belonging to scoped courses.
+ * @param {Array<object>} publishedAssignments - Published assignments belonging to scoped courses.
+ * @returns {Promise<object>} Per-course metric Maps keyed by stringified course ID.
+ */
 const loadDashboardAggregations = async (scopedCourses, publishedQuizzes, publishedAssignments) => {
     const courseIds = scopedCourses.map((c) => c._id);
     const publishedQuizIds = publishedQuizzes.map((q) => q._id);
@@ -293,6 +334,12 @@ const logDashboardLoaded = (meta) => {
     logger.info("Instructor dashboard loaded", meta);
 };
 
+/**
+ * Loads scoped courses, published assessments, and derived metrics within an optional transaction.
+ *
+ * @param {object} courseFilter - MongoDB filter scoping visible courses.
+ * @returns {Promise<{ scopedCourses: Array<object>, metrics: object|null }>}
+ */
 const loadDashboardSnapshot = (courseFilter) =>
     runOptionalTransaction(async () => {
         const scopedCourses = await Course.find(courseFilter)
@@ -317,6 +364,15 @@ const loadDashboardSnapshot = (courseFilter) =>
         return { scopedCourses, metrics };
     });
 
+/**
+ * Computes KPIs and paginated course rows for the instructor/admin dashboard.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} actorId - Requesting user identifier.
+ * @param {{ scope: string, status: string, page: number, limit: number }} query - Validated query params.
+ * @param {string|null} requestId - Correlation ID for structured logging.
+ * @returns {Promise<{ scope: string, kpis: object, courses: Array<object>, pagination: object }>}
+ * @throws {AppError} 401/403 when the actor is unauthorized for the requested scope.
+ */
 const getInstructorDashboard = async (actorId, query, requestId) => {
     const startedAt = Date.now();
     const actor = await resolveActor(actorId);
@@ -354,9 +410,18 @@ const getInstructorDashboard = async (actorId, query, requestId) => {
     return { scope: query.scope, kpis, courses, pagination };
 };
 
+// Enforce strict ownership when scope=mine even for admins so non-owned courses cannot leak via courseId.
 const isAuthorizedForExplicitCourse = (course, actor, scope) =>
     scope === "mine" ? isCourseOwner(course, actor) : isCourseManager(course, actor);
 
+/**
+ * Resolves and authorizes the target course ID list for pending submission queries.
+ *
+ * @param {object} actor - Authenticated actor.
+ * @param {{ scope: string, courseId?: string }} query - Scope and optional explicit course filter.
+ * @returns {Promise<Array<import("mongoose").Types.ObjectId>|null>} Scoped IDs, or null for unrestricted `scope=all`.
+ * @throws {AppError} 403/404 when an explicit `courseId` is missing or unauthorized.
+ */
 const resolveExplicitCourseScope = async (actor, query) => {
     const course = await Course.findById(query.courseId).select("_id instructor").lean();
     if (!course) {
@@ -379,6 +444,12 @@ const resolvePendingCourseScope = async (actor, query) => {
     return null;
 };
 
+/**
+ * Builds the course lookup stage, re-checking instructor ownership when `ownerInstructorId` is set.
+ *
+ * @param {import("mongoose").Types.ObjectId|null} ownerInstructorId - Owner guard for `scope=mine`, or null.
+ * @returns {Array<object>} MongoDB `$lookup` and `$unwind` stages.
+ */
 const buildPendingCourseLookupStages = (ownerInstructorId) => [
     {
         $lookup: {
@@ -387,6 +458,7 @@ const buildPendingCourseLookupStages = (ownerInstructorId) => [
             pipeline: [
                 {
                     $match: {
+                        // Re-verify course ownership inside the lookup as defense in depth for scope=mine.
                         $expr: ownerInstructorId
                             ? {
                                   $and: [
@@ -405,6 +477,15 @@ const buildPendingCourseLookupStages = (ownerInstructorId) => [
     { $unwind: "$courseDoc" },
 ];
 
+/**
+ * Builds the aggregation pipeline returning oldest-first pending submissions with facet pagination.
+ *
+ * @param {Array<import("mongoose").Types.ObjectId>|null} targetCourseIds - Course allowlist or null for all.
+ * @param {number} page - 1-based page number.
+ * @param {number} limit - Maximum items per page.
+ * @param {import("mongoose").Types.ObjectId|null} ownerInstructorId - Owner filter for `scope=mine`.
+ * @returns {Array<object>} MongoDB aggregation pipeline.
+ */
 const buildPendingSubmissionsPipeline = (targetCourseIds, page, limit, ownerInstructorId) => {
     const matchStage = targetCourseIds
         ? { course: { $in: targetCourseIds }, status: "submitted" }
@@ -528,6 +609,15 @@ const logPendingSubmissionsLoaded = (actorId, query, startedAt, requestId) => {
     });
 };
 
+/**
+ * Lists ungraded submissions for published assignments, ordered oldest-first (FIFO grading queue).
+ *
+ * @param {string|import("mongoose").Types.ObjectId} actorId - Requesting user identifier.
+ * @param {{ scope: string, courseId?: string, page: number, limit: number }} query - Validated filter/paging params.
+ * @param {string|null} requestId - Correlation ID for structured logging.
+ * @returns {Promise<{ scope: string, items: Array<object>, pagination: object }>}
+ * @throws {AppError} 401/403/404 when unauthorized or when an explicit course does not exist.
+ */
 const listPendingSubmissions = async (actorId, query, requestId) => {
     const startedAt = Date.now();
     const actor = await resolveActor(actorId);

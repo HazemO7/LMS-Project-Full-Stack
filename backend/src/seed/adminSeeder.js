@@ -1,7 +1,18 @@
+/**
+ * @file Idempotent seeder for the bootstrap `super_admin` account.
+ */
 const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
 const User = require("../models/User");
 
+/**
+ * Ensures at least one `super_admin` user exists using `ADMIN_NAME`, `ADMIN_EMAIL`,
+ * and `ADMIN_PASSWORD`. No-ops if a `super_admin` already exists or env vars are absent;
+ * promotes an existing `admin` matching `ADMIN_EMAIL` instead of creating a duplicate.
+ * Logs and swallows errors rather than throwing.
+ *
+ * @returns {Promise<void>}
+ */
 const seedAdmin = async () => {
     try {
         // Check if there is at least one super_admin

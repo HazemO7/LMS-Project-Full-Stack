@@ -1,3 +1,7 @@
+/**
+ * @file Validation, attachment linking, and cleanup orchestration for enrolled lesson/assignment media.
+ */
+
 const mongoose = require("mongoose");
 const FileAsset = require("../models/FileAsset");
 const AppError = require("../utils/AppError");
@@ -63,6 +67,12 @@ const inferExplicitVideoSourceType = (body, candidateVideoId) => {
     return null;
 };
 
+/**
+ * Determines the effective `videoSourceType` from explicit request fields or existing lesson state.
+ *
+ * @param {{ body: object, existingLesson?: object|null, candidateVideoId: string|null }} params
+ * @returns {string} Effective video source type.
+ */
 const inferVideoSourceType = ({ body, existingLesson, candidateVideoId }) => {
     if (body.videoSourceType !== undefined) return body.videoSourceType;
     const explicit = inferExplicitVideoSourceType(body, candidateVideoId);
@@ -87,6 +97,7 @@ const assertPendingOrSameOwnerAsset = (asset, ctx) => {
 };
 
 const assertEnrolledAssetEligibility = (asset, ctx) => {
+    // Isolate private student submissions from course-wide enrolled materials.
     if (asset.visibility === "submission") {
         throw new AppError("Submission files cannot be attached to course materials", 403);
     }
@@ -123,6 +134,7 @@ const assertLessonVideoRules = ({ videoSourceType, effectiveVideoId, candidateAt
         throw new AppError("A video file is required when videoSourceType is uploaded_video", 400);
     }
     if (!effectiveVideoId) return;
+    // Prevent tracking one FileAsset in two slots, which would conflict during replacement/deletion.
     if (candidateAttachments.includes(effectiveVideoId)) {
         throw new AppError("A file cannot be attached as both videoFile and an attachment", 400);
     }
@@ -144,6 +156,10 @@ const validateTargetAssets = async ({ targetIds, ctx }) => {
 
 /**
  * Validates Lesson media references, source type rules, and detached-lesson constraints before DB mutation.
+ *
+ * @param {{ body: object, existingLesson?: object|null, courseId: import("mongoose").Types.ObjectId|null, actor: object, isAdmin: boolean }} params
+ * @returns {Promise<{ videoSourceType: string, videoFileId: string|null, attachmentIds: string[], targetIds: string[] }>}
+ * @throws {AppError} 400/403/404/409 when IDs, ownership, course scope, or source rules are violated.
  */
 const validateLessonMediaInput = async ({ body, existingLesson, courseId, actor, isAdmin }) => {
     const { candidateVideoId, candidateAttachments } = resolveLessonMediaIds({ body, existingLesson });
@@ -177,6 +193,10 @@ const validateLessonMediaInput = async ({ body, existingLesson, courseId, actor,
 
 /**
  * Reusable enrolled attachment validator for lessons or assignment prompts (rejecting visibility: "submission").
+ *
+ * @param {object} params - Attachment IDs, owner context, course scope, actor, and max file limit.
+ * @returns {Promise<string[]>} Deduplicated validated FileAsset ID strings.
+ * @throws {AppError} 400/403/404/409 when count limit, visibility, scope, or ownership checks fail.
  */
 const validateEnrolledAttachments = async ({
     rawAttachments,
@@ -215,20 +235,35 @@ const buildOwnerAttachSet = (ownerField, ownerId) => ({
     submission: null,
 });
 
+/**
+ * Best-effort compensating revert returning only assets newly attached by the caller back to pending.
+ *
+ * @param {{ ownerField: string, ownerId: string|import("mongoose").Types.ObjectId, newlyAttachedIds?: string[] }} params
+ * @returns {Promise<void>}
+ */
 const revertNewlyAttachedEnrolledAssets = async ({ ownerField, ownerId, newlyAttachedIds = [] }) => {
     if (newlyAttachedIds.length === 0) return;
+    // Swallow rollback errors so the caller's original failure is preserved.
     await FileAsset.updateMany(
         { _id: { $in: newlyAttachedIds }, status: "attached", [ownerField]: ownerId },
         { $set: { status: "pending", lesson: null, assignment: null, submission: null } }
     ).catch(() => {});
 };
 
+/**
+ * Conditionally transitions pending or already-owned enrolled assets to attached status.
+ *
+ * @param {{ targetIds: string[], ownerField: string, ownerId: string|import("mongoose").Types.ObjectId, previousAttachmentIds?: Array }} params
+ * @returns {Promise<string[]>} IDs newly attached by this call (for compensating rollback).
+ * @throws {AppError} 409 if any target asset became unavailable or changed state concurrently.
+ */
 const markEnrolledAssetsAttached = async ({ targetIds, ownerField, ownerId, previousAttachmentIds = [] }) => {
     if (targetIds.length === 0) return [];
     const previousSet = new Set(previousAttachmentIds.map((id) => id.toString()));
     const newlyAttachedIds = targetIds.filter((id) => !previousSet.has(id));
     let updateRes;
     try {
+        // Re-check visibility and ownership atomically to block concurrent deletion or cross-domain reuse.
         updateRes = await FileAsset.updateMany(
             {
                 _id: { $in: targetIds },
@@ -261,6 +296,7 @@ const buildRemovedEnrolledAssetFilter = (removedIds, retainedIds, ownerScope) =>
         clauses.push({ _id: { $in: removedIds } });
     }
     if (hasValidOwnerScope(ownerScope)) {
+        // Also sweep any stale FileAsset still pointing at this owner outside retainedIds.
         clauses.push({
             [ownerScope.ownerField]: ownerScope.ownerId,
             _id: { $nin: retainedIds },
@@ -270,6 +306,14 @@ const buildRemovedEnrolledAssetFilter = (removedIds, retainedIds, ownerScope) =>
     return clauses.length === 1 ? clauses[0] : { $or: clauses };
 };
 
+/**
+ * Stages enrolled FileAssets removed from an owner (or still orphaned on that owner) for deletion.
+ *
+ * @param {Array} [previousIds=[]] - Previously referenced FileAsset IDs.
+ * @param {Array} [targetIds=[]] - Retained FileAsset IDs.
+ * @param {{ ownerField: string, ownerId: string|import("mongoose").Types.ObjectId }|null} [ownerScope=null] - Optional owner filter.
+ * @returns {Promise<void>}
+ */
 const stageRemovedEnrolledAssets = async (previousIds = [], targetIds = [], ownerScope = null) => {
     const retainedIds = (targetIds || []).map((id) => id.toString());
     const retainedSet = new Set(retainedIds);
@@ -286,12 +330,20 @@ const stageRemovedEnrolledAssets = async (previousIds = [], targetIds = [], owne
 
 /**
  * Attaches enrolled assets for an owner (reverting newly attached IDs on partial match failure).
+ *
+ * @param {{ ownerField: string, ownerId: string|import("mongoose").Types.ObjectId, previousAttachmentIds?: Array, targetIds?: string[] }} params
+ * @returns {Promise<string[]>} Newly attached FileAsset IDs.
+ * @throws {AppError} 409 when any target asset cannot be attached.
  */
 const attachEnrolledAssets = ({ ownerField, ownerId, previousAttachmentIds = [], targetIds = [] }) =>
     markEnrolledAssetsAttached({ targetIds, ownerField, ownerId, previousAttachmentIds });
 
 /**
  * Atomically attaches enrolled assets for an owner (lesson or assignment) and stages removed assets.
+ *
+ * @param {{ ownerField: string, ownerId: string|import("mongoose").Types.ObjectId, previousAttachmentIds?: Array, targetIds?: string[] }} params
+ * @returns {Promise<void>}
+ * @throws {AppError} 409 when attachment linking fails.
  */
 const applyEnrolledAttachments = async ({ ownerField, ownerId, previousAttachmentIds = [], targetIds = [] }) => {
     await attachEnrolledAssets({ ownerField, ownerId, previousAttachmentIds, targetIds });
@@ -300,6 +352,10 @@ const applyEnrolledAttachments = async ({ ownerField, ownerId, previousAttachmen
 
 /**
  * Transitions attached Lesson FileAssets and stages removed/replaced Lesson assets for post-commit unlink.
+ *
+ * @param {{ lessonId: string|import("mongoose").Types.ObjectId, previousVideoFileId?: string|import("mongoose").Types.ObjectId|null, previousAttachmentIds?: Array, validated: { targetIds: string[] } }} params
+ * @returns {Promise<void>}
+ * @throws {AppError} 409 when attachment linking fails.
  */
 const applyLessonMediaChanges = async ({ lessonId, previousVideoFileId, previousAttachmentIds, validated }) => {
     const previousIds = [

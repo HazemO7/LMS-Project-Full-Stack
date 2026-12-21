@@ -1,3 +1,7 @@
+/**
+ * @file Header banner, student view tabs, summary pill, and active search filter chip for the courses page.
+ */
+
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { MagnifyingGlass, Plus, X } from '@phosphor-icons/react';
@@ -39,6 +43,20 @@ const CoursesSearchForm = ({ searchInput, searchQuery, onInputChange, onSubmit, 
   </form>
 );
 
+/**
+ * Renders the courses catalog hero header with tab-specific title, search form, and optional create-course button.
+ *
+ * @param {object} props Component props.
+ * @param {'all'|'enrolled'} props.activeTab Active catalog tab.
+ * @param {string} props.searchInput Controlled search input value.
+ * @param {string} props.searchQuery Committed trimmed search query.
+ * @param {boolean} props.canCreate Whether the user can create a new course.
+ * @param {Function} props.onInputChange Handler for search input text changes.
+ * @param {Function} props.onSearch Form submit handler that commits the search immediately.
+ * @param {Function} props.onClearSearch Handler to clear both input and committed search query.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Courses header section.
+ */
 export const CoursesHeader = ({
   activeTab,
   searchInput,
@@ -93,6 +111,7 @@ export const CoursesHeader = ({
 
 const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
   const handleTabKeyDown = (e) => {
+    // Match roving keyboard navigation to the rendered RTL or LTR tab order.
     const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
     const targetTab = resolveTabFromKey(e.key, activeTab, isRtl);
     if (!targetTab) return;
@@ -145,6 +164,18 @@ const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
   );
 };
 
+/**
+ * Renders the student catalog tab bar ("All" / "Enrolled") alongside the localized result count pill.
+ *
+ * @param {object} props Component props.
+ * @param {boolean} props.isStudent Whether to show the student All/Enrolled tablist.
+ * @param {'all'|'enrolled'} props.activeTab Currently selected tab.
+ * @param {number} props.enrolledCount Number of courses the student is enrolled in.
+ * @param {string} props.summaryText Pre-formatted summary label for the right/end badge.
+ * @param {Function} props.onTabChange Handler invoked with the next tab ID.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Tabs and summary bar.
+ */
 export const CoursesTabsBar = ({ isStudent, activeTab, enrolledCount, summaryText, onTabChange, t }) => (
   <div className="flex flex-wrap items-center justify-between gap-4">
     {isStudent ? (
@@ -164,6 +195,15 @@ export const CoursesTabsBar = ({ isStudent, activeTab, enrolledCount, summaryTex
   </div>
 );
 
+/**
+ * Renders a dismissible chip showing the currently committed catalog search query.
+ *
+ * @param {object} props Component props.
+ * @param {string} props.searchQuery Active trimmed search query; nothing renders when empty.
+ * @param {Function} props.onClear Handler that clears the active search filter.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element|null} Active filter chip row, or `null` when no search is active.
+ */
 export const ActiveSearchChip = ({ searchQuery, onClear, t }) => {
   if (!searchQuery) return null;
   return (

@@ -1,3 +1,7 @@
+/**
+ * @file Scoped state hooks for course quizzes, assignments, and student progress with stale-response guards.
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { assignmentsAPI, progressAPI, quizzesAPI } from '../../services/api';
 
@@ -19,6 +23,7 @@ const isActiveCourseScope = (activeCourseIdRef, id) => {
   return activeCourseIdRef.current === id;
 };
 
+// Reject responses if the user switched courses, started a new course scope, or issued a newer list request.
 const isCurrentScopedReq = ({ scopeGenRef, reqIdRef, activeCourseIdRef, scopeGen, reqId, id }) => {
   if (!isActiveCourseScope(activeCourseIdRef, id)) return false;
   if (scopeGenRef.current !== scopeGen) return false;
@@ -100,6 +105,7 @@ const useScopedListState = ({ id, scopeGenRef, activeCourseIdRef, fetchFn, fallb
     setLoadFailed(false);
   }, []);
 
+  // Remember optimistically removed IDs so an in-flight refetch cannot resurrect deleted items.
   const removeById = useCallback((targetId) => {
     deletedIdsRef.current.add(targetId);
     setItems((prev) => prev.filter((item) => getItemId(item) !== targetId));
@@ -117,6 +123,11 @@ const useScopedListState = ({ id, scopeGenRef, activeCourseIdRef, fetchFn, fallb
 
 /**
  * Manages course quiz list fetching, error state, and optimistic quiz deletion guards.
+ *
+ * @param {string} id Course identifier.
+ * @param {{ current: number }} scopeGenRef Shared course-fetch generation counter.
+ * @param {{ current: string }|null} [activeCourseIdRef=null] Ref tracking the currently mounted course ID.
+ * @returns {object} Quiz list state, error helpers, optimistic removal, refresh callback, and internal actions.
  */
 export const useCourseQuizState = (id, scopeGenRef, activeCourseIdRef = null) => {
   const state = useScopedListState({
@@ -141,6 +152,11 @@ export const useCourseQuizState = (id, scopeGenRef, activeCourseIdRef = null) =>
 
 /**
  * Manages course assignment list fetching, error state, and optimistic deletion guards.
+ *
+ * @param {string} id Course identifier.
+ * @param {{ current: number }} scopeGenRef Shared course-fetch generation counter.
+ * @param {{ current: string }|null} [activeCourseIdRef=null] Ref tracking the currently mounted course ID.
+ * @returns {object} Assignment list state, error helpers, optimistic removal, refresh callback, and internal actions.
  */
 export const useCourseAssignmentState = (id, scopeGenRef, activeCourseIdRef = null) => {
   const state = useScopedListState({
@@ -200,6 +216,12 @@ const runProgressFetch = async ({
 
 /**
  * Manages serialized student progress fetches per course scope.
+ *
+ * @param {string} id Course identifier.
+ * @param {string|undefined} currentUserRole Current user's role; non-students clear progress without requesting it.
+ * @param {{ current: number }} scopeGenRef Shared course-fetch generation counter.
+ * @param {{ current: string }|null} [activeCourseIdRef=null] Ref tracking the currently mounted course ID.
+ * @returns {object} Progress payload, failure flag, refresh callback, and internal actions.
  */
 export const useCourseProgressState = (
   id,

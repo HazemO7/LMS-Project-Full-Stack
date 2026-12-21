@@ -1,3 +1,8 @@
+/**
+ * @file Master-detail instructor grading panel with status filters, refresh control,
+ * submission list, and keyed grading editor.
+ */
+
 import React from 'react';
 import { ArrowsClockwise } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -136,6 +141,8 @@ const SubmissionRowButton = ({ sub, isSelected, maxPoints, onSelect, lang, t }) 
   );
 };
 
+// Key includes revision count, status, and updatedAt so GradingSubmissionEditor resets
+// stale local score/feedback drafts whenever the selected submission updates on the server.
 const buildEditorKey = (selected) => {
   if (!selected) return 'none';
   const subId = getEntityId(selected);
@@ -214,6 +221,19 @@ const GradingPanelBody = ({
   );
 };
 
+/**
+ * Renders the filterable submissions list and grading editor for course instructors/admins.
+ * @param {object} props - Component props.
+ * @param {object} props.assignment - Assignment metadata (`_id`/`id`, `maxPoints`).
+ * @param {{sessionReady: boolean, mediaError: string|null}} [props.mediaSession] - Media cookie session state.
+ * @param {string} [props.initialSubmissionId=''] - Deep-linked submission ID from dashboard/URL params.
+ * @param {Function} [props.onInvalidSubmission] - Called once if a deep-linked submission is missing from `all`.
+ * @param {Function} props.onGraded - Callback triggered after saving a grade or resubmission request.
+ * @param {Function} props.t - Translation function.
+ * @param {Function} props.tServer - Server error translator.
+ * @param {string} props.lang - Active UI locale code.
+ * @returns {React.ReactElement} Instructor grading panel.
+ */
 export const InstructorGradingPanel = ({
   assignment,
   mediaSession,

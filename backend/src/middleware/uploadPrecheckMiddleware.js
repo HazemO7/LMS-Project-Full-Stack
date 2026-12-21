@@ -1,3 +1,8 @@
+/**
+ * @file Pre-stream upload validation middleware checking authorization, dynamic
+ * platform size ceilings, `Content-Length`, and free disk headroom before Multer runs.
+ */
+
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
 const PlatformSettings = require("../models/PlatformSettings");
@@ -7,13 +12,22 @@ const storageService = require("../services/storageService");
 const logger = require("../utils/logger");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+// Allowance for multipart form boundaries/headers on top of the configured max file size.
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
+// Refuse uploads before streaming if the storage volume drops below 256 MB free.
 const MIN_FREE_DISK_BYTES = 256 * 1024 * 1024;
 const SUBMISSION_ALLOWED_KINDS = ["document", "image"];
 
 const isValidObjectId = (id) => typeof id === "string" && OBJECT_ID_REGEX.test(id);
 const isPublishedOrUnsetCourse = (course) => !course.status || course.status === "published";
 
+/**
+ * Computes the staff upload ceiling from the largest configured kind limit
+ * (video/document/image) in `PlatformSettings`.
+ *
+ * @param {object} settings
+ * @returns {number} Maximum bytes allowed for a single staff upload.
+ */
 const computeGlobalCeilingBytes = (settings) => {
     const maxMB = Math.max(
         Number(settings?.maxVideoSizeMB ?? 250),
@@ -23,6 +37,12 @@ const computeGlobalCeilingBytes = (settings) => {
     return maxMB * 1024 * 1024;
 };
 
+/**
+ * Computes the student submission upload ceiling (documents and images only; excludes video).
+ *
+ * @param {object} settings
+ * @returns {number} Maximum bytes allowed for a single student submission upload.
+ */
 const computeStudentCeilingBytes = (settings) => {
     const maxMB = Math.max(
         Number(settings?.maxDocumentSizeMB ?? 25),
@@ -31,6 +51,14 @@ const computeStudentCeilingBytes = (settings) => {
     return maxMB * 1024 * 1024;
 };
 
+/**
+ * Rejects obviously oversized uploads via the `Content-Length` header early;
+ * chunked/absent headers are still bounded later by the streaming byte meter in `fileController`.
+ *
+ * @param {import("express").Request} req
+ * @param {number} ceilingBytes
+ * @returns {boolean}
+ */
 const exceedsContentLengthCeiling = (req, ceilingBytes) => {
     const rawLength = req.headers["content-length"];
     if (rawLength === undefined) return false;
@@ -152,6 +180,9 @@ const prepareUploadContext = async ({ mode, req, res }) => {
 
 /**
  * Creates a pre-stream upload guard for "course" (staff/video+docs+images) or "submission" (student/docs+images).
+ *
+ * @param {{ mode?: "course"|"submission" }} [options]
+ * @returns {import("express").RequestHandler}
  */
 const createUploadPrecheck = ({ mode = "course" } = {}) => async (req, res, next) => {
     try {

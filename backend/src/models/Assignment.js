@@ -1,5 +1,11 @@
+/**
+ * @file Mongoose model for course/module-scoped assignments and their grading configuration.
+ */
 const mongoose = require("mongoose");
 
+/**
+ * Schema representing an assignment attached to a course (and optionally a module).
+ */
 const assignmentSchema = new mongoose.Schema(
     {
         course: {
@@ -63,9 +69,13 @@ const assignmentSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+// Compound indexes for ordered curriculum listing and student-visible published filtering.
 assignmentSchema.index({ course: 1, module: 1, order: 1 });
 assignmentSchema.index({ course: 1, isPublished: 1 });
 
+/**
+ * Mongoose model for `Assignment` documents.
+ */
 const Assignment = mongoose.model("Assignment", assignmentSchema);
 
 module.exports = Assignment;

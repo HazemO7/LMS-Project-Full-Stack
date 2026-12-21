@@ -1,3 +1,8 @@
+/**
+ * @file Modal dialog for creating and editing course quizzes with attempt-lock
+ * warnings and keyed form remounting per quiz/module scope.
+ */
+
 import React, { useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
@@ -178,6 +183,18 @@ const QuizBuilderForm = ({
   );
 };
 
+/**
+ * Renders the create/edit quiz builder modal, preventing dismissal while saving.
+ * @param {object} props - Component props.
+ * @param {boolean} props.show - Controls modal visibility.
+ * @param {Function} props.onHide - Callback invoked to close the modal.
+ * @param {string} props.courseId - Owning course ID.
+ * @param {Array<object>} [props.modules=[]] - Course modules available for quiz placement.
+ * @param {string|null} [props.defaultModuleId=null] - Default module ID when creating a quiz.
+ * @param {object|null} [props.initialQuiz=null] - Existing quiz summary or full record when editing.
+ * @param {Function} props.onSaved - Callback invoked with `(savedQuiz, isEdit)` on success.
+ * @returns {React.ReactElement} Quiz builder modal.
+ */
 export const QuizBuilderModal = ({
   show,
   onHide,

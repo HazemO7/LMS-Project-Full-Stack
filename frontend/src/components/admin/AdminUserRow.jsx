@@ -1,3 +1,6 @@
+/**
+ * @file Responsive table row and mobile card renderers for admin user management.
+ */
 import React from 'react';
 import { LockOpen, PauseCircle, PlayCircle, Trash } from '@phosphor-icons/react';
 import { getRoleBadgeClass } from '../../utils/roleUtils';
@@ -110,17 +113,40 @@ const UserActionButtons = ({ user, flags, actions, mobile = false, t }) => {
   );
 };
 
+/**
+ * Derives RBAC editability and live account status flags for a user row or card.
+ * Non-super admins cannot modify admin/super_admin accounts, and callers cannot suspend or delete themselves.
+ *
+ * @param {object} user - User record from the admin listing API.
+ * @param {number} nowMs - Reference epoch timestamp used to evaluate whether `lockUntil` is still active.
+ * @param {string|undefined} currentUserId - Authenticated caller's user ID.
+ * @param {boolean} isSuperAdmin - Whether the caller holds `super_admin`.
+ * @returns {{ editable: boolean, isSelf: boolean, isSuperAdmin: boolean, isLocked: boolean, suspended: boolean }} Derived UI flags.
+ */
 const deriveUserRowFlags = (user, nowMs, currentUserId, isSuperAdmin) => {
   const isPrivilegedTarget = user.role === 'admin' || user.role === 'super_admin';
   return {
     editable: isSuperAdmin || !isPrivilegedTarget,
     isSelf: user._id === currentUserId,
     isSuperAdmin,
+    // Compare against the hook's snapshot timestamp so expired lock badges clear on schedule.
     isLocked: Boolean(user.lockUntil && new Date(user.lockUntil).getTime() > nowMs),
     suspended: user.isActive === false,
   };
 };
 
+/**
+ * Desktop `<tr>` representation of a user account with role selector and governance actions.
+ *
+ * @param {object} props - Component props.
+ * @param {object} props.user - User record to render.
+ * @param {number} props.nowMs - Current timestamp snapshot for lock expiry checks.
+ * @param {string|undefined} props.currentUserId - Caller user ID used to guard self-actions.
+ * @param {boolean} props.isSuperAdmin - Unlocks privileged role options and delete button.
+ * @param {object} props.actions - Action callbacks (`onRoleChange`, `onUnlockUser`, `onToggleStatus`, `onDeleteUser`).
+ * @param {(key: string, params?: object) => string} props.t - Translation helper.
+ * @returns {React.ReactElement} Table row element.
+ */
 export const AdminUserRow = ({ user, nowMs, currentUserId, isSuperAdmin, actions, t }) => {
   const flags = deriveUserRowFlags(user, nowMs, currentUserId, isSuperAdmin);
 
@@ -157,6 +183,18 @@ export const AdminUserRow = ({ user, nowMs, currentUserId, isSuperAdmin, actions
   );
 };
 
+/**
+ * Mobile card `<li>` representation of a user account with 44px touch targets.
+ *
+ * @param {object} props - Component props (same contract as {@link AdminUserRow}).
+ * @param {object} props.user - User record to render.
+ * @param {number} props.nowMs - Current timestamp snapshot for lock expiry checks.
+ * @param {string|undefined} props.currentUserId - Caller user ID used to guard self-actions.
+ * @param {boolean} props.isSuperAdmin - Unlocks privileged role options and delete button.
+ * @param {object} props.actions - Action callbacks (`onRoleChange`, `onUnlockUser`, `onToggleStatus`, `onDeleteUser`).
+ * @param {(key: string, params?: object) => string} props.t - Translation helper.
+ * @returns {React.ReactElement} Mobile list item card.
+ */
 export const AdminUserCard = ({ user, nowMs, currentUserId, isSuperAdmin, actions, t }) => {
   const flags = deriveUserRowFlags(user, nowMs, currentUserId, isSuperAdmin);
 

@@ -1,3 +1,8 @@
+/**
+ * @file Orchestration hook for the quiz workspace: loads quiz details, resumes or reconciles
+ * in-progress/expired attempts, manages history inspection, and synchronizes parent progress.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { quizzesAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -22,6 +27,8 @@ const isSubmittedRevealable = (latest, canReveal) => {
   return latest.status === 'submitted';
 };
 
+// If an in-progress attempt lazily transitioned to expired on fetch, clear its local draft
+// and reload the quiz detail so attemptsUsed, badges, and parent progress reflect finalization.
 const resolveExpiredResumeState = async ({ detail, quizId, attemptData }) => {
   clearQuizDraft(detail.inProgressAttemptId);
   const refreshedRes = await quizzesAPI.getById(quizId);
@@ -89,6 +96,13 @@ const resolveInitialStudentState = async ({ detail, quizId }) => {
 
 /**
  * Orchestrates quiz detail loading, active-attempt auto-resume, history inspection, and submission.
+ * @param {object} params - Hook parameters.
+ * @param {string} params.quizId - Quiz identifier to load.
+ * @param {boolean} params.isStudent - Enables attempt auto-resume and submission flows when true.
+ * @param {number} params.refreshVersion - External reload counter bumped after modal edits.
+ * @param {{onQuizStateChanged: Function, onRefreshProgress: Function}} params.actions - Parent callbacks.
+ * @param {Function} params.t - Translation function.
+ * @returns {object} Quiz workspace state, active session, selected attempt, and action handlers.
  */
 export const useQuizWorkspace = ({ quizId, isStudent, refreshVersion, actions, t }) => {
   const { addToast } = useToast();
@@ -120,6 +134,7 @@ export const useQuizWorkspace = ({ quizId, isStudent, refreshVersion, actions, t
     };
   }, []);
 
+  // Separate request counters keep detail reloads and attempt-history switches from clobbering each other.
   const isCurrentDetailReq = (reqId) => mountedRef.current && detailReqIdRef.current === reqId;
   const isCurrentSelectReq = (reqId) => mountedRef.current && selectReqIdRef.current === reqId;
 
@@ -240,6 +255,7 @@ export const useQuizWorkspace = ({ quizId, isStudent, refreshVersion, actions, t
   };
 
   const handleSubmitted = (result, { wasAutoSubmit }) => {
+    // Bump request IDs so any earlier in-flight detail/history fetch cannot revert the newly submitted result.
     detailReqIdRef.current += 1;
     invalidateHistorySelection();
     setLoading(false);

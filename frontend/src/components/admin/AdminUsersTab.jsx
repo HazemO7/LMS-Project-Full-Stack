@@ -1,3 +1,6 @@
+/**
+ * @file Admin users tab combining search/role/status filters, active filter chips, and responsive listings.
+ */
 import React from 'react';
 import { MagnifyingGlass, X } from '@phosphor-icons/react';
 import { AdminUserCard, AdminUserRow } from './AdminUserRow';
@@ -171,6 +174,23 @@ const UsersMobileList = ({ users, nowMs, loading, currentUserId, isSuperAdmin, a
   );
 };
 
+/**
+ * Renders the filterable, paginated user directory for desktop tables and mobile cards.
+ *
+ * @param {object} props - Component props.
+ * @param {object[]} props.users - User records for the active page.
+ * @param {number} props.nowMs - Timestamp snapshot forwarded to rows for live lock expiry evaluation.
+ * @param {boolean} props.loading - Displays skeletons while fetching.
+ * @param {number} props.page - Current 1-based page number.
+ * @param {number} props.totalPages - Total number of pages.
+ * @param {string|undefined} props.currentUserId - Authenticated caller's user ID.
+ * @param {boolean} props.isSuperAdmin - Grants privileged role editing and delete controls.
+ * @param {(page: number) => void} props.onPageChange - Page change callback.
+ * @param {object} props.filters - Filter values and handlers for search, role, and status.
+ * @param {object} props.actions - Row mutation handlers (`onRoleChange`, `onUnlockUser`, `onToggleStatus`, `onDeleteUser`).
+ * @param {(key: string, params?: object) => string} props.t - Translation helper.
+ * @returns {React.ReactElement} Users tab panel.
+ */
 export const AdminUsersTab = ({
   users,
   nowMs,

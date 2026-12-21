@@ -1,3 +1,8 @@
+/**
+ * @file Course player and authoring workspace for route `/course/:id`.
+ * Protected route; unenrolled students see an enrollment gate before media session or syllabus access.
+ */
+
 import React, { useCallback, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -48,11 +53,24 @@ import { AlertBanner } from '../components/ui/AlertBanner';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { getYouTubeEmbedUrl, isDemoPlaceholderVideo } from '../utils/youtube';
 
+/**
+ * Appends a newly created module to the course state snapshot.
+ * @param {Object} course - Current course object.
+ * @param {Object} newModule - Created module record.
+ * @returns {Object} Updated course object.
+ */
 const appendModuleToCourse = (course, newModule) => ({
   ...course,
   modules: [...(course.modules || []), newModule],
 });
 
+/**
+ * Appends a newly created lesson to the matching module inside course state.
+ * @param {Object} course - Current course object.
+ * @param {string} moduleId - Target module id.
+ * @param {Object} newLesson - Created lesson record.
+ * @returns {Object} Updated course object.
+ */
 const appendLessonToCourse = (course, moduleId, newLesson) => ({
   ...course,
   modules: (course.modules || []).map((mod) =>
@@ -62,11 +80,24 @@ const appendLessonToCourse = (course, moduleId, newLesson) => ({
   ),
 });
 
+/**
+ * Removes a module from the course state snapshot by id.
+ * @param {Object} course - Current course object.
+ * @param {string} targetId - Deleted module id.
+ * @returns {Object} Updated course object.
+ */
 const removeModuleFromCourse = (course, targetId) => ({
   ...course,
   modules: (course.modules || []).filter((m) => (m._id || m.id) !== targetId),
 });
 
+/**
+ * Removes a lesson from its parent module inside course state.
+ * @param {Object} course - Current course object.
+ * @param {string} moduleId - Parent module id.
+ * @param {string} lessonId - Deleted lesson id.
+ * @returns {Object} Updated course object.
+ */
 const removeLessonFromCourse = (course, moduleId, lessonId) => ({
   ...course,
   modules: (course.modules || []).map((m) => {
@@ -75,6 +106,12 @@ const removeLessonFromCourse = (course, moduleId, lessonId) => ({
   }),
 });
 
+/**
+ * Merges updated metadata into the matching module inside course state.
+ * @param {Object} course - Current course object.
+ * @param {Object} updatedMod - Updated module record.
+ * @returns {Object} Updated course object.
+ */
 const updateModuleInCourse = (course, updatedMod) => ({
   ...course,
   modules: (course.modules || []).map((m) =>
@@ -82,6 +119,12 @@ const updateModuleInCourse = (course, updatedMod) => ({
   ),
 });
 
+/**
+ * Merges updated metadata into the matching lesson across course modules.
+ * @param {Object} course - Current course object.
+ * @param {Object} updatedLesson - Updated lesson record.
+ * @returns {Object} Updated course object.
+ */
 const updateLessonInCourse = (course, updatedLesson) => ({
   ...course,
   modules: (course.modules || []).map((m) => ({
@@ -96,6 +139,10 @@ const updateLessonInCourse = (course, updatedLesson) => ({
   })),
 });
 
+/**
+ * Renders the loading skeleton placeholder while course and auth state hydrate.
+ * @returns {JSX.Element} Skeleton layout.
+ */
 const CourseDetailsSkeleton = () => (
   <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8" role="status" aria-busy="true">
     <div className="h-28 animate-pulse rounded-2xl border border-[#99F6E4] bg-white" />
@@ -106,6 +153,16 @@ const CourseDetailsSkeleton = () => (
   </div>
 );
 
+/**
+ * Renders lesson video playback in source-priority order: uploaded stream,
+ * demo placeholder notice, YouTube embed, or unsupported-URL fallback.
+ * @param {Object} props
+ * @param {Object} props.lesson - Active lesson record.
+ * @param {string} props.courseId - Active course id for media cookie scoping.
+ * @param {Object} props.mediaSession - State and refresh callback from `useMediaSession`.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element|null} Video theater element or `null` when lesson has no video.
+ */
 const LessonVideoTheater = ({ lesson, courseId, mediaSession, t }) => {
   if (!lesson || lesson.videoSourceType === 'none') return null;
 
@@ -168,6 +225,11 @@ const LessonVideoTheater = ({ lesson, courseId, mediaSession, t }) => {
   );
 };
 
+/**
+ * Renders the course-not-found error state with a link back to the catalog.
+ * @param {Object} props
+ * @returns {JSX.Element} Not-found alert view.
+ */
 const CourseNotFound = ({ error, t, tServer }) => (
   <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
     <AlertBanner variant="error">
@@ -183,6 +245,11 @@ const CourseNotFound = ({ error, t, tServer }) => (
   </div>
 );
 
+/**
+ * Mobile-only bar for toggling the collapsible curriculum sidebar.
+ * @param {Object} props
+ * @returns {JSX.Element} Mobile syllabus toggle bar.
+ */
 const MobileSyllabusBar = ({ mobileSyllabusOpen, onToggle, summaryLabel, t }) => (
   <div className="mb-4 flex items-center justify-between lg:hidden">
     <button
@@ -201,6 +268,11 @@ const MobileSyllabusBar = ({ mobileSyllabusOpen, onToggle, summaryLabel, t }) =>
   </div>
 );
 
+/**
+ * Displays the active lesson module badge, title, description, and authoring actions.
+ * @param {Object} props
+ * @returns {JSX.Element} Lesson header bar.
+ */
 const LessonHeaderBar = ({ activeEntry, canManage, onEditLesson, onDeleteLesson, t }) => (
   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#CCFBF1] pb-5">
     <div className="min-w-0 flex-1 text-start">
@@ -240,6 +312,11 @@ const LessonHeaderBar = ({ activeEntry, canManage, onEditLesson, onDeleteLesson,
   </div>
 );
 
+/**
+ * Toggle button allowing enrolled students to mark or unmark a lesson complete.
+ * @param {Object} props
+ * @returns {JSX.Element} Completion toggle button.
+ */
 const CompletionToggleButton = ({ completed, markingComplete, onClick, t }) => {
   const styleClass = completed
     ? 'bg-[#D1FAE5] text-[#065F46] ring-1 ring-[#6EE7B7] hover:bg-[#A7F3D0]'
@@ -268,6 +345,11 @@ const CompletionToggleButton = ({ completed, markingComplete, onClick, t }) => {
   );
 };
 
+/**
+ * Footer navigation bar for previous/next curriculum items and lesson completion toggle.
+ * @param {Object} props
+ * @returns {JSX.Element} Lesson footer navigation bar.
+ */
 const LessonNavigationBar = ({
   prevItem,
   nextItem,
@@ -311,6 +393,11 @@ const LessonNavigationBar = ({
   </div>
 );
 
+/**
+ * Empty state shown when the course has no selectable lesson yet.
+ * @param {Object} props
+ * @returns {JSX.Element} Empty selection message.
+ */
 const LessonEmptySelection = ({ modulesEmpty, t }) => (
   <div className="py-12 text-center">
     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#CCFBF1] text-[#0F766E]">
@@ -325,6 +412,11 @@ const LessonEmptySelection = ({ modulesEmpty, t }) => (
   </div>
 );
 
+/**
+ * Main lesson workspace card composing video, header, markdown body, attachments, and navigation.
+ * @param {Object} props
+ * @returns {JSX.Element} Lesson workspace panel.
+ */
 const CourseLessonPanel = ({
   courseId,
   mediaSession,
@@ -417,6 +509,12 @@ const DELETE_COPY_META = {
   },
 };
 
+/**
+ * Resolves localized confirm-dialog title, body, and button copy for the pending delete target.
+ * @param {Object|null} deleteTarget - Selected entity descriptor (`module`, `quiz`, `assignment`, `lesson`).
+ * @param {Function} t - Translation function.
+ * @returns {{ title: string, message: string, confirmLabel: string }} Dialog copy.
+ */
 const resolveDeleteDialogCopy = (deleteTarget, t) => {
   if (!deleteTarget) return { title: '', message: '', confirmLabel: '' };
   const meta = DELETE_COPY_META[deleteTarget.type] || DELETE_COPY_META.lesson;
@@ -427,6 +525,12 @@ const resolveDeleteDialogCopy = (deleteTarget, t) => {
   };
 };
 
+/**
+ * Formats a compact curriculum count string for the mobile syllabus header bar.
+ * @param {Object} nav - Return value from `useCurriculumNavigation`.
+ * @param {Function} formatCount - Pluralized count formatter.
+ * @returns {string} Dot-separated item summary.
+ */
 const buildMobileSummary = (nav, formatCount) => {
   const parts = [formatCount(nav.lessonCount, 'lesson')];
   if (nav.quizCount > 0) parts.push(formatCount(nav.quizCount, 'quiz'));
@@ -434,10 +538,20 @@ const buildMobileSummary = (nav, formatCount) => {
   return parts.join(' · ');
 };
 
+/**
+ * Dispatches deletion to the matching API and updates local course or assessment state.
+ * @param {Object} params
+ * @param {Object} params.deleteTarget - Target descriptor to remove.
+ * @param {Object} params.data - Return value from `useCourseData`.
+ * @param {Function} params.addToast - Toast notification helper.
+ * @param {Function} params.t - Translation function.
+ * @returns {Promise<void>}
+ */
 const executeTargetDelete = async ({ deleteTarget, data, addToast, t }) => {
   if (deleteTarget.type === 'module') {
     await modulesAPI.delete(deleteTarget.id);
     data.setCourse((prev) => removeModuleFromCourse(prev, deleteTarget.id));
+    // Deleting a module cascades to its quizzes and assignments server-side, so refetch both lists.
     await Promise.all([data.refreshQuizzes(), data.refreshAssignments()]);
     return;
   }
@@ -457,6 +571,11 @@ const executeTargetDelete = async ({ deleteTarget, data, addToast, t }) => {
   data.setCourse((prev) => removeLessonFromCourse(prev, deleteTarget.moduleId, deleteTarget.id));
 };
 
+/**
+ * Displays retryable warning banners if quizzes or assignments fail to load.
+ * @param {Object} props
+ * @returns {JSX.Element} Assessment error banners fragment.
+ */
 const AssessmentLoadErrors = ({ data, t }) => (
   <>
     {data.quizzesError && (
@@ -498,11 +617,21 @@ const AssessmentLoadErrors = ({ data, t }) => (
   </>
 );
 
+/**
+ * Computes workspace container classes, widening to a centered column in focus mode.
+ * @param {boolean} focusMode - Whether the syllabus sidebar is collapsed.
+ * @returns {string} Combined class string.
+ */
 const getWorkspacePanelClass = (focusMode) =>
   `overflow-hidden rounded-2xl border border-[#99F6E4] border-t-4 border-t-[#0F766E] bg-white shadow-xs ${
     focusMode ? 'mx-auto w-full max-w-4xl lg:col-span-12' : 'lg:col-span-8'
   }`;
 
+/**
+ * Renders the lesson workspace panel bound to the currently selected lesson entry.
+ * @param {Object} props
+ * @returns {JSX.Element} Lesson workspace element.
+ */
 const renderLessonWorkspace = ({
   courseId,
   modulesEmpty,
@@ -541,6 +670,11 @@ const renderLessonWorkspace = ({
   );
 };
 
+/**
+ * Placeholder shown while URL-selected quiz or assignment lists are still settling.
+ * @param {Object} props
+ * @returns {JSX.Element} Loading skeleton panel.
+ */
 const WorkspaceSelectionLoading = ({ panelClass, t }) => (
   <section aria-label={t('common.loading')} className={panelClass}>
     <div className="space-y-4 p-6 sm:p-8" role="status" aria-busy="true">
@@ -551,8 +685,19 @@ const WorkspaceSelectionLoading = ({ panelClass, t }) => (
   </section>
 );
 
+/**
+ * Determines whether the gradebook view can be shown for the current navigation and access state.
+ * @param {Object} nav - Curriculum navigation state.
+ * @param {Object} data - Course data state.
+ * @returns {boolean} `true` when gradebook view is active and access is granted.
+ */
 const shouldShowGradebook = (nav, data) => Boolean(nav.isGradebookView && !data.accessDenied);
 
+/**
+ * Renders the course gradebook panel with quiz, assignment, and progress retry hooks.
+ * @param {Object} props
+ * @returns {JSX.Element} Gradebook workspace element.
+ */
 const renderGradebookWorkspace = ({
   courseId,
   canManage,
@@ -598,6 +743,11 @@ const renderGradebookWorkspace = ({
   </div>
 );
 
+/**
+ * Switches between assignment, quiz, and lesson workspace panels by active item type.
+ * @param {Object} props
+ * @returns {JSX.Element} Active curriculum item workspace.
+ */
 const renderActiveItemWorkspace = (props) => {
   const {
     courseId,
@@ -684,6 +834,11 @@ const renderActiveItemWorkspace = (props) => {
   return renderLessonWorkspace(props);
 };
 
+/**
+ * Chooses the main workspace view: gradebook, settling skeleton, or active curriculum item.
+ * @param {Object} props
+ * @returns {JSX.Element} Course workspace panel.
+ */
 const CourseWorkspaceMain = (props) => {
   const { focusMode, nav, data, t } = props;
   const panelClass = getWorkspacePanelClass(focusMode);
@@ -699,6 +854,11 @@ const CourseWorkspaceMain = (props) => {
   return renderActiveItemWorkspace({ ...props, panelClass });
 };
 
+/**
+ * Refreshes assessment lists and shows feedback after creating or editing a quiz/assignment.
+ * @param {Object} params
+ * @returns {void}
+ */
 const handleSavedAssessment = ({
   savedItem,
   isEdit,
@@ -712,6 +872,7 @@ const handleSavedAssessment = ({
   refreshList();
   const title = (savedItem && savedItem.title) || '';
   addToast(t(isEdit ? toastKeys.updated : toastKeys.created, { title }), 'success');
+  // Edits refetch the active workspace in place; creates navigate directly to the new item.
   if (isEdit) {
     bumpVersion((prev) => prev + 1);
     return;
@@ -719,6 +880,12 @@ const handleSavedAssessment = ({
   const newId = savedItem && (savedItem._id || savedItem.id);
   if (newId) selectItem(newId);
 };
+
+/**
+ * Hosts all course authoring modals and the shared delete confirmation dialog.
+ * @param {Object} props
+ * @returns {JSX.Element} Fragment of modal components.
+ */
 const CourseModals = ({
   course,
   modules,
@@ -796,6 +963,11 @@ const CourseModals = ({
   );
 };
 
+/**
+ * Orchestrates course detail loading, media session gating, URL-synced curriculum navigation,
+ * enrollment, completion toggling, and authoring modals for `/course/:id`.
+ * @returns {JSX.Element} CourseDetails page layout.
+ */
 export const CourseDetails = () => {
   const { id } = useParams();
   const { currentUser, userLoading } = useAuth();
@@ -803,9 +975,11 @@ export const CourseDetails = () => {
   const { addToast } = useToast();
 
   const data = useCourseData({ id, currentUserRole: currentUser?.role, userLoading });
+  // Gate media cookie minting until enrollment/access succeeds to avoid 403 churn on denied courses.
   const activeCourseId = data.accessDenied ? null : (data.course?._id || data.course?.id || null);
   const mediaSession = useMediaSession(activeCourseId);
   const modules = useMemo(() => data.course?.modules || [], [data.course?.modules]);
+  // Synchronizes ?view=gradebook, ?lesson=, ?quiz=, ?assignment=, and ?submission= URL params.
   const nav = useCurriculumNavigation({
     modules,
     quizzes: data.quizzes,
@@ -817,6 +991,7 @@ export const CourseDetails = () => {
     assignmentsError: data.assignmentsError,
   });
   const { clearSubmissionParam } = nav;
+  // Clear stale ?submission= deep-links when the referenced submission is missing or inaccessible.
   const handleInvalidSubmission = useCallback(() => {
     clearSubmissionParam();
     addToast(t('grading.deepLinkNotFound'), 'info');
@@ -847,6 +1022,7 @@ export const CourseDetails = () => {
 
   const isStudent = currentUser?.role === 'student';
   const canManage = canManageCourse(currentUser, data.course);
+  // Detect overview fallback payloads where modules are raw IDs instead of populated objects.
   const isPopulated = modules.length > 0 && typeof modules[0] === 'object';
   const completedLessonIds =
     data.progressData?.lessons?.completedIds || data.progressData?.completedLessons || [];
@@ -915,7 +1091,9 @@ export const CourseDetails = () => {
 
   const courseId = data.course._id || data.course.id;
   const mobileSummary = buildMobileSummary(nav, formatCount);
+  // Disable focus mode on the gradebook tab so full-width table layout stays readable.
   const effectiveFocusMode = focusMode && !nav.isGradebookView;
+  // Composite key triggers gradebook refetches when quizzes, assignments, or module structure change.
   const gradebookRefreshVersion = `${quizRefreshVersion}:${assignmentRefreshVersion}:${structureVersion}`;
 
   return (
@@ -1147,6 +1325,7 @@ export const CourseDetails = () => {
             const newId = newLesson._id || newLesson.id;
             if (newId) nav.selectLesson(newId);
           },
+          // Preserve populated modules because metadata update responses may omit or unpopulate them.
           onCourseUpdated: (updated) =>
             data.setCourse((prev) => ({
               ...prev,

@@ -1,3 +1,8 @@
+/**
+ * @file Authentication HTTP handlers covering registration, login lockout,
+ * password reset/change flows, and session logout.
+ */
+
 const User = require("../models/User");
 const PlatformSettings = require("../models/PlatformSettings");
 const bcrypt = require("bcrypt");
@@ -16,6 +21,7 @@ const {
 const { sendPasswordResetEmail } = require("../services/emailService");
 const { sanitizeUser } = require("../services/adminGovernanceHelper");
 
+// Consecutive failed logins before temporarily locking the account (HTTP 423).
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_TIME = 5 * 60 * 1000; // 5 minutes
 
@@ -26,7 +32,14 @@ const LOCK_TIME = 5 * 60 * 1000; // 5 minutes
 // I will move validation to routes for the new endpoints, and keep manual for old if necessary,
 // OR just update all to use middleware. The plan says "Use Joi validation middleware."
 
-// POST /api/auth/register
+/**
+ * POST /api/auth/register — registers a new student when public registration is enabled.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<void>}
+ */
 const register = catchAsync(async (req, res, next) => {
     const settings = await PlatformSettings.getSingleton();
     if (!settings.allowPublicRegistration) {
@@ -62,7 +75,15 @@ const register = catchAsync(async (req, res, next) => {
     });
 });
 
-// POST /api/auth/login 
+/**
+ * POST /api/auth/login — authenticates credentials, enforces temporary lockout after
+ * `MAX_LOGIN_ATTEMPTS` failures, and issues a Bearer JWT carrying `tokenVersion`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<void>}
+ */
 const login = catchAsync(async (req, res, next) => {
     const { email, password } = req.body;
 
@@ -134,6 +155,7 @@ const login = catchAsync(async (req, res, next) => {
         {
             id: user._id,
             role: user.role,
+            // Bound to user.tokenVersion so logout/password changes revoke issued tokens immediately.
             tokenVersion: user.tokenVersion ?? 0,
         },
         process.env.JWT_SECRET,
@@ -153,7 +175,15 @@ const login = catchAsync(async (req, res, next) => {
 
 
 
-// POST /api/auth/forgot-password
+/**
+ * POST /api/auth/forgot-password — stores a hashed 15-minute reset token and emails the reset link.
+ * Always returns the same 200 message to avoid revealing whether an account exists.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<void>}
+ */
 const forgotPassword = catchAsync(async (req, res, next) => {
     const { email } = req.body;
 
@@ -173,6 +203,7 @@ const forgotPassword = catchAsync(async (req, res, next) => {
     user.resetPasswordTokenCreatedAt = Date.now();
     await user.save();
 
+    // Note: falls back to port 3000 here, whereas adminGovernanceHelper.js falls back to 5173 for onboarding links.
     const resetUrl = `${process.env.CLIENT_URL || "http://localhost:3000"}/reset-password/${plainToken}`;
 
     try {
@@ -193,7 +224,15 @@ const forgotPassword = catchAsync(async (req, res, next) => {
 
 
 
-// PUT /api/auth/reset-password/:token
+/**
+ * PUT /api/auth/reset-password/:token — consumes a valid reset token, bumps `tokenVersion`
+ * via `replaceUserPassword`, and clears the `lms_media` cookie.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<void>}
+ */
 const resetPassword = catchAsync(async (req, res, next) => {
     const { token } = req.params;
     const { password } = req.body;
@@ -226,13 +265,22 @@ const resetPassword = catchAsync(async (req, res, next) => {
         return next(new AppError("Invalid or expired reset token.", 400));
     }
 
+    // Clear lms_media alongside tokenVersion bump so cookie-authenticated media playback stops too.
     clearMediaCookie(res, req);
     logger.info("Password reset completed successfully", { userId: user._id, requestId: req.id });
     res.status(200).json({ message: "Password reset successfully." });
 });
 
 
-// PUT /api/auth/change-password
+/**
+ * PUT /api/auth/change-password — replaces the authenticated user's password atomically
+ * (revoking existing JWTs via `tokenVersion`) and clears the `lms_media` cookie.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<void>}
+ */
 const changePassword = catchAsync(async (req, res, next) => {
     const { currentPassword, newPassword } = req.body;
     
@@ -259,12 +307,20 @@ const changePassword = catchAsync(async (req, res, next) => {
         return next(new AppError("Password was changed concurrently. Please retry.", 409));
     }
 
+    // Clear lms_media here as well; PATCH /api/users/me bumps tokenVersion without clearing this cookie.
     clearMediaCookie(res, req);
     logger.info("Password changed successfully", { userId: user._id, requestId: req.id });
     res.status(200).json({ message: "Password changed successfully." });
 });
 
-// POST /api/auth/logout
+/**
+ * POST /api/auth/logout — clears the `lms_media` cookie and increments `tokenVersion`
+ * when a valid non-media Bearer token is supplied.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<void>}
+ */
 const logout = catchAsync(async (req, res) => {
     clearMediaCookie(res, req);
     const revokedUserId = await revokeBearerSessionOnLogout(User, req);

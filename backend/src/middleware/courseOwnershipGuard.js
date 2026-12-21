@@ -1,3 +1,8 @@
+/**
+ * @file Authorization guards and parent-course resolution helpers for courses,
+ * modules, and lessons across write mutations and standalone reads.
+ */
+
 const Course = require("../models/Course");
 const Module = require("../models/Module");
 const Lesson = require("../models/Lesson");
@@ -24,6 +29,13 @@ const assertCanMutateCourse = (course, user) => {
     return isCourseOwner(course, user._id);
 };
 
+/**
+ * Returns every unique course referencing `moduleDoc` via either `Course.modules`
+ * or the module's back-pointer `moduleDoc.course` so shared modules fail closed.
+ *
+ * @param {import("mongoose").Document} moduleDoc
+ * @returns {Promise<Array<import("mongoose").Document>>}
+ */
 const resolveHolderCoursesForModule = async (moduleDoc) => {
     if (!moduleDoc) return [];
     const listingCourses = await Course.find({ modules: moduleDoc._id });
@@ -34,6 +46,13 @@ const resolveHolderCoursesForModule = async (moduleDoc) => {
     return pointedCourse ? [...listingCourses, pointedCourse] : listingCourses;
 };
 
+/**
+ * Resolves the primary parent course for a module, falling back to `Course.modules`
+ * when `moduleDoc.course` is absent.
+ *
+ * @param {import("mongoose").Document} moduleDoc
+ * @returns {Promise<import("mongoose").Document|null>}
+ */
 const resolveCourseFromModule = async (moduleDoc) => {
     if (!moduleDoc) return null;
     if (moduleDoc.course) {
@@ -42,6 +61,13 @@ const resolveCourseFromModule = async (moduleDoc) => {
     return Course.findOne({ modules: moduleDoc._id });
 };
 
+/**
+ * Resolves the parent course for a lesson through its direct `module` pointer
+ * or a reverse lookup in `Module.lesson`.
+ *
+ * @param {import("mongoose").Document} lessonDoc
+ * @returns {Promise<import("mongoose").Document|null>}
+ */
 const resolveCourseFromLesson = async (lessonDoc) => {
     if (!lessonDoc) return null;
     const mod = lessonDoc.module
@@ -153,6 +179,9 @@ const MUTATION_GUARDS = {
 /**
  * Ensures only super_admin, admin, or the owning instructor can mutate a course, module, or lesson.
  * Fails closed when parent course ownership cannot be resolved for non-admins.
+ *
+ * @param {"course"|"module"|"lesson"} resourceType
+ * @returns {import("express").RequestHandler}
  */
 const courseOwnershipGuard = (resourceType) => {
     const handler = MUTATION_GUARDS[resourceType];
@@ -212,6 +241,14 @@ const resolveReadableCourse = async (resourceType, id) => {
     return resolver(id);
 };
 
+/**
+ * Checks whether a student can read content linked to one or more courses; requires
+ * at least one published (or unset-status) course that the student is enrolled in.
+ *
+ * @param {import("mongoose").Types.ObjectId|string} userId
+ * @param {Array<import("mongoose").Document>} courses
+ * @returns {Promise<{ allowed: boolean, message?: string }>}
+ */
 const checkStudentReadAccess = async (userId, courses) => {
     const publishedCourseIds = courses
         .filter((c) => !c.status || c.status === "published")
@@ -240,6 +277,9 @@ const checkReadAccess = async (user, courses) => {
 /**
  * Ensures standalone GET /:id for a module or lesson is accessible only to admins,
  * the owning instructor, or an enrolled student.
+ *
+ * @param {"module"|"lesson"} resourceType
+ * @returns {import("express").RequestHandler}
  */
 const curriculumReadGuard = (resourceType) => {
     return async (req, res, next) => {

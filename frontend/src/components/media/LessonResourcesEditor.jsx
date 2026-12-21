@@ -1,3 +1,7 @@
+/**
+ * @file Markdown notes write/preview field and lesson media/attachments/links editor controls.
+ */
+
 import React from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { FileUploader } from './FileUploader';
@@ -44,6 +48,22 @@ const MarkdownPreviewBox = ({ value, t }) => (
   </div>
 );
 
+/**
+ * Renders a tabbed Markdown textarea and live preview box with keyboard-navigable Write/Preview tabs.
+ *
+ * @param {object} props Component props.
+ * @param {string} props.id Base DOM ID used for label association and tab/panel ARIA IDs.
+ * @param {string} props.value Controlled Markdown text.
+ * @param {Function} props.onChange Change handler receiving the updated text string.
+ * @param {'write'|'preview'} props.notesTab Active tab.
+ * @param {Function} props.onTabChange Callback invoked with the next tab ID.
+ * @param {boolean} props.disabled Disables editing when `true`.
+ * @param {Function} props.t Translation function.
+ * @param {string} [props.label] Optional custom field label override.
+ * @param {string} [props.placeholder] Optional custom textarea placeholder override.
+ * @param {string} [props.name='content'] Textarea `name` attribute.
+ * @returns {JSX.Element} Tabbed Markdown editor field.
+ */
 export const MarkdownNotesField = ({
   id,
   value,
@@ -229,6 +249,23 @@ const ExternalLinkRow = ({ link, idx, disabled, onChange, onRemove, t }) => (
   </div>
 );
 
+/**
+ * Renders lesson video source selection, attachment uploader, and external link rows.
+ *
+ * @param {object} props Component props.
+ * @param {string} props.courseId Course ID scoping uploaded files and media sessions.
+ * @param {'none'|'external_url'|'uploaded_video'} props.videoSourceType Active video source mode.
+ * @param {string} props.videoUrl External video URL value.
+ * @param {object|string|null} props.videoFile Uploaded video asset descriptor.
+ * @param {Array<object>} props.attachments Attached PDF/image asset descriptors.
+ * @param {Array<{ _key?: string, title: string, url: string }>} props.externalLinks Editable external link rows.
+ * @param {Function} props.onFieldChange State updater receiving `(fieldName, valueOrUpdater)`.
+ * @param {Function} props.onTrackPending Records newly uploaded assets for orphan cleanup on cancel/replace.
+ * @param {Function} [props.onUploadingChange] Reports busy state per uploader key (`'video'` | `'attachments'`).
+ * @param {boolean} props.disabled Disables all controls while saving.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Lesson resources editor sections.
+ */
 export const LessonResourcesEditor = ({
   courseId,
   videoSourceType,
@@ -266,6 +303,7 @@ export const LessonResourcesEditor = ({
         onSourceTypeChange={(nextType) => onFieldChange('videoSourceType', nextType)}
         onVideoUrlChange={(val) => onFieldChange('videoUrl', val)}
         onVideoUploaded={(asset) => {
+          // Register before updating form state so cancelling or replacing the file cleans up the orphan.
           onTrackPending(asset);
           onFieldChange('videoFile', asset);
         }}

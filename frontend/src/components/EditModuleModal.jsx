@@ -1,3 +1,6 @@
+/**
+ * @file Modal form for updating a curriculum module's title and description.
+ */
 import React, { useEffect, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
@@ -65,6 +68,16 @@ const ModalFormFooter = ({ onHide, loading, submitLabel, t }) => (
   </div>
 );
 
+/**
+ * Modal dialog for editing an existing module's title and objective description.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.show - Controls modal visibility.
+ * @param {() => void} props.onHide - Callback invoked when closing the modal.
+ * @param {object|null} props.moduleData - Module document used to seed the form.
+ * @param {(updatedModule: object) => void} props.onUpdate - Callback receiving the saved module.
+ * @returns {React.ReactElement} Module editing modal.
+ */
 export const EditModuleModal = ({ show, onHide, moduleData, onUpdate }) => {
   const { t, tServer } = useLanguage();
   const [formData, setFormData] = useState({ title: '', description: '' });

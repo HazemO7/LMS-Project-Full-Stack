@@ -1,22 +1,28 @@
+/**
+ * @file Password policy validation, bcrypt byte-limit guard, and temporary password generation.
+ */
 const crypto = require('crypto');
 
-/**
- * Validates a password against the security policy.
- * Policy:
- * - Minimum length: 8 characters
- * - At least one uppercase letter
- * - At least one lowercase letter
- * - At least one number
- * - At least one special character
- * 
- * @param {string} password 
- * @returns {boolean} true if valid, false otherwise
- */
+// bcrypt silently truncates inputs beyond 72 UTF-8 bytes; reject oversized passwords explicitly.
 const MAX_BCRYPT_BYTES = 72;
 
+/**
+ * Checks whether a password string exceeds bcrypt's 72-byte UTF-8 input ceiling.
+ *
+ * @param {*} password - Candidate password value.
+ * @returns {boolean} `true` if `password` is a string longer than 72 UTF-8 bytes.
+ */
 const isPasswordOverByteLimit = (password) =>
     typeof password === 'string' && Buffer.byteLength(password, 'utf8') > MAX_BCRYPT_BYTES;
 
+/**
+ * Validates a password against the security policy:
+ * - Length >= 8 characters and <= 72 UTF-8 bytes (bcrypt ceiling)
+ * - At least one uppercase letter, lowercase letter, digit, and special character
+ *
+ * @param {*} password - Candidate password to validate.
+ * @returns {boolean} `true` if valid, `false` otherwise.
+ */
 const validatePasswordPolicy = (password) => {
     if (typeof password !== 'string' || password.length < 8) return false;
     if (isPasswordOverByteLimit(password)) return false;
@@ -30,9 +36,11 @@ const validatePasswordPolicy = (password) => {
 };
 
 /**
- * Generates a cryptographically random temporary password satisfying validatePasswordPolicy.
- * @param {number} length
- * @returns {string}
+ * Generates a cryptographically random temporary password satisfying `validatePasswordPolicy`.
+ * Uses visually unambiguous character sets and enforces a minimum length of 10 characters.
+ *
+ * @param {number} [length=12] - Desired password length (clamped to at least 10).
+ * @returns {string} Shuffled temporary password.
  */
 const generateTemporaryPassword = (length = 12) => {
     const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';

@@ -1,3 +1,7 @@
+/**
+ * @file Collapsible inline PDF preview card backed by the `lms_media` session cookie.
+ */
+
 import React, { useState } from 'react';
 import { ArrowSquareOut, CaretDown, CaretUp, DownloadSimple, FilePdf, SpinnerGap } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
@@ -94,6 +98,16 @@ const PdfCardHeader = ({
   </div>
 );
 
+/**
+ * Renders a PDF attachment card with collapsible `<iframe>` preview, new-tab link, and download action.
+ *
+ * @param {object} props Component props.
+ * @param {object|string} props.file PDF asset descriptor or ID.
+ * @param {boolean} props.sessionReady Whether the `lms_media` cookie is active for embedded/direct access.
+ * @param {{ message?: string }|null} props.mediaError Session initialization error, if any.
+ * @param {boolean} [props.defaultExpanded=true] Whether the preview starts expanded.
+ * @returns {JSX.Element|null} PDF card element, or `null` when no file ID exists.
+ */
 export const PdfViewerCard = ({ file, sessionReady, mediaError, defaultExpanded = true }) => {
   const { t, tServer } = useLanguage();
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -102,6 +116,7 @@ export const PdfViewerCard = ({ file, sessionReady, mediaError, defaultExpanded 
 
   const fileUrl = filesAPI.getFileUrl(fileId);
   const downloadUrl = filesAPI.getFileUrl(fileId, { download: true });
+  // Keep iframe loading and direct links gated until the lms_media cookie is established without errors.
   const canAccess = Boolean(sessionReady && !mediaError);
 
   return (

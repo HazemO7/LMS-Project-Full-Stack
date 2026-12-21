@@ -1,3 +1,6 @@
+/**
+ * @file Accessible modal dialog primitive with scroll lock, focus trap, focus restore, and Escape dismissal.
+ */
 import React, { useEffect, useId, useRef } from 'react';
 import { X } from '@phosphor-icons/react';
 import { useLanguage } from '../../context/LanguageContext';
@@ -5,6 +8,11 @@ import { useLanguage } from '../../context/LanguageContext';
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Moves focus to the first interactive element inside the dialog, falling back to the panel itself.
+ *
+ * @param {HTMLElement} panel - Dialog container element.
+ */
 const focusFirstElement = (panel) => {
   const focusable = panel.querySelectorAll(FOCUSABLE_SELECTOR);
   if (focusable.length > 0) {
@@ -14,6 +22,12 @@ const focusFirstElement = (panel) => {
   }
 };
 
+/**
+ * Keeps keyboard Tab / Shift+Tab navigation trapped within the open dialog panel.
+ *
+ * @param {KeyboardEvent} e - Keydown event for the Tab key.
+ * @param {HTMLElement|null} panel - Dialog container element.
+ */
 const trapTabNavigation = (e, panel) => {
   if (!panel) return;
   const focusable = Array.from(panel.querySelectorAll(FOCUSABLE_SELECTOR));
@@ -26,6 +40,7 @@ const trapTabNavigation = (e, panel) => {
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
 
+  // Pull focus back inside the modal if it somehow landed outside (e.g. browser chrome or programmatic focus).
   if (!panel.contains(document.activeElement)) {
     e.preventDefault();
     (e.shiftKey ? last : first).focus();
@@ -43,6 +58,19 @@ const trapTabNavigation = (e, panel) => {
   }
 };
 
+/**
+ * Accessible modal overlay that locks body scrolling, traps Tab focus,
+ * restores the previously focused element on close, and closes on Escape or backdrop mousedown.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.open - Controls modal visibility and active side effects.
+ * @param {() => void} props.onClose - Callback invoked on close button, Escape, or backdrop press.
+ * @param {string} props.title - Dialog heading linked via `aria-labelledby`.
+ * @param {string} [props.description] - Optional descriptive subtitle under the heading.
+ * @param {React.ReactNode} props.children - Scrollable dialog body content.
+ * @param {string} [props.maxWidthClass='max-w-lg'] - Tailwind max-width class for the panel.
+ * @returns {React.ReactElement|null} Modal dialog tree, or null when closed.
+ */
 export const Modal = ({
   open,
   onClose,
@@ -58,10 +86,12 @@ export const Modal = ({
   useEffect(() => {
     if (!open) return;
 
+    // Remember the trigger element and lock background scroll while the dialog is open.
     const previouslyFocused = document.activeElement;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    // Defer focus to the next macrotask so newly mounted children exist in the DOM.
     const focusTimer = window.setTimeout(() => {
       if (panelRef.current) focusFirstElement(panelRef.current);
     }, 0);
@@ -98,6 +128,7 @@ export const Modal = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3B3C]/65 p-4"
+      // Use mousedown instead of click so dragging text out of the dialog does not accidentally dismiss it.
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

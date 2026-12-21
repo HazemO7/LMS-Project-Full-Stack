@@ -1,3 +1,8 @@
+/**
+ * @file Read-only preview renderer for a student submission's text response,
+ * safe external link, and cookie-gated private file attachments (PDFs, images, downloads).
+ */
+
 import React from 'react';
 import { ArrowSquareOut, DownloadSimple, File as FileIcon, Link as LinkIcon } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
@@ -89,6 +94,8 @@ const OtherSubmissionFileRow = ({ file, canAccess, t }) => {
   );
 };
 
+// Private submission files stream/download via the HttpOnly `lms_media` cookie,
+// so access stays gated until the media session initializes without errors.
 const getMediaAccessState = (mediaSession) => {
   const sessionReady = Boolean(mediaSession?.sessionReady);
   const mediaError = mediaSession?.mediaError || null;
@@ -142,6 +149,16 @@ const hasSubmissionContent = (text, externalUrl, files) => {
   return Array.isArray(files) && files.length > 0;
 };
 
+/**
+ * Renders submitted text, external URL, and categorized file previews (or an empty notice).
+ * @param {object} props - Component props.
+ * @param {string} [props.text] - Submitted plain-text response.
+ * @param {string} [props.externalUrl] - Submitted external URL (rendered as a link only if http/https safe).
+ * @param {Array<object>} [props.files=[]] - Private submission FileAsset objects.
+ * @param {{sessionReady: boolean, mediaError: string|null}} [props.mediaSession] - Media cookie session state.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Submission content preview.
+ */
 export const SubmissionFilesPreview = ({ text, externalUrl, files = [], mediaSession, t }) => {
   if (!hasSubmissionContent(text, externalUrl, files)) {
     return <p className="text-xs text-[#4A6F70]">{t('submission.noContentRecorded')}</p>;

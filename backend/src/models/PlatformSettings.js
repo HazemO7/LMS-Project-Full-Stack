@@ -1,5 +1,11 @@
+/**
+ * @file Mongoose model storing singleton platform-wide registration and upload-size settings.
+ */
 const mongoose = require("mongoose");
 
+/**
+ * Singleton settings schema keyed by unique `singletonKey: "default"`.
+ */
 const platformSettingsSchema = new mongoose.Schema(
     {
         singletonKey: {
@@ -39,7 +45,10 @@ const platformSettingsSchema = new mongoose.Schema(
 );
 
 /**
- * Returns the singleton platform settings document, creating it on first access.
+ * Returns the singleton platform settings document, creating it atomically on first access.
+ * Handles concurrent upsert `E11000` races on unique `singletonKey` by re-reading the winner.
+ *
+ * @returns {Promise<import("mongoose").Document>} The singleton `PlatformSettings` document.
  */
 platformSettingsSchema.statics.getSingleton = async function () {
     try {
@@ -56,6 +65,9 @@ platformSettingsSchema.statics.getSingleton = async function () {
     }
 };
 
+/**
+ * Mongoose model for `PlatformSettings` singleton documents.
+ */
 const PlatformSettings = mongoose.model("PlatformSettings", platformSettingsSchema);
 
 module.exports = PlatformSettings;

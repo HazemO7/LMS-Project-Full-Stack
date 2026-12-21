@@ -1,3 +1,8 @@
+/**
+ * @file Course catalog and management HTTP handlers with visibility filtering
+ * and governance-locked mutations.
+ */
+
 const Course = require("../models/Course");
 const User = require("../models/User");
 const { isAdminRole } = require("../middleware/authmiddleware");
@@ -39,6 +44,12 @@ const isEligibleInstructor = (userDoc) => {
     return INSTRUCTOR_ROLES.has(userDoc.role);
 };
 
+/**
+ * Resolves the target course instructor; only admins may assign a course to another eligible user.
+ *
+ * @param {import("express").Request} req
+ * @returns {Promise<{ instructorDoc?: import("mongoose").Document, error?: { status: number, body: object } }>}
+ */
 const resolveCourseInstructor = async (req) => {
     const requestedId = req.body.instructor;
     const actor = await User.findById(req.user._id).select(PUBLIC_INSTRUCTOR_FIELDS + " role isActive");
@@ -51,7 +62,13 @@ const resolveCourseInstructor = async (req) => {
     return { instructorDoc: target };
 };
 
-// Create Course
+/**
+ * Creates a course under `withSuperAdminLock` so actor/instructor eligibility cannot race with role changes.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const createCourse = async (req, res) => {
     try {
         const { error, instructorDoc, savedCourse } = await withSuperAdminLock(async () => {
@@ -94,6 +111,12 @@ const parsePositivePageParam = (raw, fallback, max = Infinity) => {
     return Math.min(parsed, max);
 };
 
+/**
+ * Computes the Mongo visibility filter based on `includeManageable` and the optional caller role.
+ *
+ * @param {import("express").Request} req
+ * @returns {object}
+ */
 const buildCourseVisibilityFilter = (req) => {
     if (req.query.includeManageable !== "true" || !req.user) {
         return { ...PUBLISHED_OR_UNSET_FILTER };
@@ -111,7 +134,13 @@ const buildCourseVisibilityFilter = (req) => {
     return { ...PUBLISHED_OR_UNSET_FILTER };
 };
 
-// Get All Courses
+/**
+ * Lists paginated courses visible to the caller with optional title search.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getCourses = async (req, res) => {
     try {
         const page = parsePositivePageParam(req.query.page, 1);
@@ -167,6 +196,15 @@ const canViewCourseByStatus = (course, user) => {
     return isCourseOwnerInstructor(course, user);
 };
 
+/**
+ * Loads a single course (optionally populated with modules, lessons, and file assets)
+ * and enforces status-based read visibility.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {boolean} includeModules
+ * @returns {Promise<import("express").Response>}
+ */
 const fetchAndSendCourseById = async (req, res, includeModules) => {
     try {
         if (!isValidObjectId(req.params.id)) {
@@ -204,7 +242,22 @@ const fetchAndSendCourseById = async (req, res, includeModules) => {
     }
 };
 
+/**
+ * Returns course summary metadata without nested modules or lessons.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getCourseById = (req, res) => fetchAndSendCourseById(req, res, false);
+
+/**
+ * Returns full course curriculum including populated modules, lessons, video files, and attachments.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getCourseByIdFull = (req, res) => fetchAndSendCourseById(req, res, true);
 
 const buildCourseUpdateFields = (body, uniqueModuleIds) => {
@@ -227,12 +280,21 @@ const handleCourseMutationError = (res, req, actionLabel, error) => {
     return res.status(500).json({ status: "error", message: `Failed to ${actionLabel.toLowerCase()}` });
 };
 
+/**
+ * Runs a course update or deletion inside `withSuperAdminLock` after validating `:id`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {{ actionLabel: string, mutationFn: Function, buildSuccessBody: Function }} options
+ * @returns {Promise<import("express").Response>}
+ */
 const runCourseMutation = async (req, res, { actionLabel, mutationFn, buildSuccessBody }) => {
     try {
         if (!isValidObjectId(req.params.id)) {
             return res.status(400).json({ status: "fail", message: "Invalid course ID" });
         }
 
+        // Re-verify ownership and course state under the governance lock against concurrent transfers/deletes.
         const outcome = await withSuperAdminLock(mutationFn);
         if (outcome.status !== 200) {
             return res.status(outcome.status).json(outcome.body);
@@ -245,7 +307,13 @@ const runCourseMutation = async (req, res, { actionLabel, mutationFn, buildSucce
     }
 };
 
-// Update Course
+/**
+ * Updates course metadata, status, or ordered module list after deduplicating module IDs.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const updateCourse = (req, res) => {
     const { error, uniqueIds } = parseIdList(
         req.body.modules,
@@ -263,7 +331,13 @@ const updateCourse = (req, res) => {
     });
 };
 
-// Delete Course
+/**
+ * Deletes a course and its dependent curriculum/media records under the governance lock.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const deleteCourse = (req, res) =>
     runCourseMutation(req, res, {
         actionLabel: "Delete course",

@@ -1,7 +1,11 @@
+/**
+ * @file Interactive landing-page preview mimicking the two-column course study workspace.
+ */
 import React, { useState } from 'react';
 import { BookOpen, CheckCircle, Circle, Play } from '@phosphor-icons/react';
 import { useLanguage } from '../context/LanguageContext';
 
+// Local static fixtures keep the hero interactive without calling authenticated APIs.
 const SAMPLE_BY_LANG = {
   en: [
     {
@@ -81,6 +85,12 @@ const SAMPLE_BY_LANG = {
   ],
 };
 
+/**
+ * Renders a self-contained mock curriculum preview where visitors can switch lessons
+ * and toggle completion progress using localized sample data.
+ *
+ * @returns {React.ReactElement} Interactive hero preview widget.
+ */
 export const HeroWorkspacePreview = () => {
   const { lang, t } = useLanguage();
   const sampleModules = SAMPLE_BY_LANG[lang] || SAMPLE_BY_LANG.en;

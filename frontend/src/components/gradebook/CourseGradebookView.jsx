@@ -1,3 +1,8 @@
+/**
+ * @file Course gradebook container that routes instructors/admins to the paginated
+ * matrix table and enrolled students to their derived "My Grades" summary.
+ */
+
 import React from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -61,6 +66,30 @@ const GradebookViewBody = ({ canManage, isStudent, instructorProps, studentProps
   return <AlertBanner variant="warning">{t('gradebook.unavailable')}</AlertBanner>;
 };
 
+/**
+ * Renders the course gradebook view, branching between instructor matrix management
+ * and the student personal grade summary while keeping the gradebook hook inert for
+ * non-managers.
+ *
+ * @param {object} props
+ * @param {string} props.courseId - Active course identifier.
+ * @param {object} [props.course] - Loaded course metadata (used for header title).
+ * @param {boolean} props.canManage - Whether the viewer can manage and export the full gradebook.
+ * @param {boolean} props.isStudent - Whether the viewer is an enrolled student.
+ * @param {Array<object>} props.quizzes - Course quiz payloads for student summary derivation.
+ * @param {Array<object>} props.assignments - Course assignment payloads for student summary derivation.
+ * @param {object} [props.progressData] - Unified course progress payload for the student view.
+ * @param {object} [props.assessmentState] - Load/error flags and retry callbacks for student payloads.
+ * @param {string|number} [props.refreshVersion] - Token bumped to refetch instructor gradebook data.
+ * @param {(quizId: string) => void} props.onSelectQuiz - Deep-link callback to open a quiz item.
+ * @param {(assignmentId: string) => void} props.onSelectAssignment - Deep-link callback to open an assignment item.
+ * @param {() => void} props.onBackToCurriculum - Returns to the course curriculum view.
+ * @param {string} props.lang - Active UI locale code.
+ * @param {(key: string, params?: object) => string} props.t - Translation function.
+ * @param {(count: number, unit: string) => string} props.formatCount - Pluralized count formatter.
+ * @param {(msg: string) => string} props.tServer - Server error message translator.
+ * @returns {JSX.Element}
+ */
 export const CourseGradebookView = ({
   courseId,
   course,
@@ -79,6 +108,8 @@ export const CourseGradebookView = ({
   formatCount,
   tServer,
 }) => {
+  // Always call the hook to satisfy Rules of Hooks; enabled=false keeps it strictly inert
+  // (no network requests) when a student or unauthorized viewer opens this view.
   const gradebook = useCourseGradebook({
     courseId,
     enabled: Boolean(canManage),

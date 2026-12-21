@@ -1,3 +1,7 @@
+/**
+ * @file File authorization (public thumbnails and `lms_media` cookie-gated assets) and HTTP 206 Range streaming.
+ */
+
 const path = require("path");
 const User = require("../models/User");
 const Enrollment = require("../models/Enrollment");
@@ -23,6 +27,11 @@ const SEND_ERROR_MESSAGES = {
     403: "Access denied",
 };
 
+/**
+ * Checks whether a loaded FileAsset is missing, detached from a course, or staged for deletion.
+ * @param {Object|null|undefined} asset - Loaded FileAsset document.
+ * @returns {boolean} True when the asset cannot be served.
+ */
 const isAssetUnavailable = (asset) => {
     if (!asset || !asset.course) return true;
     return asset.status === "deleting";
@@ -38,6 +47,8 @@ const isCurrentCourseThumbnail = (asset) => {
 
 /**
  * Checks whether a loaded FileAsset is an attached public image thumbnail on a published course.
+ * @param {Object} asset - FileAsset populated with its parent `course`.
+ * @returns {boolean} True when the asset may be served publicly without a media cookie.
  */
 const isPublicPublishedThumbnail = (asset) => {
     if (asset.status !== "attached" || asset.visibility !== "public") return false;
@@ -78,6 +89,7 @@ const checkStudentSubmissionAccess = async (user, asset) => {
 };
 
 const resolveVerifiedSubmissionUser = async (decoded) => {
+    // Re-read the live User record so suspended or role-changed accounts lose submission access immediately.
     const user = await User.findById(decoded.userId).select("_id role isActive");
     if (!user) return { error: { status: 401, message: "User no longer exists" } };
     if (user.isActive === false) return { error: { status: 403, message: "Your account has been suspended" } };
@@ -125,6 +137,10 @@ const authorizeProtectedAssetRequest = async (req, asset) => {
 
 /**
  * Authorizes public published thumbnails or cookie-gated course/pending/submission media requests.
+ * @param {Object} req - Express request carrying `cookies.lms_media`.
+ * @param {Object} asset - Populated FileAsset document.
+ * @param {boolean} isPublic - Result from `isPublicPublishedThumbnail(asset)`.
+ * @returns {Promise<{ status: number, message: string } | null>} Error descriptor when denied, otherwise null.
  */
 const authorizeFileAccess = async (req, asset, isPublic) => {
     if (isPublic) return null;
@@ -137,16 +153,19 @@ const buildDeliveryHeaders = (asset, isPublic, isDownload) => {
         "Content-Type": asset.mimeType,
         "Content-Disposition": buildContentDisposition(asset.originalName, isDownload),
         "Cache-Control": cacheControl,
+        // Advertise byte-range support so browsers can issue HTTP 206 partial requests for video seeking.
         "Accept-Ranges": "bytes",
         "X-Content-Type-Options": "nosniff",
     };
     if (asset.mimeType === "application/pdf") {
+        // Restrict embedded PDFs from executing external scripts or loading remote resources.
         headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'; object-src 'self'";
     }
     return { headers, cacheControl };
 };
 
 const stripStreamHeaders = (res, keepContentRange) => {
+    // Clear streaming headers before sending a JSON error payload; preserve Content-Range only for HTTP 416.
     for (const header of CONFLICTING_SEND_HEADERS) {
         res.removeHeader(header);
     }
@@ -194,8 +213,10 @@ const sendPreHeaderStreamError = ({ err, req, res, size, cacheControl }) => {
 };
 
 const handleSendFileError = ({ err, req, res, size, cacheControl }) => {
+    // Ignore benign client disconnects triggered by video seeking or aborted downloads.
     if (!err || CLIENT_ABORT_CODES.has(err.code)) return;
     if (res.headersSent) {
+        // Once response bytes begin flowing, status codes cannot change; tear down the socket instead.
         handlePostHeaderStreamError({ err, req, res });
         return;
     }
@@ -204,9 +225,16 @@ const handleSendFileError = ({ err, req, res, size, cacheControl }) => {
 
 /**
  * Prevalidates HTTP Range headers and streams a verified FileAsset via root-relative res.sendFile().
+ * @param {Object} params - Streaming parameters.
+ * @param {Object} params.req - Express request object.
+ * @param {Object} params.res - Express response object.
+ * @param {Object} params.asset - Authorized FileAsset document.
+ * @param {boolean} params.isPublic - Controls public short-TTL vs `private, no-store` caching.
+ * @returns {Object|undefined} Express response when short-circuiting with 416, otherwise undefined.
  */
 const streamValidatedFile = ({ req, res, asset, isPublic }) => {
     const { headers, cacheControl } = buildDeliveryHeaders(asset, isPublic, req.query.download === "1");
+    // Normalize/validate Range headers before Express 5 `res.sendFile()` to avoid unhandled parser quirks.
     const rangeResult = prevalidateRange(req, asset.size);
     if (rangeResult.action === "unsatisfiable") {
         res.set("Cache-Control", cacheControl);
@@ -215,6 +243,7 @@ const streamValidatedFile = ({ req, res, asset, isPublic }) => {
     }
 
     const safePath = storageService.resolveSafeFilePath(asset.storageKey);
+    // Serve by basename + `{ root }` to keep file access strictly jailed inside the storage directory.
     return res.sendFile(
         path.basename(safePath),
         { root: storageService.getFilesDir(), dotfiles: "deny", index: false, cacheControl: false, headers },

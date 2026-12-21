@@ -1,7 +1,11 @@
+/**
+ * @file Mongoose model for student quiz attempts and immutable graded question snapshots.
+ */
 const mongoose = require("mongoose");
 
 const { ObjectId } = mongoose.Schema.Types;
 
+// Frozen option snapshot stored inside graded items so historical reviews stay accurate.
 const gradedOptionSchema = new mongoose.Schema(
     {
         _id: {
@@ -16,6 +20,7 @@ const gradedOptionSchema = new mongoose.Schema(
     { _id: false }
 );
 
+// Per-question grading breakdown captured at submission/expiry time.
 const gradedItemSchema = new mongoose.Schema(
     {
         questionId: {
@@ -56,6 +61,9 @@ const gradedItemSchema = new mongoose.Schema(
     { _id: false }
 );
 
+/**
+ * Schema representing a student quiz attempt, snapshotting `passingScoreSnapshot` and `gradedItems`.
+ */
 const quizAttemptSchema = new mongoose.Schema(
     {
         quiz: {
@@ -130,14 +138,20 @@ const quizAttemptSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+// Partial unique index guarantees at most one active `in_progress` attempt per student per quiz.
 quizAttemptSchema.index(
     { quiz: 1, student: 1 },
     { unique: true, partialFilterExpression: { status: "in_progress" } }
 );
+// Unique compound index prevents concurrent duplicate attempt numbers.
 quizAttemptSchema.index({ quiz: 1, student: 1, attemptNumber: 1 }, { unique: true });
+// Compound indexes accelerate course progress and passed-quiz lookups.
 quizAttemptSchema.index({ course: 1, student: 1, status: 1 });
 quizAttemptSchema.index({ course: 1, student: 1, passed: 1 });
 
+/**
+ * Mongoose model for `QuizAttempt` documents.
+ */
 const QuizAttempt = mongoose.model("QuizAttempt", quizAttemptSchema);
 
 module.exports = QuizAttempt;

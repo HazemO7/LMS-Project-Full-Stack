@@ -1,3 +1,7 @@
+/**
+ * @file Private student submission file validation, linking, and revision-fenced deletion staging.
+ */
+
 const mongoose = require("mongoose");
 const FileAsset = require("../models/FileAsset");
 const Submission = require("../models/Submission");
@@ -18,11 +22,16 @@ const normalizeFileId = (rawId) => {
 
 /**
  * Deduplicates incoming submission file IDs before enforcing the 5-file cap.
+ *
+ * @param {Array<string>} [rawFiles=[]] - Raw file ID strings submitted by the student.
+ * @returns {string[]} Deduplicated canonical ObjectId strings.
+ * @throws {AppError} 400 when input is not an array, contains invalid IDs, or exceeds MAX_SUBMISSION_FILES.
  */
 const dedupeSubmissionFileIds = (rawFiles = []) => {
     if (!Array.isArray(rawFiles)) {
         throw new AppError("Submission files must be an array of file IDs", 400);
     }
+    // Deduplicate before checking the cap so repeated IDs do not falsely fail validation.
     const uniqueIds = [...new Set(rawFiles.map(normalizeFileId))];
     if (uniqueIds.length > MAX_SUBMISSION_FILES) {
         throw new AppError(`Cannot attach more than ${MAX_SUBMISSION_FILES} files to a submission`, 400);
@@ -31,6 +40,7 @@ const dedupeSubmissionFileIds = (rawFiles = []) => {
 };
 
 const assertAssetTypeAndVisibility = (asset) => {
+    // Enforce private submission isolation so enrolled course assets cannot be attached here.
     if (asset.visibility !== "submission") {
         throw new AppError("File is not a student submission asset", 403);
     }
@@ -40,6 +50,7 @@ const assertAssetTypeAndVisibility = (asset) => {
 };
 
 const assertAssetOwnerAndCourse = (asset, courseIdStr, studentIdStr) => {
+    // Bind private uploads strictly to the submitting student and course.
     if (!asset.uploadedBy || asset.uploadedBy.toString() !== studentIdStr) {
         throw new AppError("Not authorized to attach another user's file", 403);
     }
@@ -77,6 +88,10 @@ const assertSingleSubmissionAsset = (asset, ctx) => {
 
 /**
  * Deduplicates and validates student submission files before mutating Submission.
+ *
+ * @param {{ rawFiles?: Array<string>, courseId: import("mongoose").Types.ObjectId|string, studentId: import("mongoose").Types.ObjectId|string, existingSubmissionId?: import("mongoose").Types.ObjectId|string|null }} params
+ * @returns {Promise<string[]>} Validated unique FileAsset ID strings.
+ * @throws {AppError} 400/403/404/409/415 on invalid IDs, isolation violations, missing assets, or conflicts.
  */
 const validateSubmissionFiles = async ({ rawFiles = [], courseId, studentId, existingSubmissionId = null }) => {
     const uniqueIds = dedupeSubmissionFileIds(rawFiles);
@@ -96,6 +111,12 @@ const validateSubmissionFiles = async ({ rawFiles = [], courseId, studentId, exi
     return uniqueIds;
 };
 
+/**
+ * Best-effort compensating rollback releasing only files newly attached by this call.
+ *
+ * @param {{ submissionId: import("mongoose").Types.ObjectId|string, newlyAttachedIds?: string[] }} params
+ * @returns {Promise<void>}
+ */
 const revertNewlyAttachedSubmissionFiles = async ({ submissionId, newlyAttachedIds = [] }) => {
     if (newlyAttachedIds.length === 0) return;
     await FileAsset.updateMany(
@@ -104,6 +125,13 @@ const revertNewlyAttachedSubmissionFiles = async ({ submissionId, newlyAttachedI
     ).catch(() => {});
 };
 
+/**
+ * Atomically links validated private submission files to a submission, reverting partial failures.
+ *
+ * @param {{ submissionId: import("mongoose").Types.ObjectId|string, studentId: import("mongoose").Types.ObjectId|string, courseId: import("mongoose").Types.ObjectId|string, previousFileIds?: Array, targetIds?: string[] }} params
+ * @returns {Promise<string[]>} IDs newly attached by this call.
+ * @throws {AppError} 409 if any file changed state or became unavailable concurrently.
+ */
 const attachSubmissionFiles = async ({ submissionId, studentId, courseId, previousFileIds = [], targetIds = [] }) => {
     if (targetIds.length === 0) return [];
     const previousSet = new Set(previousFileIds.map((id) => id.toString()));
@@ -179,6 +207,7 @@ const computeRemovedFileIds = (previousFileIds, targetIds) => {
 
 const hasMatchingSubmissionRevision = async (submissionId, expectedSubmissionCount) => {
     if (expectedSubmissionCount === undefined) return true;
+    // Skip deletion staging if a newer student revision already superseded this call.
     const exists = await Submission.exists({
         _id: submissionId,
         submissionCount: expectedSubmissionCount,
@@ -189,6 +218,7 @@ const hasMatchingSubmissionRevision = async (submissionId, expectedSubmissionCou
 const findScopedRemovalCandidates = ({ submissionId, removedIds, targetIds }) => {
     const normalizedTargets = targetIds.map((id) => id.toString());
     const orClauses = [{ submission: submissionId }];
+    // Include previously detached deleting rows so interrupted PendingDeletion staging finishes cleanly.
     if (removedIds.length > 0) {
         orClauses.push({ _id: { $in: removedIds }, submission: null, status: "deleting" });
     }
@@ -239,6 +269,7 @@ const resolveFencedStageableAssets = async (entries, submissionId) => {
     const liveSub = await Submission.findById(submissionId).select("files");
     if (!liveSub) return entries.map((entry) => entry.asset);
 
+    // Re-check live Submission.files so files kept by a concurrent edit are restored, not deleted.
     const { restoreIds, stageableAssets } = partitionEntriesByLiveFiles(entries, liveSub.files);
     if (restoreIds.length > 0) {
         await FileAsset.updateMany(
@@ -260,6 +291,15 @@ const stageScopedRemovedFiles = async ({ submissionId, expectedSubmissionCount, 
     await stageAssetsForDeletion(stageableAssets);
 };
 
+/**
+ * Stages submission files no longer referenced after an edit, fenced by `submissionCount` when provided.
+ * Accepts either an options object or positional `(previousFileIds, targetIds, revisionContext)`.
+ *
+ * @param {object|Array} [firstArg=[]] - Options object or previous FileAsset ID list.
+ * @param {Array} [targetIdsArg=[]] - Retained FileAsset IDs (positional form).
+ * @param {{ submissionId?: import("mongoose").Types.ObjectId|string, expectedSubmissionCount?: number }|null} [revisionContext=null]
+ * @returns {Promise<void>}
+ */
 const stageRemovedSubmissionFiles = async (firstArg = [], targetIdsArg = [], revisionContext = null) => {
     const { previousFileIds, targetIds, submissionId, expectedSubmissionCount } =
         normalizeRemovalArgs(firstArg, targetIdsArg, revisionContext);
@@ -276,6 +316,10 @@ const stageRemovedSubmissionFiles = async (firstArg = [], targetIdsArg = [], rev
 
 /**
  * Commits submission FileAsset links and stages removed submission files into PendingDeletion.
+ *
+ * @param {{ submissionId: import("mongoose").Types.ObjectId|string, studentId: import("mongoose").Types.ObjectId|string, courseId: import("mongoose").Types.ObjectId|string, previousFileIds?: Array, targetIds?: string[], expectedSubmissionCount?: number }} params
+ * @returns {Promise<void>}
+ * @throws {AppError} 409 if attaching any target file fails.
  */
 const applySubmissionFileChanges = async ({
     submissionId,

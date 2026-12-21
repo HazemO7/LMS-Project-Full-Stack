@@ -1,3 +1,8 @@
+/**
+ * @file Instructor editor for previewing a single student submission and recording
+ * a grade or requesting a resubmission with optimistic concurrency checks.
+ */
+
 import React, { useEffect, useRef, useState } from 'react';
 import { assignmentsAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -19,6 +24,7 @@ const getGradeToastKey = (decision) =>
 
 const applyGradeError = ({ err, mountedRef, setters }) => {
   if (!mountedRef.current) return;
+  // HTTP 409 indicates the student uploaded a newer revision while the grader had this view open.
   if (err.status === 409) setters.setHasConflict(true);
   setters.setError(err.message || 'Failed to save grade');
 };
@@ -69,6 +75,20 @@ const GradeErrorBanner = ({ error, hasConflict, onDismiss, onReloadSubmissions, 
   );
 };
 
+/**
+ * Renders a student submission preview alongside the grade/resubmit form.
+ * Expects the parent to key this component by submission ID and revision metadata to reset local edits.
+ * @param {object} props - Component props.
+ * @param {object} props.submission - Active submission record to evaluate.
+ * @param {number} props.maxPoints - Assignment maximum points.
+ * @param {{sessionReady: boolean, mediaError: string|null}} [props.mediaSession] - Media cookie session state.
+ * @param {Function} props.onReloadSubmissions - Refreshes the submission list (also used after 409 conflicts).
+ * @param {Function} props.onGraded - Notifies the workspace to refresh assignment counts after saving.
+ * @param {Function} props.t - Translation function.
+ * @param {Function} props.tServer - Server error translator.
+ * @param {string} props.lang - Active UI locale code.
+ * @returns {React.ReactElement} Submission grading editor card.
+ */
 export const GradingSubmissionEditor = ({
   submission,
   maxPoints,

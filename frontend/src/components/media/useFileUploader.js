@@ -1,3 +1,7 @@
+/**
+ * @file Hook managing file uploader state, drag state, callback refs, abort-on-unmount, and busy notifications.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { filesAPI } from '../../services/api';
 import {
@@ -18,6 +22,7 @@ const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange, uploadFn }) 
   const onUploadingChangeRef = useRef(onUploadingChange);
   const uploadFnRef = useRef(uploadFn || filesAPI.upload);
 
+  // Keep latest callbacks in refs so async upload completions invoke current handlers without re-running effects.
   useEffect(() => {
     onUploadedRef.current = onUploaded;
     onRemoveRef.current = onRemove;
@@ -29,6 +34,7 @@ const useUploaderRefs = ({ onUploaded, onRemove, onUploadingChange, uploadFn }) 
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      // Clear parent busy flags and abort any in-flight upload when the uploader unmounts mid-transfer.
       notifyUploadingState(onUploadingChangeRef, false);
       abortActiveUpload(abortControllerRef);
       abortControllerRef.current = null;
@@ -97,6 +103,23 @@ const isDropZoneDisabled = ({ isBusy, courseId, atMaxFiles }) =>
 const resolveRemoveHandler = (onRemove, removal) =>
   onRemove ? removal.handleRemoveAsset : null;
 
+/**
+ * Encapsulates validation, sequential upload execution, cancellation, removal, and busy-state reporting for `FileUploader`.
+ *
+ * @param {object} options Hook options.
+ * @param {string} options.courseId Course ID scoping uploads.
+ * @param {string} options.accept Comma-separated HTML `accept` filter.
+ * @param {boolean} options.multiple Whether multiple files may be uploaded per selection.
+ * @param {boolean} options.disabled External disabled flag.
+ * @param {Array<object>} options.existingFiles Already attached or pending files.
+ * @param {Function} [options.uploadFn=filesAPI.upload] Upload transport implementation.
+ * @param {number} [options.maxFiles=Infinity] Maximum allowed total files.
+ * @param {Function} [options.onUploaded] Invoked with each uploaded asset.
+ * @param {Function} [options.onRemove] Invoked after an asset is removed.
+ * @param {Function} [options.onUploadingChange] Notified whenever upload or deletion activity toggles.
+ * @param {Function} options.t Translation function.
+ * @returns {object} Refs, UI state, progress/error values, and event handlers for `FileUploader`.
+ */
 export const useFileUploader = ({
   courseId,
   accept,
@@ -128,6 +151,7 @@ export const useFileUploader = ({
   });
   const removal = useAssetRemoval({ refs, setError, t });
   const { onUploadingChangeRef } = refs;
+  // Treat both uploads and pending-file deletions as busy so parent submit buttons wait for mutations to finish.
   const isMutating = Boolean(upload.uploadingFile || removal.removingId);
 
   useEffect(() => {

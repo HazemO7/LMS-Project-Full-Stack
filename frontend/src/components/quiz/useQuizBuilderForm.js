@@ -1,3 +1,8 @@
+/**
+ * @file Form state and persistence hook for the quiz builder modal, including lazy detail
+ * fetching for summary payloads and `hasAttempts` lock transitions on HTTP 409 conflicts.
+ */
+
 import { useEffect, useMemo, useState } from 'react';
 import { quizzesAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
@@ -85,6 +90,7 @@ const fetchQuizForBuilder = ({
       if (!isActive()) return;
       const quiz = res.data || res;
       callbacks.setFormState(hydrateQuizForm(quiz, defaultModuleId, labels));
+      // Mirror backend lock state so passingScore and question controls lock immediately if attempts exist.
       callbacks.setLockedFromConflict(Boolean(quiz?.hasAttempts));
       callbacks.setLoadFailed(false);
       callbacks.setError('');
@@ -152,6 +158,7 @@ const submitQuizForm = async ({
     callbacks.onSaved(res.data || res, isEdit);
     callbacks.onHide();
   } catch (err) {
+    // HTTP 409 means a student started an attempt while the builder was open; lock structural fields.
     if (err.status === 409) callbacks.setLockedFromConflict(true);
     callbacks.setError(err.message || 'Failed to save quiz');
   } finally {
@@ -181,12 +188,21 @@ const useQuizBuilderSubmit = ({
 
 /**
  * Manages quiz builder modal form hydration, validation, attempt-lock tracking, and submission.
+ * @param {object} params - Hook parameters.
+ * @param {string} params.courseId - Owning course ID.
+ * @param {string|null} params.defaultModuleId - Pre-selected module ID when creating.
+ * @param {object|null} params.initialQuiz - Quiz summary or full document when editing.
+ * @param {Function} params.onSaved - Called with `(savedQuiz, isEdit)` after save.
+ * @param {Function} params.onHide - Callback to close the modal.
+ * @param {Function} params.setSaving - Parent saving-state setter used to block backdrop dismissal.
+ * @returns {object} Builder state, loading/lock flags, field/question handlers, retry, and submit handler.
  */
 export const useQuizBuilderForm = ({ courseId, defaultModuleId, initialQuiz, onSaved, onHide, setSaving }) => {
   const { t } = useLanguage();
   const labels = useQuizBuilderLabels(t);
   const quizId = initialQuiz?._id || initialQuiz?.id || null;
   const isEdit = Boolean(quizId);
+  // Sidebar/list quiz entries omit `questions`, so fetch the full quiz document before editing.
   const needsDetailFetch = Boolean(quizId) && !Array.isArray(initialQuiz?.questions);
 
   const [loadFailed, setLoadFailed] = useState(false);

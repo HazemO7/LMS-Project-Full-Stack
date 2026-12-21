@@ -1,3 +1,8 @@
+/**
+ * @file Pure formatting, normalization, cell-mapping, CSV download, and student
+ * summary derivation helpers shared across the gradebook components.
+ */
+
 import { formatAssignmentDate } from '../assignment/assignmentHelpers';
 import { sortAssignments, sortQuizzes } from '../course/useCurriculumNavigation';
 
@@ -49,6 +54,7 @@ const STATIC_QUIZ_DISPLAY = {
   },
 };
 
+// Reject empty strings and booleans because Number('') === 0 and Number(true) === 1.
 const parseNumeric = (value) => {
   if (value === null || value === undefined) return null;
   if (value === '' || typeof value === 'boolean') return null;
@@ -93,6 +99,10 @@ const normalizeAssessments = (raw) => {
 
 /**
  * Clamps a numeric score into [0, maxPoints], falling back to 0 for non-numeric inputs.
+ *
+ * @param {number|string|null|undefined} earned - Raw earned score.
+ * @param {number|string|null|undefined} maxPoints - Upper bound for the score.
+ * @returns {number} Clamped score in [0, maxPoints].
  */
 export const clampPointsToMax = (earned, maxPoints) => {
   const safeEarned = parseNumeric(earned) ?? 0;
@@ -102,6 +112,10 @@ export const clampPointsToMax = (earned, maxPoints) => {
 
 /**
  * Computes rounded overall grade percentage, returning null when totalPoints is 0 or invalid.
+ *
+ * @param {number|string|null|undefined} earnedPoints - Accumulated earned points.
+ * @param {number|string|null|undefined} totalPoints - Total possible points.
+ * @returns {number|null} Rounded percentage, or null when no points denominator exists.
  */
 export const computeOverallGradePercentage = (earnedPoints, totalPoints) => {
   const total = parseNumeric(totalPoints);
@@ -112,16 +126,23 @@ export const computeOverallGradePercentage = (earnedPoints, totalPoints) => {
 
 /**
  * Formats accumulated or individual points to at most 4 decimals without trailing zeros.
+ *
+ * @param {number|string|null|undefined} value - Raw point value.
+ * @returns {string} Formatted numeric string ('0' for invalid values or negative zero).
  */
 export const formatPointsValue = (value) => {
   const num = parseNumeric(value);
   if (num === null) return '0';
   const rounded = Number(num.toFixed(4));
+  // Normalize -0 (from negative fractional values rounding to zero) to '0'.
   return String(rounded === 0 ? 0 : rounded);
 };
 
 /**
  * Formats a grade or progress percentage for display, returning '—' when null/non-finite.
+ *
+ * @param {number|string|null|undefined} value - Percentage value.
+ * @returns {string} Rounded percentage label (e.g. '85%') or '—'.
  */
 export const formatGradePercentage = (value) => {
   const num = parseNumeric(value);
@@ -131,6 +152,9 @@ export const formatGradePercentage = (value) => {
 
 /**
  * Clamps a progress percentage to an integer width in [0, 100].
+ *
+ * @param {number|string|null|undefined} value - Raw percentage value.
+ * @returns {number} Integer CSS width value between 0 and 100.
  */
 export const clampProgressWidth = (value) => {
   const num = parseNumeric(value);
@@ -140,12 +164,20 @@ export const clampProgressWidth = (value) => {
 
 /**
  * Formats an ISO timestamp for gradebook cells using formatAssignmentDate, falling back to '—'.
+ *
+ * @param {string|null|undefined} isoDate - ISO date string.
+ * @param {string} lang - Active locale code.
+ * @returns {string} Localized date string or '—'.
  */
 export const formatGradebookDate = (isoDate, lang) =>
   formatAssignmentDate(isoDate, lang) || '—';
 
 /**
  * Builds an ASCII-safe fallback CSV filename for client-side gradebook downloads.
+ * Used when the response lacks a valid Content-Disposition filename or filename* header.
+ *
+ * @param {string|null|undefined} courseTitle - Course title to slugify.
+ * @returns {string} Safe CSV filename ending in '.csv'.
  */
 export const buildFallbackCsvFilename = (courseTitle) => {
   const cleaned = String(courseTitle || '')
@@ -164,6 +196,10 @@ const hasBrowserDownloadApi = () =>
 
 /**
  * Triggers a browser file download for a Blob and revokes the temporary object URL after 1s.
+ *
+ * @param {Blob|null|undefined} blob - Downloaded file content.
+ * @param {string} [filename='gradebook.csv'] - Suggested download filename.
+ * @returns {void}
  */
 export const triggerBlobDownload = (blob, filename) => {
   if (!blob || !hasBrowserDownloadApi()) return;
@@ -175,11 +211,15 @@ export const triggerBlobDownload = (blob, filename) => {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
+  // Defer revocation so the browser finishes starting the async download stream.
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 /**
  * Normalizes a GET /api/courses/:id/gradebook response envelope with safe defaults.
+ *
+ * @param {object} res - Raw API response envelope or unwrapped payload.
+ * @returns {{ course: object|null, assessments: object, students: Array<object>, pagination: object, exportLimit: number }}
  */
 export const normalizeGradebookPayload = (res) => {
   const data = res?.data || res || {};
@@ -194,6 +234,7 @@ export const normalizeGradebookPayload = (res) => {
 
 const parseNonNegative = (value) => Math.max(0, parseNumeric(value) ?? 0);
 
+// Show explicit 0 / total for expired quiz attempts instead of '—' so the zero penalty is clear.
 const buildExpiredQuizDisplay = (safeTotal, attemptsUsed) => ({
   status: 'expired',
   scoreText: `0 / ${formatPointsValue(safeTotal)}`,
@@ -216,6 +257,10 @@ const formatSubmittedQuizDisplay = (cell, safeTotal, attemptsUsed) => {
 
 /**
  * Maps a gradebook quiz cell and totalPoints into display text, translation key, and badge tone.
+ *
+ * @param {object|null|undefined} cell - Quiz matrix cell state from the API or student mapper.
+ * @param {number|string|null|undefined} totalPoints - Maximum points possible on the quiz.
+ * @returns {{ status: string, scoreText: string, badgeKey: string, tone: string, attemptsUsed: number }}
  */
 export const getQuizCellDisplay = (cell, totalPoints) => {
   const safeCell = cell || {};
@@ -237,6 +282,10 @@ const formatAssignmentScore = (status, score, safeMax) =>
 
 /**
  * Maps a gradebook assignment cell and maxPoints into display text, translation key, badge tone, and lateness.
+ *
+ * @param {object|null|undefined} cell - Assignment matrix cell state from the API or student mapper.
+ * @param {number|string|null|undefined} maxPoints - Maximum points possible on the assignment.
+ * @returns {{ status: string, scoreText: string, badgeKey: string, tone: string, isLate: boolean }}
  */
 export const getAssignmentCellDisplay = (cell, maxPoints) => {
   const safeCell = cell || {};
@@ -252,11 +301,14 @@ export const getAssignmentCellDisplay = (cell, maxPoints) => {
   };
 };
 
+// Exclude only explicit isPublished === false so partial payloads omitting the flag still appear.
 const filterPublished = (items) => {
   const list = Array.isArray(items) ? items : [];
   return list.filter((item) => item && item.isPublished !== false);
 };
 
+// The student quiz list payload summarizes finalized attempts via attemptsUsed/bestEarnedPoints;
+// treat in_progress as the fallback only when no finalized attempt has been recorded yet.
 const resolveStudentQuizCell = (quiz, attemptsUsed) => {
   if (attemptsUsed > 0) {
     return {
@@ -340,6 +392,12 @@ const readProgressPercentage = (progressData) => {
 
 /**
  * Derives Student "My Grades" summary metrics and rows strictly from loaded Phase 3 payloads.
+ *
+ * @param {object} params
+ * @param {Array<object>} [params.quizzes] - Loaded course quizzes payload.
+ * @param {Array<object>} [params.assignments] - Loaded course assignments payload.
+ * @param {object} [params.progressData] - Unified course progress payload.
+ * @returns {{ quizRows: Array<object>, assignmentRows: Array<object>, earnedPoints: number, totalPoints: number, overallGradePercentage: number|null, progressPercentage: number|null, totalAssessments: number }}
  */
 export const deriveStudentGradesSummary = ({ quizzes, assignments, progressData }) => {
   const quizRows = sortQuizzes(filterPublished(quizzes)).map(mapStudentQuizRow);

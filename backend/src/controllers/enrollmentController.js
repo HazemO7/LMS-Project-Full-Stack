@@ -1,3 +1,7 @@
+/**
+ * @file Student self-enrollment and enrolled-course listing HTTP handlers.
+ */
+
 const Enrollment = require('../models/Enrollment');
 const Course = require('../models/Course');
 const User = require('../models/User');
@@ -8,6 +12,12 @@ const logger = require('../utils/logger');
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
+/**
+ * Re-checks inside the governance lock that the actor is an active student before enrolling.
+ *
+ * @param {import("mongoose").Types.ObjectId|string} userId
+ * @returns {Promise<{ user?: import("mongoose").Document, error?: { status: number, message: string } }>}
+ */
 const resolveEligibleStudent = async (userId) => {
     const user = await User.findById(userId).select('_id role isActive');
     if (!user) return { error: { status: 401, message: 'User no longer exists' } };
@@ -20,6 +30,13 @@ const resolveEligibleStudent = async (userId) => {
     return { user };
 };
 
+/**
+ * Validates student eligibility, course publication status, and uniqueness before creating an enrollment.
+ *
+ * @param {import("mongoose").Types.ObjectId|string} userId
+ * @param {string} courseId
+ * @returns {Promise<{ enrollment?: import("mongoose").Document, error?: { status: number, message: string } }>}
+ */
 const createStudentEnrollment = async (userId, courseId) => {
     const actorRes = await resolveEligibleStudent(userId);
     if (actorRes.error) return actorRes;
@@ -50,6 +67,13 @@ const handleEnrollError = (res, req, error) => {
     return res.status(500).json({ message: 'Failed to enroll in course' });
 };
 
+/**
+ * Enrolls the authenticated student in a published course under `withSuperAdminLock`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const enrollCourse = async (req, res) => {
     try {
         const courseId = req.params.id;
@@ -58,6 +82,7 @@ const enrollCourse = async (req, res) => {
             return res.status(400).json({ message: 'Invalid course ID' });
         }
 
+        // Serialize against admin role/status changes or course unpublishing/deletion.
         const outcome = await withSuperAdminLock(() => createStudentEnrollment(userId, courseId));
         if (outcome.error) {
             return res.status(outcome.error.status).json({ message: outcome.error.message });
@@ -70,6 +95,13 @@ const enrollCourse = async (req, res) => {
     }
 };
 
+/**
+ * Returns the authenticated user's enrollments, omitting courses that are missing or unpublished.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<void>}
+ */
 const getMyCourses = async (req, res) => {
     try {
         const enrollments = await Enrollment.find({ user: req.user._id }).populate({

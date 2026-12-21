@@ -1,3 +1,8 @@
+/**
+ * @file Reset Password page for route `/reset-password/:token` (public, exempt from forced rotation).
+ * Consumes a URL reset token to set a new password and redirects back to `/login`.
+ */
+
 import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -11,6 +16,10 @@ import { FormErrorSummary } from '../components/ui/FormErrorSummary';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { PasswordStrengthMeter } from '../components/ui/PasswordStrengthMeter';
 
+/**
+ * Renders the token-based password reset form with strength meter and confirmation match.
+ * @returns {JSX.Element} Reset Password page layout.
+ */
 export const ResetPassword = () => {
   const { token } = useParams();
   const navigate = useNavigate();
@@ -21,6 +30,7 @@ export const ResetPassword = () => {
     watch,
     reset,
     formState: { errors, submitCount },
+  // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
   } = useForm({ shouldFocusError: false });
 
   const [loading, setLoading] = useState(false);
@@ -37,8 +47,10 @@ export const ResetPassword = () => {
       const res = await authAPI.resetPassword(token, data.password);
       setSuccess(res.message || 'Password reset successfully.');
       reset();
+      // Delay redirect briefly so the user can read the confirmation banner first.
       setTimeout(() => navigate('/login'), 2000);
     } catch (err) {
+      // Messages containing "invalid" or "expired" surface a /forgot-password recovery link below.
       setError(
         err.message || 'Password reset failed. The link may be invalid or expired.'
       );

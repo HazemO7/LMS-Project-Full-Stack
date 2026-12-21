@@ -1,3 +1,11 @@
+/**
+ * @file React hook managing the `lms_media` HttpOnly cookie session for a course.
+ *
+ * Coordinates with `mediaSessionQueue.js` to serialize session creation, retain/release
+ * mount ref-counts, refresh proactively before expiry (and on tab visibility restore),
+ * retry transient failures with bounded exponential backoff, ignore stale/superseded
+ * responses via per-visit keys, and halt cleanly on HTTP 401 (forced logout) or 403/404.
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -19,6 +27,10 @@ import {
   shouldFireScheduledRefresh,
 } from './mediaSessionQueue';
 
+/**
+ * Halts timers, marks the session permanently stopped for this visit, and exposes the terminal error.
+ * @param {object} params
+ */
 const stopSessionOnTerminalError = ({
   clearRefreshTimer,
   stoppedRef,
@@ -31,6 +43,12 @@ const stopSessionOnTerminalError = ({
   setState({ readyKey: null, errorKey: currentKey, error: nextError });
 };
 
+/**
+ * Classifies and handles a failed media session request:
+ * ignores superseded/stale-visit errors, logs out and stops on 401, stops and surfaces
+ * error on 403/404, or records a transient error and schedules a backoff retry.
+ * @param {object} params
+ */
 const handleSessionFailure = ({
   err,
   currentKey,
@@ -57,6 +75,10 @@ const handleSessionFailure = ({
   scheduleTransientRetry(currentKey);
 };
 
+/**
+ * Manages the single active refresh/retry timeout handle for a hook instance.
+ * @returns {{ clearRefreshTimer: () => void, scheduleTimeout: (delay: number, callback: () => void) => void }}
+ */
 const useSessionTimer = () => {
   const timerRef = useRef(null);
 
@@ -77,6 +99,11 @@ const useSessionTimer = () => {
   return { clearRefreshTimer, scheduleTimeout };
 };
 
+/**
+ * Builds callbacks for proactive pre-expiry refreshes and capped exponential transient retries.
+ * @param {object} params
+ * @returns {{ scheduleNextRefresh: (expiresAtMs: number) => void, scheduleTransientRetry: (currentKey: string) => void }}
+ */
 const useSessionScheduler = ({
   stoppedRef,
   activeKeyRef,
@@ -112,6 +139,11 @@ const useSessionScheduler = ({
   return { scheduleNextRefresh, scheduleTransientRetry };
 };
 
+/**
+ * Memoizes the visit-scoped failure handler delegating to `handleSessionFailure`.
+ * @param {object} params
+ * @returns {(err: unknown, currentKey: string) => void}
+ */
 const useSessionErrorHandler = ({
   clearRefreshTimer,
   activeKeyRef,
@@ -135,6 +167,12 @@ const useSessionErrorHandler = ({
     [activeKeyRef, clearRefreshTimer, logoutUser, scheduleTransientRetry, setState, stoppedRef]
   );
 
+/**
+ * Applies a successful session response if its `visitKey` is still active, resetting
+ * `stoppedRef` and transient retry count and scheduling the next proactive refresh.
+ * @param {object} params
+ * @returns {(res: object, currentKey: string) => boolean}
+ */
 const useSessionSuccess = ({
   activeKeyRef,
   expiresAtRef,
@@ -157,6 +195,12 @@ const useSessionSuccess = ({
     [activeKeyRef, expiresAtRef, scheduleNextRefresh, setState, stoppedRef, transientRetryRef]
   );
 
+/**
+ * Assigns a monotonic `#id` suffix whenever `sessionKey` changes so stale promises
+ * from an earlier visit cannot mutate state after returning to the same course/token.
+ * @param {string | null} sessionKey
+ * @returns {string | null}
+ */
 const useSessionVisitKey = (sessionKey) => {
   const [visit, setVisit] = useState({ key: sessionKey, id: 0 });
   const nextId = visit.key === sessionKey ? visit.id : visit.id + 1;
@@ -166,6 +210,12 @@ const useSessionVisitKey = (sessionKey) => {
   return buildVisitKey(sessionKey, nextId);
 };
 
+/**
+ * Exposes a manual/scheduled refresh callback that clears any pending timer and enqueues
+ * a new serialized `POST /api/files/session` request for the current visit.
+ * @param {object} params
+ * @returns {() => Promise<boolean>}
+ */
 const useSessionRefresh = ({
   courseId,
   sessionKey,
@@ -186,6 +236,11 @@ const useSessionRefresh = ({
     }
   }, [applySessionSuccess, clearRefreshTimer, courseId, handleSessionError, sessionKey, visitKey]);
 
+/**
+ * Refreshes the media cookie when a hidden tab becomes visible again and the
+ * proactive refresh window is due (skipped if the session was terminally stopped).
+ * @param {object} params
+ */
 const useVisibilitySessionRefresh = ({ sessionKey, stoppedRef, expiresAtRef, refreshNow }) => {
   useEffect(() => {
     if (!sessionKey) return undefined;
@@ -199,6 +254,12 @@ const useVisibilitySessionRefresh = ({ sessionKey, stoppedRef, expiresAtRef, ref
   }, [expiresAtRef, refreshNow, sessionKey, stoppedRef]);
 };
 
+/**
+ * Drives session mount/unmount lifecycle: resets per-visit refs, retains/releases the
+ * shared `sessionKey` ref-count, triggers initial session creation, clears timers on cleanup,
+ * and registers the tab visibility refresh listener.
+ * @param {object} params
+ */
 const useSessionLifecycle = ({
   courseId,
   sessionKey,
@@ -251,6 +312,15 @@ const useSessionLifecycle = ({
   useVisibilitySessionRefresh({ sessionKey: visitKey, stoppedRef, expiresAtRef, refreshNow });
 };
 
+/**
+ * Establishes and maintains a protected media cookie session (`lms_media`) for `courseId`.
+ * @param {string | null | undefined} courseId - Target course ID whose media will be loaded.
+ * @returns {{
+ *   sessionReady: boolean,
+ *   mediaError: { status: number, message: string } | null,
+ *   refreshNow: () => Promise<boolean>,
+ * }}
+ */
 export const useMediaSession = (courseId) => {
   const { userToken, logoutUser } = useAuth();
   const sessionKey = buildSessionKey(courseId, userToken);

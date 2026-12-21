@@ -1,3 +1,7 @@
+/**
+ * @file Module CRUD router mounted at `/api/modules`.
+ * Retains legacy filename `moudleRoutes.js` for import compatibility with `app.js`.
+ */
 const experss = require("express");
 const router = experss.Router();
 
@@ -11,4 +15,11 @@ router.get("/:id", protect, curriculumReadGuard("module"), moduleController.getM
 router.put("/:id", protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("module"), moduleController.updateModule);
 router.delete("/:id", protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("module"), moduleController.deleteModule);
 
+/**
+ * Express router for `/api/modules`.
+ * Mutations enforce `courseOwnershipGuard("module")`, `GET /` is admin-only, and
+ * `GET /:id` enforces `curriculumReadGuard("module")`.
+ *
+ * @type {import("express").Router}
+ */
 module.exports = router;

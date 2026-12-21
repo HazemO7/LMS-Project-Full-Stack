@@ -1,6 +1,10 @@
+/**
+ * @file Mongoose model for course lessons, video sources, attachments, and validated external links.
+ */
 const mongoose = require('mongoose');
 const { isHttpOrHttpsUrl } = require('../utils/urlValidator');
 
+// Embedded subdocument schema without individual `_id`s; rejects non-http(s) URLs.
 const externalLinkSchema = new mongoose.Schema({
   title: {
     type: String,
@@ -19,6 +23,9 @@ const externalLinkSchema = new mongoose.Schema({
   }
 }, { _id: false });
 
+/**
+ * Schema representing a lesson belonging to a module, supporting external or uploaded video media.
+ */
 const lessonSchema = new mongoose.Schema({
   module: {
     type: mongoose.Schema.Types.ObjectId,
@@ -62,6 +69,9 @@ const lessonSchema = new mongoose.Schema({
   externalLinks: [externalLinkSchema]
 }, { timestamps: true });
 
+/**
+ * Mongoose model for `Lesson` documents.
+ */
 const Lesson = mongoose.model('Lesson', lessonSchema);
 
 module.exports = Lesson;

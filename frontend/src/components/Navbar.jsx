@@ -1,3 +1,6 @@
+/**
+ * @file Sticky global navigation bar with role-aware links, theme/language toggles, and mobile drawer.
+ */
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { ChalkboardTeacher, Globe, List, Moon, Plus, ShieldCheck, SignOut, Sun, UserCircle, X } from '@phosphor-icons/react';
@@ -9,9 +12,18 @@ import { BrandMark } from './BrandMark';
 
 const EMPTY_NAV_PERMISSIONS = { canCreateCourse: false, canAccessAdmin: false };
 
+/**
+ * Computes which privileged navigation links are visible for the active session.
+ * Mirrors ProtectedRoute by withholding authoring and admin links while a forced password rotation is pending.
+ *
+ * @param {string|null} userToken - Active JWT token from AuthContext.
+ * @param {object|null} currentUser - Authenticated user profile document.
+ * @returns {{ canCreateCourse: boolean, canAccessAdmin: boolean }} Link visibility flags.
+ */
 const getNavPermissions = (userToken, currentUser) => {
   if (!userToken) return EMPTY_NAV_PERMISSIONS;
   if (!currentUser) return EMPTY_NAV_PERMISSIONS;
+  // Suppress privileged links until a temporary password is rotated, matching ProtectedRoute.
   if (currentUser.mustChangePassword) return EMPTY_NAV_PERMISSIONS;
   return {
     canCreateCourse: canAuthorCourses(currentUser),
@@ -219,6 +231,12 @@ const MobileDrawer = ({ open, permissions, authProps, onClose, onLogout, t }) =>
   );
 };
 
+/**
+ * Renders the top navigation header with responsive desktop links, theme/language switchers,
+ * account controls, and an Escape-dismissible mobile drawer.
+ *
+ * @returns {React.ReactElement} Sticky header navigation landmark.
+ */
 export const Navbar = () => {
   const { userToken, currentUser, logoutUser } = useAuth();
   const { lang, toggleLanguage, t } = useLanguage();
@@ -243,6 +261,7 @@ export const Navbar = () => {
   const closeMobile = () => setMobileOpen(false);
   const handleLogout = () => {
     closeMobile();
+    // Signal ProtectedRoute not to save the departing protected URL as a post-login redirect.
     sessionStorage.setItem('foundry_just_logged_out', '1');
     logoutUser();
     navigate('/login', { replace: true });

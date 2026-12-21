@@ -1,3 +1,8 @@
+/**
+ * @file Presentational sections for the quiz workspace overview: header badges,
+ * metadata strip, instructor answer-key preview, student intro card, and footer navigation.
+ */
+
 import React from 'react';
 import {
   ArrowLeft,
@@ -25,6 +30,14 @@ const resolveQuestionCount = (quiz) => {
   return 0;
 };
 
+/**
+ * Displays compact quiz summary badges (question count, points, time limit, passing score, attempt cap).
+ * @param {object} props - Component props.
+ * @param {object} props.quiz - Quiz record.
+ * @param {Function} props.formatCount - Pluralized counter formatter.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Metadata pill strip.
+ */
 export const QuizMetadataStrip = ({ quiz, formatCount, t }) => (
   <div className="flex flex-wrap gap-2 text-xs">
     <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0D2E2F]">
@@ -71,6 +84,17 @@ const QuizHeaderBadges = ({ quiz, moduleTitle, canManage, t }) => (
   </div>
 );
 
+/**
+ * Renders the quiz title, description, staff status badges (published/draft, `hasAttempts` lock), and edit/delete actions.
+ * @param {object} props - Component props.
+ * @param {object} props.quiz - Quiz record.
+ * @param {string} [props.moduleTitle] - Owning module title; defaults to course-final label.
+ * @param {boolean} props.canManage - Shows publication/lock badges and management buttons when true.
+ * @param {Function} props.onEdit - Handler to open the quiz builder modal.
+ * @param {Function} props.onDelete - Handler to open delete confirmation.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Quiz workspace header.
+ */
 export const QuizHeaderSection = ({ quiz, moduleTitle, canManage, onEdit, onDelete, t }) => (
   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#CCFBF1] pb-5">
     <div className="min-w-0 flex-1 text-start">
@@ -150,6 +174,14 @@ const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
   );
 };
 
+/**
+ * Renders the staff-only list of quiz questions with highlighted correct answers and explanations.
+ * @param {object} props - Component props.
+ * @param {Array<object>} [props.questions=[]] - Full quiz questions including `isCorrect` flags.
+ * @param {Function} props.formatCount - Pluralized counter formatter.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Instructor question preview list.
+ */
 export const InstructorQuestionPreviewList = ({ questions = [], formatCount, t }) => (
   <div className="space-y-3">
     <h3 className="font-display text-sm font-semibold text-[#0D2E2F]">
@@ -167,6 +199,15 @@ export const InstructorQuestionPreviewList = ({ questions = [], formatCount, t }
   </div>
 );
 
+/**
+ * Renders previous/next curriculum item navigation controls at the bottom of the quiz workspace.
+ * @param {object} props - Component props.
+ * @param {object|null} props.prevItem - Preceding curriculum item (`{ type, id }`) or null.
+ * @param {object|null} props.nextItem - Following curriculum item (`{ type, id }`) or null.
+ * @param {Function} props.onSelectItem - Navigation callback `(type, id, scrollTop) => void`.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Footer navigation buttons.
+ */
 export const QuizNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) => (
   <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#CCFBF1] pt-6">
     <div className="flex items-center gap-2">
@@ -192,6 +233,16 @@ export const QuizNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) =>
   </div>
 );
 
+/**
+ * Renders the pre-attempt student call-to-action showing timed/untimed guidance and the Start button.
+ * @param {object} props - Component props.
+ * @param {object} props.quiz - Quiz metadata (`timeLimitMinutes`).
+ * @param {boolean} props.startingAttempt - Disables the start button while creating an attempt.
+ * @param {Function} props.onStartAttempt - Handler to start a new quiz attempt.
+ * @param {Function} props.formatCount - Pluralized counter formatter.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Student start-quiz card.
+ */
 export const StudentIntroCard = ({ quiz, startingAttempt, onStartAttempt, formatCount, t }) => (
   <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-6 text-center">
     <p className="text-sm text-[#335C5D]">

@@ -1,3 +1,9 @@
+/**
+ * @file Stateful data hook coordinating Instructor Studio scope switching ('mine' vs 'all'),
+ * paginated dashboard and pending-submission slices, course-filter catalog fetching,
+ * and stale-request cancellation.
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instructorAPI } from '../../services/api';
 import {
@@ -27,9 +33,11 @@ const PENDING_SLICE_CONFIG = {
   fallbackError: 'Failed to load pending submissions',
 };
 
+// Monotonic request ID + mounted ref discard superseded responses and post-unmount updates.
 const isActiveRequest = (mountedRef, reqIdRef, reqId) =>
   mountedRef.current && reqIdRef.current === reqId;
 
+// Snap back when status/course changes or newly graded items shrink totalPages below the current page.
 const clampPageIfNeeded = (currentPage, totalPages, setPage) => {
   if (currentPage > totalPages) setPage(totalPages);
 };
@@ -104,6 +112,7 @@ const useInstructorSlice = ({ effectiveScope, mountedRef, config }) => {
   return { filter, setFilter, page, setPage, data, loading, error, fetchSlice, resetForScopeChange };
 };
 
+// Cap catalog hydration at MAX_CATALOG_PAGES * CATALOG_PAGE_LIMIT (1000 courses) to bound background requests.
 const fetchCatalogPages = async (scope, refs, reqId) => {
   const allCourses = [];
   let page = 1;
@@ -148,6 +157,7 @@ const useScopeCourseCatalog = (effectiveScope, mountedRef) => {
     setCatalogState({ scope: nextScope, options: [] });
   }, []);
 
+  // Scope-key the options so courses from the prior scope cannot linger in the dropdown while refetching.
   const options = catalogState.scope === effectiveScope ? catalogState.options : [];
   return { options, refresh, resetForScope };
 };
@@ -155,6 +165,7 @@ const useScopeCourseCatalog = (effectiveScope, mountedRef) => {
 const useInstructorDashboardCore = (canUseAllScope) => {
   const [scope, setScopeState] = useState('mine');
   const mountedRef = useMountedRef();
+  // Enforce least-privilege scope='mine' client-side whenever the user lacks admin all-scope permission.
   const effectiveScope = canUseAllScope ? scope : 'mine';
 
   const dash = useInstructorSlice({ effectiveScope, mountedRef, config: DASHBOARD_SLICE_CONFIG });
@@ -164,6 +175,7 @@ const useInstructorDashboardCore = (canUseAllScope) => {
   const { resetForScopeChange: resetPending, fetchSlice: fetchPending } = pending;
   const { resetForScope: resetCatalog, refresh: refreshCatalog } = catalog;
 
+  // Reset both slices and the catalog together when toggling scope so filters/data never cross scopes.
   const setScope = useCallback(
     (nextScope) => {
       if (!canUseAllScope) return;
@@ -191,6 +203,14 @@ const useInstructorDashboardCore = (canUseAllScope) => {
   return { effectiveScope, setScope, courseOptions, dash, pending, refreshAll };
 };
 
+/**
+ * Orchestrates Instructor Studio state across dashboard courses/KPIs, the pending-grading
+ * inbox, and the full course filter catalog with independent pagination and scope gating.
+ *
+ * @param {object} [options={}]
+ * @param {boolean} [options.canUseAllScope=false] - Enables switching to platform-wide scope='all' (admins only).
+ * @returns {{ scope: 'mine'|'all', setScope: Function, statusFilter: string, setStatusFilter: Function, coursesPage: number, setCoursesPage: Function, dashboard: object|null, dashboardLoading: boolean, dashboardError: string, courseFilter: string, setCourseFilter: Function, pendingPage: number, setPendingPage: Function, pendingData: object|null, pendingLoading: boolean, pendingError: string, courseOptions: Array<{ id: string, title: string }>, retryDashboard: Function, retryPending: Function, refreshAll: Function }}
+ */
 export const useInstructorDashboard = ({ canUseAllScope = false } = {}) => {
   const { effectiveScope, setScope, courseOptions, dash, pending, refreshAll } =
     useInstructorDashboardCore(canUseAllScope);

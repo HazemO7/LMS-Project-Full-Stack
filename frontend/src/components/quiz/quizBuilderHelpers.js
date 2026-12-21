@@ -1,3 +1,8 @@
+/**
+ * @file Pure helpers for quiz builder form state creation, type adaptation,
+ * API hydration, validation, and payload serialization (including `hasAttempts` locks).
+ */
+
 const QUESTION_OPTION_RULES = {
   single_choice: { minOptions: 2, maxOptions: 6, minCorrect: 1, maxCorrect: 1 },
   multiple_choice: { minOptions: 2, maxOptions: 6, minCorrect: 1, maxCorrect: 6 },
@@ -26,6 +31,12 @@ const isIntInRange = (num, min, max) => {
   return num >= min && num <= max;
 };
 
+/**
+ * Creates a blank quiz option with a unique client-side key for React reconciliation.
+ * @param {string} [text=''] - Option label text.
+ * @param {boolean} [isCorrect=false] - Whether this option is marked correct.
+ * @returns {{localId: string, text: string, isCorrect: boolean}} Draft option object.
+ */
 export const createEmptyOption = (text = '', isCorrect = false) => ({
   localId: makeLocalId(),
   text,
@@ -42,6 +53,12 @@ const createDefaultOptionsForType = (type, labels) => {
   return [createEmptyOption('', true), createEmptyOption('', false)];
 };
 
+/**
+ * Creates a blank question scaffold with default options matching `type`.
+ * @param {'single_choice'|'multiple_choice'|'true_false'} [type='single_choice'] - Question type.
+ * @param {{trueText?: string, falseText?: string}} [labels={}] - Localized boolean labels for true/false questions.
+ * @returns {object} Draft question record.
+ */
 export const createEmptyQuestion = (type = 'single_choice', labels = {}) => ({
   localId: makeLocalId(),
   type,
@@ -80,6 +97,14 @@ const normalizeOptionsForType = (options, nextType) => {
     : normalizeMultipleCorrectOptions(base);
 };
 
+/**
+ * Converts a question to a new type while preserving valid options and ensuring at least one correct choice.
+ * Switching to `true_false` always resets to two localized boolean options.
+ * @param {object} question - Existing draft question.
+ * @param {'single_choice'|'multiple_choice'|'true_false'} nextType - Target question type.
+ * @param {{trueText?: string, falseText?: string}} [labels={}] - Localized labels for true/false options.
+ * @returns {object} Adapted question object.
+ */
 export const adaptQuestionForType = (question, nextType, labels = {}) => {
   if (nextType === 'true_false') {
     return {
@@ -155,12 +180,24 @@ const hydrateQuizPolicy = (quiz) => {
   };
 };
 
+/**
+ * Hydrates quiz builder form state from an API quiz record or initializes defaults for creation.
+ * @param {object|null|undefined} quiz - Existing quiz record, or falsy for create mode.
+ * @param {string|null} [defaultModuleId=null] - Pre-selected module ID for new quizzes.
+ * @param {{trueText?: string, falseText?: string}} [labels={}] - Localized labels for default true/false options.
+ * @returns {object} Controlled quiz builder form state.
+ */
 export const hydrateQuizForm = (quiz, defaultModuleId = null, labels = {}) => ({
   ...hydrateQuizCore(quiz, defaultModuleId),
   ...hydrateQuizPolicy(quiz),
   questions: hydrateQuestionsList(quiz, labels),
 });
 
+/**
+ * Sums valid integer question point values (1–100) for the live builder summary.
+ * @param {Array<object>} [questions=[]] - Draft question list.
+ * @returns {number} Total valid points across questions.
+ */
 export const computeFormTotalPoints = (questions = []) =>
   questions.reduce((sum, q) => {
     const pts = parseNumberInput(q.points);
@@ -240,6 +277,14 @@ const validateQuestionEntry = (question, idx, t) => {
   );
 };
 
+/**
+ * Validates quiz metadata and, unless structurally locked by attempts, all questions and options.
+ * @param {object} formState - Controlled quiz builder form state.
+ * @param {object} options - Validation options.
+ * @param {boolean} [options.isLocked=false] - Skips passingScore and question validation when locked.
+ * @param {Function} options.t - Translation function.
+ * @returns {string} First localized validation error message, or an empty string if valid.
+ */
 export const validateQuizForm = (formState, { isLocked = false, t }) => {
   const metaErr = validateMetadataFields(formState, isLocked, t);
   if (metaErr) return metaErr;
@@ -271,6 +316,17 @@ const serializeTimeLimit = (rawTimeLimit) => {
   return raw === '' ? null : Number(raw);
 };
 
+/**
+ * Serializes quiz builder form state into the API create/update payload.
+ * Omits `passingScore` and `questions` when editing a quiz locked by existing attempts
+ * so historical attempt snapshots and grading stay consistent.
+ * @param {object} formState - Controlled quiz builder form state.
+ * @param {object} options - Serialization options.
+ * @param {string} options.courseId - Owning course ID (sent only on create).
+ * @param {boolean} options.isEdit - Whether building an update payload.
+ * @param {boolean} options.isLocked - Whether `hasAttempts` locks structural/scoring fields.
+ * @returns {object} Request payload for `quizzesAPI.create` or `quizzesAPI.update`.
+ */
 export const buildQuizPayload = (formState, { courseId, isEdit, isLocked }) => {
   const payload = {
     module: formState.module || null,

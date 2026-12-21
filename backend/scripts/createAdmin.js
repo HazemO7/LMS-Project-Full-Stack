@@ -1,10 +1,22 @@
+/**
+ * @file Standalone CLI script to bootstrap or promote the initial `super_admin` account.
+ * Reads `DB_URL`, `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` from the environment.
+ */
 require('dotenv').config();
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const User = require('../src/models/User');
 
+/**
+ * Connects to MongoDB and ensures the configured `ADMIN_EMAIL` account exists as an active `super_admin`.
+ * Promotes an existing `admin` user in place; otherwise inserts a new user with a bcrypt-hashed password
+ * (bypassing Joi password-policy checks) and exits the process with code `0` or `1`.
+ *
+ * @returns {Promise<void>}
+ */
 const initializeAdmin = async () => {
     try {
+        // Requires DB_URL explicitly; unlike app.js, this script does not fall back to MONGO_URI.
         await mongoose.connect(process.env.DB_URL);
         console.log('Connected to Database.');
 

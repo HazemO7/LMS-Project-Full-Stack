@@ -1,3 +1,8 @@
+/**
+ * @file Profile settings page for route `/profile`.
+ * Protected for any authenticated user and exempt from forced password rotation redirects.
+ */
+
 import React from 'react';
 import { ShieldCheck, UserCircle } from '@phosphor-icons/react';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +12,13 @@ import { AlertBanner } from '../components/ui/AlertBanner';
 import { ProfileIdentitySection } from '../components/profile/ProfileIdentitySection';
 import { ProfilePasswordSection } from '../components/profile/ProfilePasswordSection';
 
+/**
+ * Displays a non-dismissible warning banner when forced password rotation is required.
+ * @param {Object} props
+ * @param {boolean} props.show - Whether the user must change their password before continuing.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element|null} Warning banner or `null` when rotation is not required.
+ */
 const ForcePasswordBanner = ({ show, t }) => {
   if (!show) return null;
   return (
@@ -17,10 +29,15 @@ const ForcePasswordBanner = ({ show, t }) => {
   );
 };
 
+/**
+ * Renders the authenticated user's profile identity and password settings page.
+ * @returns {JSX.Element} Profile page layout.
+ */
 export const Profile = () => {
   const { currentUser, userLoading, refreshUser, logoutUser } = useAuth();
   const { t } = useLanguage();
 
+  // Only block with a spinner on initial hydration so background refreshes keep the form mounted.
   if (userLoading && !currentUser) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -33,6 +50,7 @@ export const Profile = () => {
     );
   }
 
+  // AppShell redirects users with mustChangePassword here; propagate it to banner and sections.
   const mustRotatePw = Boolean(currentUser?.mustChangePassword);
   const roleBadgeClass = getRoleBadgeClass(currentUser?.role);
 

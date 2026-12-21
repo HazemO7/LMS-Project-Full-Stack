@@ -1,3 +1,8 @@
+/**
+ * @file Server-calibrated quiz countdown hook with 500ms polling, milestone
+ * aria-live announcements, and guarded auto-submit on expiry.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { computeRemainingSeconds, findCrossedMilestone } from './quizHelpers';
 
@@ -8,6 +13,8 @@ const MILESTONE_KEY_MAP = {
   0: 'quiz.announce0s',
 };
 
+// Guard with autoSubmittedRef and submittingRef so 500ms ticks fire auto-submit only once per attempt
+// (unless the caller resets autoSubmittedRef to allow a bounded retry after a transient failure).
 const canTriggerAutoSubmit = (nextSec, submission) => {
   if (nextSec === null || nextSec > 0) return false;
   if (submission.autoSubmittedRef.current) return false;
@@ -38,6 +45,12 @@ const runCountdownTick = ({ expiresAt, clockOffsetMs, prevRemainingRef, refs }) 
 
 /**
  * Runs the calibrated 500ms quiz countdown, milestone aria-live announcements, and bounded auto-submit retries.
+ * @param {object} params - Hook parameters.
+ * @param {string|null|undefined} params.expiresAt - Server attempt expiry ISO timestamp.
+ * @param {number} params.clockOffsetMs - Server-minus-client offset captured at session start.
+ * @param {{submittingRef: object, autoSubmittedRef: object, executeSubmit: Function}} params.submission - Submission controller refs.
+ * @param {Function} params.t - Translation function for milestone announcements.
+ * @returns {{remainingSeconds: number|null, liveAnnouncement: string}} Countdown display value and screen-reader message.
  */
 export const useQuizCountdown = ({ expiresAt, clockOffsetMs, submission, t }) => {
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
@@ -63,6 +76,7 @@ export const useQuizCountdown = ({ expiresAt, clockOffsetMs, submission, t }) =>
     if (!expiresAt) return undefined;
     const refs = { mountedRef, tRef, setLiveAnnouncement, setRemainingSeconds, submission };
     const handleTick = () => runCountdownTick({ expiresAt, clockOffsetMs, prevRemainingRef, refs });
+    // If the resumed attempt is already past expiresAt, trigger a tick immediately rather than waiting 500ms.
     const immediateTimer = shouldScheduleImmediateTick(expiresAt, clockOffsetMs)
       ? window.setTimeout(handleTick, 0)
       : null;

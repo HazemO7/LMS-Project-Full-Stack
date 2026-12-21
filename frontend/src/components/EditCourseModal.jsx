@@ -1,3 +1,6 @@
+/**
+ * @file Modal form for editing course metadata, publication status, and cover thumbnail.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
@@ -14,6 +17,12 @@ const buildCourseForm = (course) => ({
 
 const extractUpdatedCourse = (result) => result.data || result.course || result;
 
+/**
+ * Best-effort cleanup for uploaded cover assets abandoned when replacing or cancelling.
+ *
+ * @param {string[]} pendingIds - FileAsset IDs uploaded during the current modal session.
+ * @param {string} [keepId=''] - Asset ID to spare because it was saved on the course.
+ */
 const cleanupPendingAssets = (pendingIds, keepId = '') => {
   pendingIds.forEach((id) => {
     if (id && id !== keepId) {
@@ -92,6 +101,16 @@ const ModalFormFooter = ({ onHide, loading, disabled = false, submitLabel, t }) 
   </div>
 );
 
+/**
+ * Modal dialog for updating an existing course's title, description, status, and cover image.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.show - Controls modal visibility.
+ * @param {() => void} props.onHide - Callback invoked when the modal closes.
+ * @param {object|null} props.course - Course document currently being edited.
+ * @param {(updatedCourse: object) => void} props.onUpdate - Callback receiving the updated course.
+ * @returns {React.ReactElement} Course editing modal.
+ */
 export const EditCourseModal = ({ show, onHide, course, onUpdate }) => {
   const { t, tServer } = useLanguage();
   const [formData, setFormData] = useState({ title: '', description: '', status: 'published' });
@@ -147,6 +166,7 @@ export const EditCourseModal = ({ show, onHide, course, onUpdate }) => {
       const courseId = course._id || course.id;
       const savedThumbId = getAssetId(thumbnailAsset) || null;
       const payload = { ...formData };
+      // Only send thumbnail when modified so metadata-only edits preserve the server's cover reference.
       if (thumbnailChanged) {
         payload.thumbnail = savedThumbId;
       }
@@ -170,6 +190,7 @@ export const EditCourseModal = ({ show, onHide, course, onUpdate }) => {
         {error && <AlertBanner variant="error">{tServer(error)}</AlertBanner>}
         <EditCourseFormFields formData={formData} onChange={handleFieldChange} t={t} />
         <FileUploader
+          // Key by course ID so internal uploader state resets when switching courses.
           key={courseId || 'empty'}
           courseId={courseId}
           accept="image/jpeg,image/png,image/webp"

@@ -1,3 +1,6 @@
+/**
+ * @file Admin overview tab displaying KPI cards, distribution bars, and quick-action shortcuts.
+ */
 import React from 'react';
 import { BookOpen, ClipboardText, UserPlus } from '@phosphor-icons/react';
 import { useLanguage } from '../../context/LanguageContext';
@@ -18,6 +21,13 @@ const StatsSkeletonGrid = ({ t }) => (
   </div>
 );
 
+/**
+ * Computes a rounded integer percentage, returning 0 when the denominator is empty.
+ *
+ * @param {number} part - Subset count.
+ * @param {number} total - Total count.
+ * @returns {number} Rounded percentage between 0 and 100.
+ */
 const pct = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
 
 const DistributionBar = ({ title, segments, ariaLabel }) => (
@@ -90,6 +100,17 @@ const PlatformDistributionCard = ({ stats, t }) => {
   );
 };
 
+/**
+ * Renders platform KPIs, account health and role distribution charts, and quick-action buttons.
+ *
+ * @param {object} props - Component props.
+ * @param {object|null} props.stats - Aggregated stats response from the admin API.
+ * @param {boolean} props.statsLoading - Shows skeleton placeholders while true.
+ * @param {boolean} props.isSuperAdmin - Reveals the Audit Logs shortcut when true.
+ * @param {() => void} props.onOpenCreateStaff - Opens the staff creation modal.
+ * @param {(tabId: string) => void} props.onSelectTab - Switches the active admin console tab.
+ * @returns {React.ReactElement|null} Overview tab panel, skeleton grid, or null before stats exist.
+ */
 export const AdminOverviewTab = ({ stats, statsLoading, isSuperAdmin, onOpenCreateStaff, onSelectTab }) => {
   const { t } = useLanguage();
   if (statsLoading) return <StatsSkeletonGrid t={t} />;

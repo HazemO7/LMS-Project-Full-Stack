@@ -1,3 +1,8 @@
+/**
+ * @file Student-facing assignment submission panel combining status badges, graded outcome card,
+ * instructor feedback/resubmit prompts, live deadline locking, and submission form or read-only preview.
+ */
+
 import React from 'react';
 import { CheckCircle, Lock, Warning } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -135,6 +140,8 @@ const PreviousFeedbackCard = ({ feedback, t }) => (
   </div>
 );
 
+// Show the yellow action card while awaiting resubmission, and retain the previous note
+// after the student submits a new revision so they can verify they addressed the feedback.
 const ResubmitFeedbackBanner = ({ submission, t }) => {
   if (submission?.status === 'resubmit_requested') {
     return <ResubmitRequestedCard feedback={submission.feedback} t={t} />;
@@ -170,6 +177,8 @@ const LockedSubmissionView = ({ submission, lockState, mediaSession, t }) => (
   </div>
 );
 
+// Remount StudentSubmissionForm across assignment, revision, or status transitions
+// so local draft fields reflect the latest persisted submission snapshot.
 const buildSubmissionFormKey = (assignment, submission) => {
   const assignmentId = getEntityId(assignment);
   const subId = getEntityId(submission) || 'new';
@@ -178,6 +187,19 @@ const buildSubmissionFormKey = (assignment, submission) => {
   return `${assignmentId}-${subId}-${count}-${status}`;
 };
 
+/**
+ * Displays a student's submission status, grading outcome, resubmit feedback, and editable form or locked preview.
+ * @param {object} props - Component props.
+ * @param {object} props.assignment - Assignment metadata (`dueDate`, `allowLateSubmission`, `maxPoints`).
+ * @param {string} props.courseId - Owning course ID.
+ * @param {object|null} props.submission - Current student submission record, if any.
+ * @param {{sessionReady: boolean, mediaError: string|null}} [props.mediaSession] - Media cookie session state.
+ * @param {Function} props.onSubmissionSaved - Callback invoked after saving a submission.
+ * @param {Function} props.t - Translation function.
+ * @param {Function} props.tServer - Server error translator.
+ * @param {string} props.lang - Active UI locale code.
+ * @returns {React.ReactElement} Student submission panel.
+ */
 export const StudentSubmissionPanel = ({
   assignment,
   courseId,

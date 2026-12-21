@@ -1,9 +1,14 @@
+/**
+ * @file Authenticated `<video>` player for `lms_media` cookie-backed streams with automatic single refresh-and-retry.
+ */
+
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowClockwise, DownloadSimple, SpinnerGap, WarningCircle } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 import { getAssetId } from './mediaFormatters';
 
+// Capture playback state before reloading the media element after refreshing an expired lms_media cookie.
 const captureVideoSnapshot = (videoEl) => ({
   currentTime: Number.isFinite(videoEl.currentTime) ? videoEl.currentTime : 0,
   playbackRate: Number.isFinite(videoEl.playbackRate) ? videoEl.playbackRate : 1,
@@ -77,6 +82,18 @@ const detachPendingListener = (ref) => {
   }
 };
 
+/**
+ * Plays course-protected MP4 streams using the `lms_media` cookie, retrying once on playback error after refreshing the session.
+ *
+ * @param {object} props Component props.
+ * @param {object|string} props.file Video asset descriptor or ID.
+ * @param {string} props.courseId Course ID scoping retry state alongside `fileId`.
+ * @param {string} [props.title] Accessible label for the `<video>` element.
+ * @param {boolean} props.sessionReady Defers mounting `<video>` until the `lms_media` cookie is active.
+ * @param {{ message?: string, status?: number }|null} props.mediaError Session initialization error, if any.
+ * @param {Function} props.refreshNow Refreshes the `lms_media` cookie and resolves to `true` on success.
+ * @returns {JSX.Element|null} Video player, loading/error state, or `null` when no file ID exists.
+ */
 export const VideoPlayer = ({
   file,
   courseId,
@@ -87,6 +104,7 @@ export const VideoPlayer = ({
 }) => {
   const { t, tServer } = useLanguage();
   const fileId = getAssetId(file);
+  // Key retry/failure tracking per file+course so switching lessons resets recovery state cleanly.
   const epochKey = `${fileId}:${courseId || ''}`;
 
   const videoRef = useRef(null);
@@ -111,6 +129,7 @@ export const VideoPlayer = ({
     return (
       <VideoUnavailableState
         message={tServer(mediaError.message, 'media.sessionError')}
+        // Hide retry/download on terminal 403/404 responses that cannot succeed without updated access or assets.
         downloadUrl={mediaError.status === 403 || mediaError.status === 404 ? '' : downloadUrl}
         onRetry={mediaError.status === 403 || mediaError.status === 404 ? null : refreshNow}
         t={t}
@@ -152,6 +171,7 @@ export const VideoPlayer = ({
 
     retriedEpochRef.current = epochKey;
     const snapshot = captureVideoSnapshot(videoEl);
+    // Refresh the lms_media cookie once per epoch; bail out if the user switched lessons mid-refresh.
     const refreshed = await refreshNow();
     const isStale = videoRef.current !== videoEl || activeEpochRef.current !== epochKey;
     if (isStale) return;
@@ -170,6 +190,7 @@ export const VideoPlayer = ({
     videoEl.load();
   };
 
+  // Remount <video> via key={fileId} when switching videos so browser buffers and error state reset cleanly.
   return (
     <div className="mb-6 overflow-hidden rounded-xl border border-[#1E6466] bg-[#0B3B3C]">
       <div className="aspect-video w-full bg-black">

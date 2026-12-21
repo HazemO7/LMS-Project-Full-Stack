@@ -1,9 +1,25 @@
+/**
+ * @file Accessible password input with visibility toggle and RTL-safe placeholder alignment.
+ */
 import React, { useState } from 'react';
 import { Eye, EyeSlash } from '@phosphor-icons/react';
 
 /**
  * Accessible LTR password input with RTL-safe placeholder alignment,
  * 44px minimum touch target height, and aria-describedby error linkage.
+ *
+ * @param {object} props - Component props.
+ * @param {string} props.id - DOM id linking the label, input, and error message.
+ * @param {string} props.label - Primary field label text.
+ * @param {React.ReactNode} [props.labelExtra=null] - Optional right-aligned element beside the label (e.g., reset link).
+ * @param {string} [props.autoComplete] - HTML autocomplete hint (e.g., `current-password`, `new-password`).
+ * @param {string} [props.placeholder] - Input placeholder text.
+ * @param {boolean} [props.disabled=false] - Disables the input field.
+ * @param {{ message?: string }} [props.error] - Validation error object for this field.
+ * @param {object} [props.registration] - Props spread from React Hook Form `register()`.
+ * @param {string} props.showLabel - Accessible label for the toggle button when masked.
+ * @param {string} props.hideLabel - Accessible label for the toggle button when revealed.
+ * @returns {React.ReactElement} Labeled password input with show/hide toggle.
  */
 export const PasswordInput = ({
   id,

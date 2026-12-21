@@ -1,3 +1,7 @@
+/**
+ * @file Lease-locked background media reaper for expired temp files, stale uploads, retries, and orphans.
+ */
+
 const crypto = require("crypto");
 const FileAsset = require("../models/FileAsset");
 const PendingDeletion = require("../models/PendingDeletion");
@@ -48,6 +52,13 @@ const unlinkTmpIfExpired = async (name, cutoffMs) => {
     return true;
 };
 
+/**
+ * Sweeps expired temporary upload files from UPLOAD_ROOT/tmp up to REAPER_BATCH_LIMIT.
+ *
+ * @param {number} tmpMaxAgeMs - Age threshold in milliseconds before a temp file is deleted.
+ * @param {{ failures: number }} counter - Mutable failure tally for the current cycle.
+ * @returns {Promise<number>} Count of deleted temp files.
+ */
 const sweepExpiredTempFiles = async (tmpMaxAgeMs, counter) => {
     const entries = await storageService.listDirEntries(storageService.getTmpDir());
     const cutoffMs = Date.now() - tmpMaxAgeMs;
@@ -72,6 +83,12 @@ const restoreClaimedAssetStatus = (assetId) =>
         { session: null }
     ).catch(() => {});
 
+/**
+ * Atomically transitions a stale pending asset to deleting and queues its PendingDeletion row.
+ *
+ * @param {import("mongoose").Types.ObjectId} candidateId - Pending FileAsset ID to claim.
+ * @returns {Promise<object|null>} Inserted PendingDeletion record, or null if already claimed.
+ */
 const claimPendingAssetAtomically = (candidateId) =>
     runOptionalTransaction(async (session) => {
         const claimed = await FileAsset.findOneAndUpdate(
@@ -91,11 +108,19 @@ const claimPendingAssetAtomically = (candidateId) =>
             }]);
             return pendingRecord;
         } catch (err) {
+            // Without a transaction, restore status manually so the asset is not stuck deleting.
             if (!session) await restoreClaimedAssetStatus(claimed._id);
             throw err;
         }
     });
 
+/**
+ * Reclaims pending FileAssets older than `pendingMaxAgeMs` and attempts immediate unlink.
+ *
+ * @param {number} pendingMaxAgeMs - Age threshold in milliseconds for abandoned pending uploads.
+ * @param {{ failures: number }} counter - Mutable failure tally for the current cycle.
+ * @returns {Promise<number>} Count of stale pending assets successfully deleted.
+ */
 const sweepStalePendingAssets = async (pendingMaxAgeMs, counter) => {
     const cutoff = new Date(Date.now() - pendingMaxAgeMs);
     const staleAssets = await FileAsset.find({ status: "pending", createdAt: { $lte: cutoff } })
@@ -148,6 +173,13 @@ const findUnqueuedDeletingCandidates = async (cutoff) => {
     return candidates.filter((asset) => !queuedSet.has(String(asset._id)));
 };
 
+/**
+ * Re-queues aged `deleting` assets that lack a PendingDeletion row (crash-window recovery).
+ *
+ * @param {number} deletingMaxAgeMs - Minimum age before treating an unqueued deleting asset as stuck.
+ * @param {{ failures: number }} counter - Mutable failure tally for the current cycle.
+ * @returns {Promise<void>}
+ */
 const recoverUnqueuedDeletingAssets = async (deletingMaxAgeMs, counter) => {
     const cutoff = new Date(Date.now() - deletingMaxAgeMs);
     const unqueued = await findUnqueuedDeletingCandidates(cutoff);
@@ -161,7 +193,14 @@ const recoverUnqueuedDeletingAssets = async (deletingMaxAgeMs, counter) => {
     }
 };
 
+/**
+ * Retries due PendingDeletion rows whose exponential backoff `nextRetryAt` has elapsed.
+ *
+ * @param {{ failures: number }} counter - Mutable failure tally for the current cycle.
+ * @returns {Promise<number>} Count of retried deletions that succeeded.
+ */
 const retryPendingDeletions = async (counter) => {
+    // Backoff intervals are maintained by mediaCleanupService on each unlink failure.
     const dueRecords = await PendingDeletion.find({ status: "pending", nextRetryAt: { $lte: new Date() } })
         .limit(REAPER_BATCH_LIMIT)
         .lean();
@@ -222,11 +261,19 @@ const processOrphanChunk = async (chunk, remaining, counter) => {
     return swept;
 };
 
+/**
+ * Sweeps aged files in UPLOAD_ROOT/files absent from both FileAsset and PendingDeletion.
+ *
+ * @param {number} orphanMaxAgeMs - Minimum file age before considering it orphaned.
+ * @param {{ failures: number }} counter - Mutable failure tally for the current cycle.
+ * @returns {Promise<number>} Count of orphaned disk files deleted.
+ */
 const sweepOrphanDiskFiles = async (orphanMaxAgeMs, counter) => {
     const entries = await storageService.listDirEntries(storageService.getFilesDir());
     const candidates = await collectAgedFileCandidates(entries, Date.now() - orphanMaxAgeMs, counter);
     let swept = 0;
 
+    // Chunk DB membership checks to bound $in query size when scanning large upload directories.
     for (let i = 0; i < candidates.length; i += ORPHAN_LOOKUP_CHUNK_SIZE) {
         if (swept >= REAPER_BATCH_LIMIT) break;
         const chunk = candidates.slice(i, i + ORPHAN_LOOKUP_CHUNK_SIZE);
@@ -247,6 +294,9 @@ const resolveReaperMaxAges = (options) => ({
 
 /**
  * Executes one non-transactional media reaper pass under the "media_reaper" lease lock.
+ *
+ * @param {{ tmpMaxAgeMs?: number, pendingMaxAgeMs?: number, deletingMaxAgeMs?: number, orphanMaxAgeMs?: number }} [options={}]
+ * @returns {Promise<{ skipped: true } | { skipped: false, tmpSwept: number, pendingSwept: number, pendingRetried: number, orphanSwept: number, failures: number }>}
  */
 const runReaperCycle = async (options = {}) => {
     const ownerToken = crypto.randomUUID();
@@ -268,6 +318,11 @@ const runReaperCycle = async (options = {}) => {
     }
 };
 
+/**
+ * Starts the periodic media reaper interval (idempotent if already running).
+ *
+ * @returns {NodeJS.Timeout} Active interval handle.
+ */
 const startMediaReaper = () => {
     if (reaperTimer) return reaperTimer;
     reaperTimer = setInterval(() => {
@@ -275,12 +330,18 @@ const startMediaReaper = () => {
             logger.error("Media reaper cycle failed", { error: err?.message });
         });
     }, REAPER_INTERVAL_MS);
+    // Unref so the background interval never blocks graceful process shutdown.
     if (typeof reaperTimer.unref === "function") {
         reaperTimer.unref();
     }
     return reaperTimer;
 };
 
+/**
+ * Stops the periodic media reaper interval if running.
+ *
+ * @returns {void}
+ */
 const stopMediaReaper = () => {
     if (!reaperTimer) return;
     clearInterval(reaperTimer);

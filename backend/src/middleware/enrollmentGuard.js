@@ -1,3 +1,8 @@
+/**
+ * @file Course-level access guard enforcing enrollment for students and ownership
+ * for instructors on `:id` course routes.
+ */
+
 const Enrollment = require('../models/Enrollment');
 const Course = require('../models/Course');
 const { isAdminRole } = require('./authmiddleware');
@@ -5,6 +10,16 @@ const logger = require('../utils/logger');
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
+/**
+ * Permits admins unconditionally, owning instructors for their own courses, and
+ * enrolled students when the course is published (or has no explicit status).
+ * Rejects all other roles and unpublished student access with 403.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<import("express").Response|void>}
+ */
 const enrollmentGuard = async (req, res, next) => {
     try {
         const courseId = req.params.id;

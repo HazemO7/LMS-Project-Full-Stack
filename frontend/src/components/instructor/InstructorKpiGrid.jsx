@@ -1,3 +1,8 @@
+/**
+ * @file Four-card KPI summary strip for Instructor Studio displaying course counts,
+ * enrolled students, pending grading backlog, and average learner progress.
+ */
+
 import React from 'react';
 import { BookOpen, ClockCountdown, TrendUp, UsersThree } from '@phosphor-icons/react';
 import { clampProgressWidth, formatProgressDisplay } from './instructorHelpers';
@@ -58,6 +63,7 @@ const ProgressBarTrack = ({ value, label, t }) => {
   );
 };
 
+// Tailor enrolled-student subcopy to scope ('all' vs 'mine') and highlight pending grading urgency.
 const buildKpiPresentation = (kpis, scope, t) => {
   const hasPending = kpis.pendingGradingCount > 0;
   const hasProgress = kpis.averageProgressPercentage !== null;
@@ -72,6 +78,16 @@ const buildKpiPresentation = (kpis, scope, t) => {
   };
 };
 
+/**
+ * Renders the Instructor Studio KPI grid with a skeleton placeholder during initial load.
+ *
+ * @param {object} props
+ * @param {object|null} props.kpis - Normalized dashboard KPI metrics.
+ * @param {'mine'|'all'} props.scope - Active studio scope used to select enrolled-student copy.
+ * @param {boolean} props.loading - Shows skeleton cards only when no prior KPI payload is available.
+ * @param {(key: string, params?: object) => string} props.t - Translation function.
+ * @returns {JSX.Element|null}
+ */
 export const InstructorKpiGrid = ({ kpis, scope, loading, t }) => {
   if (loading && !kpis) return <KpiSkeletonGrid t={t} />;
   if (!kpis) return null;

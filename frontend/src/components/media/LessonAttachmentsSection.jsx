@@ -1,3 +1,7 @@
+/**
+ * @file Displays lesson attachments (PDFs, image gallery, downloadable files) and validated external links.
+ */
+
 import React from 'react';
 import { ArrowSquareOut, DownloadSimple, File as FileIcon, Link as LinkIcon } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
@@ -6,6 +10,7 @@ import { formatFileSize, getAssetId, isSafeExternalUrl } from './mediaFormatters
 import { PdfViewerCard } from './PdfViewerCard';
 import { ImageLightboxGallery } from './ImageLightboxGallery';
 
+// Split attachments into inline image gallery, embedded PDF cards, and generic download cards.
 const partitionAttachments = (attachments) => {
   const pdfDocs = [];
   const images = [];
@@ -70,6 +75,7 @@ const DownloadableFileCard = ({ file, canAccess, t }) => {
   );
 };
 
+// Drop non-http/https links before rendering anchors as defense in depth against unsafe URL schemes.
 const isValidExternalLink = (link) => {
   if (!link || !link.title) return false;
   return isSafeExternalUrl(link.url);
@@ -116,6 +122,7 @@ const ExternalLinksList = ({ links, t }) => {
 
 const AttachmentsListPanel = ({ pdfDocs, images, otherFiles, sessionReady, mediaError, t }) => {
   if (!hasAnyAttachments({ pdfDocs, images, otherFiles })) return null;
+  // Wait for an active lms_media cookie before enabling direct download anchors to /api/files/...
   const canDownload = Boolean(sessionReady && !mediaError);
   return (
     <div className="space-y-4">
@@ -148,6 +155,16 @@ const AttachmentsListPanel = ({ pdfDocs, images, otherFiles, sessionReady, media
   );
 };
 
+/**
+ * Renders categorized lesson file attachments and safe external links below the lesson content.
+ *
+ * @param {object} props Component props.
+ * @param {Array<object>} [props.attachments=[]] Uploaded lesson attachment descriptors.
+ * @param {Array<{ title: string, url: string }>} [props.externalLinks=[]] External reference links.
+ * @param {boolean} props.sessionReady Whether the course `lms_media` cookie is active.
+ * @param {{ message?: string }|null} props.mediaError Media session error object, if any.
+ * @returns {JSX.Element|null} Attachments and links section, or `null` when both are empty.
+ */
 export const LessonAttachmentsSection = ({
   attachments = [],
   externalLinks = [],

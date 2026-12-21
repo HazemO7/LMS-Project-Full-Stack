@@ -1,3 +1,7 @@
+/**
+ * @file Safe GitHub-Flavored Markdown renderer with URL sanitization and `lms_media`-aware protected images.
+ */
+
 import React, { useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -42,6 +46,7 @@ const MARKDOWN_COMPONENTS = {
   del: ({ children }) => <del className="text-[#4A6F70] line-through">{children}</del>,
   input: ({ type, checked, ...rest }) => {
     if (type === 'checkbox') {
+      // Keep GFM task-list checkboxes read-only so Markdown content cannot behave like interactive form state.
       return (
         <input
           type="checkbox"
@@ -66,6 +71,7 @@ const MARKDOWN_COMPONENTS = {
     <td className="border-t border-[#CCFBF1] px-3 py-2 text-sm text-[#134E4A]">{children}</td>
   ),
   a: ({ href, children }) => {
+    // Re-check sanitized URLs before rendering anchors to drop javascript:/data: schemes and add noopener.
     const safeHref = sanitizeMarkdownUrl(href);
     if (!safeHref) {
       return <span className="text-[#335C5D]">{children}</span>;
@@ -95,6 +101,7 @@ const createMarkdownImage = (sessionReady) =>
   function MarkdownImage({ src, alt }) {
     const safeSrc = sanitizeMarkdownUrl(src);
     if (!safeSrc) return <span>{alt || ''}</span>;
+    // Defer /api/files/... image requests until the lms_media cookie is ready so authenticated fetches do not 401.
     if (isProtectedMediaPath(safeSrc) && !sessionReady) {
       return <ProtectedImagePlaceholder alt={alt} />;
     }
@@ -108,7 +115,18 @@ const createMarkdownImage = (sessionReady) =>
     );
   };
 
+/**
+ * Renders untrusted Markdown using `react-markdown` and `remark-gfm` with strict URL filtering
+ * and placeholder gating for protected `/api/files/...` images.
+ *
+ * @param {object} props Component props.
+ * @param {string} props.content Raw Markdown string; returns `null` when empty.
+ * @param {string} [props.className=''] Extra Tailwind classes applied to the wrapper container.
+ * @param {boolean} [props.sessionReady=true] Whether the `lms_media` cookie is active for protected inline images.
+ * @returns {JSX.Element|null} Rendered Markdown container, or `null` if `content` is empty.
+ */
 export const MarkdownRenderer = ({ content, className = '', sessionReady = true }) => {
+  // Memoize component overrides so React does not remount inline <img> nodes on unrelated parent renders.
   const components = useMemo(
     () => ({ ...MARKDOWN_COMPONENTS, img: createMarkdownImage(sessionReady) }),
     [sessionReady]
@@ -116,6 +134,7 @@ export const MarkdownRenderer = ({ content, className = '', sessionReady = true 
 
   if (!content) return null;
 
+  // urlTransform enforces the same protocol and media-path allowlist at ReactMarkdown's parser layer.
   return (
     <div dir="auto" className={`max-w-[70ch] text-start text-base ${className}`}>
       <ReactMarkdown

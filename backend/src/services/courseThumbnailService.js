@@ -1,3 +1,7 @@
+/**
+ * @file Validation and FileAsset lifecycle transitions for public course thumbnail images.
+ */
+
 const FileAsset = require("../models/FileAsset");
 const AppError = require("../utils/AppError");
 const { stageAssetsForDeletion, assertActorOwnsPendingAsset } = require("./mediaCleanupService");
@@ -9,6 +13,13 @@ const isThumbnailClearInput = (rawThumbnail) => rawThumbnail === null || rawThum
 const getAssetIdString = (asset) => (asset ? asset._id.toString() : null);
 const hasThumbnailChange = (validation) => Boolean(validation && validation.changed);
 
+/**
+ * Ensures the referenced FileAsset is a non-submission image belonging to the target course.
+ * @param {Object} asset - Loaded FileAsset document.
+ * @param {Object} course - Target Course document.
+ * @returns {void}
+ * @throws {AppError} 403 for submission or cross-course assets, 400 for non-image assets.
+ */
 const assertThumbnailAssetEligible = (asset, course) => {
     if (asset.visibility === "submission") {
         throw new AppError("Submission files cannot be attached as course thumbnails", 403);
@@ -47,6 +58,7 @@ const assertAttachablePendingThumbnail = (asset, actor, isAdmin) => {
 
 const validateNewThumbnailAsset = async ({ course, rawThumbnail, actor, isAdmin }) => {
     const asset = await loadAndCheckThumbnailAsset(rawThumbnail, course);
+    // Allow idempotent re-saves of the active cover without requiring `status === "pending"`.
     const isCurrentCover = isSameCourseThumbnail(course, asset);
     if (!isCurrentCover) {
         assertAttachablePendingThumbnail(asset, actor, isAdmin);
@@ -56,6 +68,13 @@ const validateNewThumbnailAsset = async ({ course, rawThumbnail, actor, isAdmin 
 
 /**
  * Validates a Course.thumbnail change before mutating the Course document.
+ * @param {Object} params - Validation context.
+ * @param {Object} params.course - Target Course document.
+ * @param {string|null|undefined} params.rawThumbnail - Incoming thumbnail ID, `null`/`""` to clear, or `undefined` to leave unchanged.
+ * @param {Object} params.actor - Authenticated user performing the update.
+ * @param {boolean} params.isAdmin - Whether the actor holds admin privileges.
+ * @returns {Promise<{ changed: false } | { changed: true, targetAsset: Object|null, isCurrentCover: boolean }>} Validation outcome.
+ * @throws {AppError} 400/403/404/409 when the referenced asset is invalid, inaccessible, missing, or already attached.
  */
 const validateCourseThumbnailInput = async ({ course, rawThumbnail, actor, isAdmin }) => {
     if (rawThumbnail === undefined) return { changed: false };
@@ -79,6 +98,7 @@ const stagePreviousThumbnailIfReplaced = async (previousThumbnailId, targetId) =
 const buildThumbnailAttachFilter = (targetAsset, isCurrentCover) => ({
     _id: targetAsset._id,
     visibility: { $ne: "submission" },
+    // Require `pending` for newly assigned covers to block racing attaches/deletes.
     status: isCurrentCover ? { $ne: "deleting" } : "pending",
 });
 
@@ -95,9 +115,15 @@ const markThumbnailAssetAttached = async (targetAsset, isCurrentCover) => {
 
 /**
  * Commits thumbnail FileAsset status/visibility transitions and stages any replaced cover.
+ * @param {Object} params - Commit context.
+ * @param {string|Object|null} params.previousThumbnailId - Prior `Course.thumbnail` ObjectId, if any.
+ * @param {Object} params.validation - Result returned by `validateCourseThumbnailInput`.
+ * @returns {Promise<void>}
+ * @throws {AppError} 409 if the target FileAsset became unavailable before attachment.
  */
 const applyCourseThumbnailChange = async ({ previousThumbnailId, validation }) => {
     if (!hasThumbnailChange(validation)) return;
+    // Promote the replacement cover before enqueueing PendingDeletion for the old one so failures never orphan both.
     await markThumbnailAssetAttached(validation.targetAsset, Boolean(validation.isCurrentCover));
     await stagePreviousThumbnailIfReplaced(previousThumbnailId, getAssetIdString(validation.targetAsset));
 };

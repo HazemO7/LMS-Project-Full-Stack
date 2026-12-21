@@ -1,3 +1,6 @@
+/**
+ * @file Accessible status and alert banner with variant-mapped icons and ARIA roles.
+ */
 import React from 'react';
 import {
   CheckCircle,
@@ -8,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import { useLanguage } from '../../context/LanguageContext';
 
+// Urgent variants announce immediately via role="alert"; informational ones use polite role="status".
 const VARIANT_STYLES = {
   error: {
     container: 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]',
@@ -35,6 +39,16 @@ const VARIANT_STYLES = {
   },
 };
 
+/**
+ * Displays a styled feedback banner with an optional dismiss button.
+ *
+ * @param {object} props - Component props.
+ * @param {'error'|'success'|'warning'|'info'} [props.variant='info'] - Visual tone and ARIA role preset.
+ * @param {React.ReactNode} props.children - Message body rendered beside the icon.
+ * @param {() => void} [props.onDismiss] - When provided, renders a dismiss icon button.
+ * @param {string} [props.className=''] - Additional wrapper classes.
+ * @returns {React.ReactElement} Accessible alert or status banner.
+ */
 export const AlertBanner = ({
   variant = 'info',
   children,

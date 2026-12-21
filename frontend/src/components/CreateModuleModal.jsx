@@ -1,9 +1,23 @@
+/**
+ * @file Modal form for adding a new curriculum module to a course.
+ */
 import React, { useEffect, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
 import { modulesAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
+/**
+ * Modal dialog for creating a new module inside the given course.
+ * Resets form fields and errors whenever closed so reopened dialogs start clean.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.show - Controls modal visibility.
+ * @param {() => void} props.onHide - Callback invoked to close the modal.
+ * @param {string} props.courseId - Target course identifier attached to the created module.
+ * @param {(module: object) => void} props.onModuleCreated - Callback receiving the created module object.
+ * @returns {React.ReactElement} Module creation modal.
+ */
 export const CreateModuleModal = ({
   show,
   onHide,

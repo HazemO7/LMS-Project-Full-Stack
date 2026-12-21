@@ -1,3 +1,7 @@
+/**
+ * @file Ordered list of lessons rendered inside a course syllabus module card.
+ */
+
 import React from 'react';
 import { CheckCircle, Circle, FilmSlate, Play } from '@phosphor-icons/react';
 
@@ -32,6 +36,7 @@ const LessonStatusIcon = ({ done, active }) => {
 };
 
 const LessonListItem = ({ lessonObj, selectedLessonId, isLessonCompleted, onSelectLesson, t }) => {
+  // Keep unpopulated lesson ID references visible instead of omitting them from the module list.
   if (typeof lessonObj === 'string') {
     return (
       <li className="px-4 py-2.5 text-xs text-[#4A6F70]">
@@ -75,6 +80,17 @@ const LessonListItem = ({ lessonObj, selectedLessonId, isLessonCompleted, onSele
   );
 };
 
+/**
+ * Renders the selectable lesson rows inside a syllabus module card, or an empty placeholder.
+ *
+ * @param {object} props Component props.
+ * @param {Array<object|string>} props.lessons Ordered lesson objects or unpopulated lesson ID strings.
+ * @param {string|null} props.selectedLessonId Currently selected lesson ID.
+ * @param {Function} props.isLessonCompleted Predicate checking completion state by lesson ID.
+ * @param {Function} props.onSelectLesson Callback invoked with the clicked lesson ID.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Lesson list element or empty-module message.
+ */
 export const ModuleLessonsList = ({
   lessons,
   selectedLessonId,

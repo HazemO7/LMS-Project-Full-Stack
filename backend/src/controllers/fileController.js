@@ -1,3 +1,8 @@
+/**
+ * @file HTTP handlers for streamed file uploads, media session cookie minting,
+ * authenticated file delivery, and two-phase pending asset deletion.
+ */
+
 const crypto = require("crypto");
 const path = require("path");
 const { Transform } = require("stream");
@@ -21,7 +26,9 @@ const AppError = require("../utils/AppError");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const STAFF_ROLES = new Set(["instructor", "admin", "super_admin"]);
+// Spare headroom for multipart headers/boundaries beyond the raw file size limit.
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
+// After rejecting an oversized upload, cap drained tail bytes before cutting off the socket.
 const OVERFLOW_DRAIN_CAP_BYTES = 512 * 1024;
 const OVERFLOW_CUTOFF_FAST_MS = 20;
 const OVERFLOW_CUTOFF_IDLE_MS = 100;
@@ -64,6 +71,16 @@ const attachPostLimitDrainWatch = (req, budgetState) => {
     req.on("data", onData);
 };
 
+/**
+ * Stops piping an oversized request into Busboy and arms a brief drain/cutoff timer
+ * so the client can read the 413 response without buffering the entire rejected body.
+ *
+ * @param {import("express").Request} req
+ * @param {import("stream").Transform} meter
+ * @param {import("stream").Writable} busboy
+ * @param {object} budgetState
+ * @returns {void}
+ */
 const tripRequestByteBudget = (req, meter, busboy, budgetState) => {
     if (budgetState.exceeded) return;
     budgetState.exceeded = true;
@@ -79,6 +96,14 @@ const destroyMeterOnAbort = (req, meter) => {
     if (!req.complete && !meter.destroyed) meter.destroy();
 };
 
+/**
+ * Wraps the incoming request stream in a byte-counting Transform before Busboy
+ * so chunked uploads without an honest `Content-Length` still enforce `maxRequestBytes`.
+ *
+ * @param {number} maxRequestBytes
+ * @param {object} budgetState
+ * @returns {(req: import("express").Request, busboy: import("stream").Writable) => void}
+ */
 const createBudgetedStreamHandler = (maxRequestBytes, budgetState) => (req, busboy) => {
     if (!Number.isFinite(maxRequestBytes)) {
         req.pipe(busboy);
@@ -129,6 +154,15 @@ const clearBudgetWatchers = (budgetState) => {
     }
 };
 
+/**
+ * Runs a single-file Multer disk upload under both file-size and total-request byte limits.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {number} ceilingBytes
+ * @param {number} maxRequestBytes
+ * @returns {Promise<void>}
+ */
 const runMulterMiddleware = (req, res, ceilingBytes, maxRequestBytes) =>
     new Promise((resolve, reject) => {
         const budgetState = {
@@ -206,6 +240,15 @@ const isCourseUploadOwnerOrAdmin = (course, user) => {
     return Boolean(course.instructor && course.instructor.equals(user._id));
 };
 
+/**
+ * Persists a validated staff media asset under `withSuperAdminLock` so course ownership
+ * and actor status cannot change between validation and DB insertion.
+ *
+ * @param {import("express").Request} req
+ * @param {object} validated
+ * @param {string} storageKey
+ * @returns {Promise<import("mongoose").Document>}
+ */
 const persistValidatedAsset = (req, validated, storageKey) =>
     withSuperAdminLock(async () => {
         const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
@@ -247,6 +290,14 @@ const loadPublishedUploadCourse = async (courseId) => {
     return course;
 };
 
+/**
+ * Confirms the course is published and fences the enrollment row with a write
+ * inside the transaction so concurrent unenrollment conflicts cleanly.
+ *
+ * @param {import("mongoose").Types.ObjectId|string} actorId
+ * @param {import("mongoose").Types.ObjectId|string} courseId
+ * @returns {Promise<import("mongoose").Document>}
+ */
 const verifySubmissionEnrollment = async (actorId, courseId) => {
     const course = await loadPublishedUploadCourse(courseId);
     const fenced = await Enrollment.updateOne(
@@ -259,6 +310,15 @@ const verifySubmissionEnrollment = async (actorId, courseId) => {
     return course;
 };
 
+/**
+ * Post-insert compensation check used when running without multi-document transactions
+ * (non-production standalone MongoDB); deletes the asset if eligibility raced away.
+ *
+ * @param {import("mongoose").Types.ObjectId|string} assetId
+ * @param {import("mongoose").Types.ObjectId|string} actorId
+ * @param {import("mongoose").Types.ObjectId|string} courseId
+ * @returns {Promise<void>}
+ */
 const verifyStandaloneSubmissionAsset = async (assetId, actorId, courseId) => {
     try {
         await resolveActiveStudentForUpload(actorId);
@@ -294,6 +354,15 @@ const persistSubmissionAsset = (req, validated, storageKey) =>
         return asset;
     });
 
+/**
+ * Validates magic bytes and policy limits, promotes the temp file into final storage,
+ * and delegates DB record creation to `persistFn`.
+ *
+ * @param {import("express").Request} req
+ * @param {{ promoted: boolean, promotedPath: string|null, storageKey: string|null }} state
+ * @param {Function} persistFn
+ * @returns {Promise<import("mongoose").Document>}
+ */
 const finalizeValidatedUpload = async (req, state, persistFn) => {
     const tmpPath = resolveUploadTmpPath(req);
     const validated = await fileValidationService.validateUploadedFile({
@@ -317,6 +386,14 @@ const resolveUploadCeilings = (uploadContext) => {
     return { ceilingBytes, maxRequestBytes };
 };
 
+/**
+ * Pause unread bytes and close the connection after replying on early upload errors
+ * so keep-alive sockets are not poisoned by an unconsumed multipart body.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {void}
+ */
 const ensureEarlyErrorConnectionClose = (req, res) => {
     if (req.readableEnded || req.destroyed) return;
     req.pause();
@@ -358,12 +435,22 @@ const handleSingleUpload = async ({ req, res, next, persistFn }) => {
 /**
  * Streams a single staff upload to UPLOAD_ROOT/tmp, validates magic bytes & kind limits,
  * promotes atomically to UPLOAD_ROOT/files, and cleans up .tmp/orphan files on failure.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<import("express").Response|void>}
  */
 const uploadFile = (req, res, next) =>
     handleSingleUpload({ req, res, next, persistFn: persistValidatedAsset });
 
 /**
  * Streams a single student submission upload (documents/images only) under student ceiling limits.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<import("express").Response|void>}
  */
 const uploadSubmissionFile = (req, res, next) =>
     handleSingleUpload({ req, res, next, persistFn: persistSubmissionAsset });
@@ -382,6 +469,11 @@ const canCreateCourseMediaSession = async (user, course) => {
 
 /**
  * Issues or refreshes a shared Path=/api/files HttpOnly cookie granting media access for a course.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<import("express").Response|void>}
  */
 const createMediaSession = async (req, res, next) => {
     try {
@@ -409,6 +501,11 @@ const createMediaSession = async (req, res, next) => {
 
 /**
  * Serves public published thumbnails or cookie-authorized media with Range pre-validation.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<import("express").Response|void>}
  */
 const getFile = async (req, res, next) => {
     try {
@@ -469,6 +566,13 @@ const authorizePendingDeleteActor = async (asset, actor) => {
     return null;
 };
 
+/**
+ * Atomically transitions a `pending` asset to `deleting` so attached files or concurrent
+ * delete requests cannot be removed twice.
+ *
+ * @param {import("mongoose").Types.ObjectId|string} assetId
+ * @returns {Promise<{ claimed?: import("mongoose").Document, error?: { status: number, body: object } }>}
+ */
 const claimPendingAssetForDelete = async (assetId) => {
     const claimed = await FileAsset.findOneAndUpdate(
         { _id: assetId, status: "pending" },
@@ -519,6 +623,11 @@ const executePendingFileDelete = async (req, session) => {
 
 /**
  * Deletes an unattached pending FileAsset post-commit via PendingDeletion.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<import("express").Response|void>}
  */
 const deleteFile = async (req, res, next) => {
     try {

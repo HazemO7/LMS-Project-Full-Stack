@@ -1,3 +1,8 @@
+/**
+ * @file Course creation page for route `/course/new`.
+ * Protected for `super_admin`, `admin`, and `instructor` roles; supports optional cover image upload.
+ */
+
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -9,6 +14,12 @@ import { AlertBanner } from '../components/ui/AlertBanner';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
 
+/**
+ * Builds Tailwind classes for course form inputs based on validation error state.
+ * @param {boolean} hasError - Whether the field failed validation.
+ * @param {string} [extraClass=''] - Optional extra utility classes.
+ * @returns {string} Combined class string.
+ */
 const getCourseInputClass = (hasError, extraClass = '') => {
   const stateClass = hasError
     ? 'border-[#DC2626] bg-[#FEF2F2]/30 focus:border-[#DC2626] focus:ring-[#DC2626]/20'
@@ -16,6 +27,12 @@ const getCourseInputClass = (hasError, extraClass = '') => {
   return `w-full rounded-lg border px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 focus:outline-none focus:ring-2 ${extraClass} ${stateClass}`;
 };
 
+/**
+ * Renders breadcrumbs and a back link to the courses catalog.
+ * @param {Object} props
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Top navigation bar.
+ */
 const CreateCourseTopBar = ({ t }) => (
   <div className="flex flex-wrap items-center justify-between gap-3">
     <Breadcrumb
@@ -36,6 +53,12 @@ const CreateCourseTopBar = ({ t }) => (
   </div>
 );
 
+/**
+ * Renders the icon, heading, and subtitle for the course creation card.
+ * @param {Object} props
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Card header.
+ */
 const CreateCourseCardHeader = ({ t }) => (
   <div className="flex items-start gap-3.5 border-b border-[#CCFBF1] pb-6">
     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#CCFBF1] text-[#0F766E]">
@@ -50,6 +73,16 @@ const CreateCourseCardHeader = ({ t }) => (
   </div>
 );
 
+/**
+ * Wraps a labeled course form input with optional accessible error text.
+ * @param {Object} props
+ * @param {string} props.id - Associated input element id.
+ * @param {string} props.errorId - Error element id referenced by `aria-describedby`.
+ * @param {string} props.label - Field label text.
+ * @param {Object} [props.error] - React Hook Form field error.
+ * @param {React.ReactNode} props.children - Form control node.
+ * @returns {JSX.Element} Field wrapper.
+ */
 const CourseFormField = ({ id, errorId, label, error, children }) => (
   <div>
     <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
@@ -64,6 +97,16 @@ const CourseFormField = ({ id, errorId, label, error, children }) => (
   </div>
 );
 
+/**
+ * Displays the selected cover image preview with a remove button.
+ * @param {Object} props
+ * @param {string} props.previewUrl - Object URL for the selected image file.
+ * @param {string} [props.fileName] - Original image filename.
+ * @param {boolean} props.loading - Disables removal while submitting.
+ * @param {Function} props.onRemove - Clears the selected file.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Cover preview card.
+ */
 const CoverPreviewCard = ({ previewUrl, fileName, loading, onRemove, t }) => (
   <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-[#F0FDFA]">
     <img
@@ -88,6 +131,11 @@ const CoverPreviewCard = ({ previewUrl, fileName, loading, onRemove, t }) => (
   </div>
 );
 
+/**
+ * Renders the dashed cover upload trigger wrapping a visually hidden file input.
+ * @param {Object} props
+ * @returns {JSX.Element} Cover image drop zone.
+ */
 const CoverDropZone = ({ inputId, inputRef, chooseBtnRef, loading, onSelectFile, t }) => (
   <div className="rounded-xl border-2 border-dashed border-[#99F6E4] bg-[#F0FDFA]/40 p-4 text-center">
     <input
@@ -113,6 +161,14 @@ const CoverDropZone = ({ inputId, inputRef, chooseBtnRef, loading, onSelectFile,
   </div>
 );
 
+/**
+ * Renders an accessible progress bar for the cover image upload.
+ * @param {Object} props
+ * @param {string} props.fileName - Name of the file being uploaded.
+ * @param {number} props.progress - Upload percentage (0-100).
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Upload progress indicator.
+ */
 const CoverUploadProgress = ({ fileName, progress, t }) => (
   <div className="mt-2.5 space-y-1.5" aria-live="polite">
     <div className="flex items-center justify-between text-xs font-medium text-[#0F766E]">
@@ -134,6 +190,11 @@ const CoverUploadProgress = ({ fileName, progress, t }) => (
   </div>
 );
 
+/**
+ * Coordinates cover image selection, preview display, upload progress, and focus restoration.
+ * @param {Object} props
+ * @returns {JSX.Element} Cover image picker field.
+ */
 const CoverImagePicker = ({
   coverFile,
   previewUrl,
@@ -148,6 +209,7 @@ const CoverImagePicker = ({
   const chooseBtnRef = useRef(null);
   const restoreFocusRef = useRef(false);
 
+  // Restore keyboard focus to the choose button after removing a preview unmounts the remove button.
   useEffect(() => {
     if (previewUrl || !restoreFocusRef.current) return;
     restoreFocusRef.current = false;
@@ -193,6 +255,12 @@ const CoverImagePicker = ({
   );
 };
 
+/**
+ * Validates that a trimmed course title is non-empty and at least 3 characters.
+ * @param {string} value - Raw title input value.
+ * @param {Function} t - Translation function.
+ * @returns {true|string} `true` when valid, or a localized error message.
+ */
 const validateCourseTitle = (value, t) => {
   const trimmed = value.trim();
   if (!trimmed) return t('createCourse.titleRequired');
@@ -200,6 +268,12 @@ const validateCourseTitle = (value, t) => {
   return true;
 };
 
+/**
+ * Validates that a trimmed course description is non-empty and at least 10 characters.
+ * @param {string} value - Raw description input value.
+ * @param {Function} t - Translation function.
+ * @returns {true|string} `true` when valid, or a localized error message.
+ */
 const validateCourseDescription = (value, t) => {
   const trimmed = value.trim();
   if (!trimmed) return t('createCourse.descRequired');
@@ -207,6 +281,13 @@ const validateCourseDescription = (value, t) => {
   return true;
 };
 
+/**
+ * Resolves submit button copy from draft/published status and loading state.
+ * @param {string} status - Selected course status (`'published'` or `'draft'`).
+ * @param {boolean} loading - Whether submission is in progress.
+ * @param {Function} t - Translation function.
+ * @returns {string} Localized button label.
+ */
 const getSubmitButtonLabel = (status, loading, t) => {
   if (status === 'draft') {
     return loading ? t('createCourse.savingDraft') : t('createCourse.saveDraft');
@@ -214,6 +295,11 @@ const getSubmitButtonLabel = (status, loading, t) => {
   return loading ? t('createCourse.submitting') : t('createCourse.submit');
 };
 
+/**
+ * Renders the course creation form fields, cover picker, and action buttons.
+ * @param {Object} props
+ * @returns {JSX.Element} Create course form.
+ */
 const CreateCourseForm = ({
   register,
   errors,
@@ -316,6 +402,16 @@ const CreateCourseForm = ({
   </form>
 );
 
+/**
+ * Uploads an optional cover image and attaches its file id as the course thumbnail.
+ * @param {Object} params
+ * @param {File|null} params.coverFile - Selected image file.
+ * @param {string} params.courseId - Newly created course id.
+ * @param {Function} params.onProgress - Upload progress callback.
+ * @param {React.MutableRefObject<AbortController|null>} params.coverAbortRef - Active abort handle.
+ * @param {React.MutableRefObject<boolean>} params.mountedRef - Component mount flag.
+ * @returns {Promise<boolean>} `false` only if upload failed while still mounted.
+ */
 const uploadCourseCover = async ({ coverFile, courseId, onProgress, coverAbortRef, mountedRef }) => {
   if (!coverFile) return true;
   if (!courseId) return true;
@@ -334,18 +430,28 @@ const uploadCourseCover = async ({ coverFile, courseId, onProgress, coverAbortRe
     }
     return true;
   } catch {
+    // Treat aborts triggered by unmount as benign so no warning toast fires after navigation.
     return !mountedRef.current;
   } finally {
     if (coverAbortRef.current === controller) coverAbortRef.current = null;
   }
 };
 
+/**
+ * Normalizes form fields into the payload expected by `coursesAPI.create`.
+ * @param {{ title: string, description: string, status?: string }} data - Validated form values.
+ * @returns {{ title: string, description: string, status: string }} Trimmed API payload.
+ */
 const buildCourseCreatePayload = (data) => ({
   title: data.title.trim(),
   description: data.description.trim(),
   status: data.status || 'published',
 });
 
+/**
+ * Renders the Create Course page and orchestrates course creation plus optional cover upload.
+ * @returns {JSX.Element} Create Course page layout.
+ */
 export const CreateCourse = () => {
   const { t, tServer } = useLanguage();
   const { addToast } = useToast();
@@ -355,6 +461,7 @@ export const CreateCourse = () => {
     watch,
     handleSubmit,
     formState: { errors, submitCount },
+  // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
   } = useForm({
     shouldFocusError: false,
     defaultValues: { title: '', description: '', status: 'published' },
@@ -368,6 +475,7 @@ export const CreateCourse = () => {
   const mountedRef = useRef(true);
   const coverAbortRef = useRef(null);
 
+  // Track mount status and abort any in-flight cover upload on unmount to avoid leaked updates.
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -379,6 +487,7 @@ export const CreateCourse = () => {
     };
   }, []);
 
+  // Create and revoke the local preview object URL whenever the chosen cover file changes.
   useEffect(() => {
     if (!coverFile) {
       setPreviewUrl('');
@@ -400,6 +509,7 @@ export const CreateCourse = () => {
     if (!ok) addToast(t('createCourse.coverUploadFailedWarning'), 'warning');
   };
 
+  // Two-step flow: create the course first so cover upload failure warns without discarding the course.
   const finalizeCourseCreate = async (data) => {
     const response = await coursesAPI.create(buildCourseCreatePayload(data));
     if (!mountedRef.current) return;

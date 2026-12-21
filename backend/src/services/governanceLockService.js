@@ -1,3 +1,7 @@
+/**
+ * @file Distributed MongoDB governance lease locks, lease-fenced ACID transactions, and post-commit hook scheduling.
+ */
+
 const { AsyncLocalStorage } = require("async_hooks");
 const mongoose = require("mongoose");
 const crypto = require("crypto");
@@ -25,6 +29,7 @@ const isTransactionUnsupportedError = (error) =>
         /Transaction numbers are only allowed on a replica set member or mongos/i.test(error.message || "")
     );
 
+// Standalone fallback is restricted to non-production so production always enforces ACID transactions.
 const canUseStandaloneForTopology = () =>
     process.env.NODE_ENV !== "production" && isStandaloneTopology();
 
@@ -37,6 +42,11 @@ const logStandaloneFallbackOnce = () => {
     logger.warn("MongoDB standalone topology detected in non-production; running governance operation without ACID transaction.");
 };
 
+/**
+ * Schedules a side effect to run after the active transaction/locked scope commits, or immediately if outside one.
+ * @param {Function} fn - Callback (sync or async) to execute post-commit.
+ * @returns {void}
+ */
 const afterTransactionCommit = (fn) => {
     const queue = postCommitStorage.getStore();
     if (queue) {
@@ -48,9 +58,11 @@ const afterTransactionCommit = (fn) => {
 
 const createLockDocument = async (key, ownerToken, expiresAt) => {
     try {
+        // Explicit `session: null` keeps lock creation outside any ambient transaction.
         await new GovernanceLock({ _id: key, ownerToken, expiresAt }).save({ session: null });
         return true;
     } catch (err) {
+        // E11000 duplicate key means another caller created the lock document concurrently.
         if (err && err.code === 11000) return false;
         throw err;
     }
@@ -59,6 +71,7 @@ const createLockDocument = async (key, ownerToken, expiresAt) => {
 const tryAcquireLock = async (key, ownerToken, leaseMs) => {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + leaseMs);
+    // Atomically steal the lock only when released (`ownerToken: null`) or its lease has expired.
     const existing = await GovernanceLock.findOneAndUpdate(
         {
             _id: key,
@@ -76,6 +89,7 @@ const acquireLock = async (key, ownerToken, options) => {
     while (Date.now() < deadline) {
         const acquired = await tryAcquireLock(key, ownerToken, options.leaseMs);
         if (acquired) return;
+        // Jittered 15-39 ms retry backoff reduces lock contention herding across concurrent callers.
         await sleep(15 + Math.floor(Math.random() * 25));
     }
     throw new AppError("Another privileged administrative change is in progress. Please retry.", 409);
@@ -107,6 +121,7 @@ const runFencedTransaction = async (key, ownerToken, fn, released) => {
     const postCommitCallbacks = [];
     const result = await postCommitStorage.run(postCommitCallbacks, () =>
         mongoose.connection.transaction(async () => {
+            // Clear callbacks on transaction retry so aborted attempts never execute duplicate side effects.
             postCommitCallbacks.length = 0;
             const value = await fn();
             // Fence the commit: a takeover conflicts with this write and an expired lease aborts all work.
@@ -161,6 +176,13 @@ const resolveLockOptions = (options) => ({
 
 /**
  * Serializes cross-document governance operations using a leased MongoDB lock document.
+ * @param {string} key - Logical lock key stored as `GovernanceLock._id`.
+ * @param {Function} fn - Critical-section callback executed inside a fenced transaction (or non-prod standalone fallback).
+ * @param {Object} [options={}] - Lock lease and retry settings.
+ * @param {number} [options.leaseMs=10000] - Lease expiration duration in milliseconds.
+ * @param {number} [options.timeoutMs=5000] - Max wait time while retrying lock acquisition.
+ * @returns {Promise<*>} Return value of `fn`.
+ * @throws {AppError} 409 if the lock cannot be acquired in time or expires before commit.
  */
 const withGovernanceLock = async (key, fn, options = {}) => {
     const resolved = resolveLockOptions(options);
@@ -170,14 +192,28 @@ const withGovernanceLock = async (key, fn, options = {}) => {
     try {
         return await executeLockedWork(key, ownerToken, fn, released);
     } catch (error) {
+        // Release on thrown errors; normal completion releases inside the fenced commit or standalone `finally`.
         await releaseLock(key, ownerToken, released);
         throw error;
     }
 };
 
+/**
+ * Attempts a single non-blocking acquisition of a leased `GovernanceLock` document.
+ * @param {string} key - Logical lock key.
+ * @param {string} ownerToken - Unique caller ownership token.
+ * @param {number} [leaseMs=60000] - Lease duration in milliseconds.
+ * @returns {Promise<boolean>} True if acquired, false if currently held by another active token.
+ */
 const acquireLeaseLock = (key, ownerToken, leaseMs = 60000) =>
     tryAcquireLock(key, ownerToken, leaseMs);
 
+/**
+ * Releases a previously acquired `GovernanceLock` lease only if `ownerToken` still matches.
+ * @param {string} key - Logical lock key.
+ * @param {string} ownerToken - Token that acquired the lease.
+ * @returns {Promise<void>}
+ */
 const releaseLeaseLock = (key, ownerToken) =>
     releaseLock(key, ownerToken, { ownerToken: null, expiresAt: new Date(0) });
 
@@ -204,6 +240,12 @@ const runStandaloneWithPostCommit = async (fn) => {
     return result;
 };
 
+/**
+ * Runs `fn` inside a MongoDB transaction with post-commit hooks, falling back to non-transactional execution
+ * only on standalone topologies outside production.
+ * @param {Function} fn - Callback receiving the Mongoose session when transactional.
+ * @returns {Promise<*>} Return value of `fn`.
+ */
 const runOptionalTransaction = async (fn) => {
     if (canUseStandaloneForTopology()) {
         return runStandaloneWithPostCommit(fn);
@@ -221,6 +263,9 @@ const runOptionalTransaction = async (fn) => {
 /**
  * Serializes account governance and curriculum changes that depend on current ownership
  * or user existence, including course transfers.
+ * @param {Function} fn - Critical-section callback.
+ * @param {Object} [options] - Optional lock `leaseMs` and `timeoutMs` overrides.
+ * @returns {Promise<*>} Return value of `fn`.
  */
 const withSuperAdminLock = (fn, options) => withGovernanceLock("super_admin_mutation", fn, options);
 

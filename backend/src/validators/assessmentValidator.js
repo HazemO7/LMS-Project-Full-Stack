@@ -1,6 +1,10 @@
+/**
+ * @file Joi request-body validation schemas for quizzes, quiz attempts, assignments, and submissions.
+ */
 const Joi = require("joi");
 const { isHttpOrHttpsUrl } = require("../utils/urlValidator");
 
+// Reusable validator for lowercase 24-character MongoDB ObjectId strings.
 const objectId = () => Joi.string().hex().length(24).lowercase();
 
 const httpUrlMethod = (value, helpers) => {
@@ -24,6 +28,9 @@ const quizQuestionSchema = Joi.object({
     explanation: Joi.string().trim().max(2000).allow("").default(""),
 });
 
+/**
+ * Joi schema for `POST /api/quizzes`.
+ */
 const createQuizSchema = Joi.object({
     course: objectId().required(),
     module: objectId().allow(null).default(null),
@@ -38,6 +45,9 @@ const createQuizSchema = Joi.object({
     isPublished: Joi.boolean().default(false),
 }).required();
 
+/**
+ * Joi schema for `PUT /api/quizzes/:id`. Forbids reassigning `course` after creation.
+ */
 const updateQuizSchema = Joi.object({
     course: Joi.any().forbidden(),
     module: objectId().allow(null).optional(),
@@ -52,6 +62,9 @@ const updateQuizSchema = Joi.object({
     isPublished: Joi.boolean().optional(),
 }).min(1).required();
 
+/**
+ * Joi schema for `POST /api/quizzes/attempts/:attemptId/submit` (unique `questionId` per answer entry).
+ */
 const submitQuizAttemptSchema = Joi.object({
     answers: Joi.array()
         .items(
@@ -65,6 +78,9 @@ const submitQuizAttemptSchema = Joi.object({
         .default([]),
 }).required();
 
+/**
+ * Joi schema for `POST /api/assignments`.
+ */
 const createAssignmentSchema = Joi.object({
     course: objectId().required(),
     module: objectId().allow(null).default(null),
@@ -78,6 +94,9 @@ const createAssignmentSchema = Joi.object({
     isPublished: Joi.boolean().default(false),
 }).required();
 
+/**
+ * Joi schema for `PUT /api/assignments/:id`. Forbids reassigning `course` after creation.
+ */
 const updateAssignmentSchema = Joi.object({
     course: Joi.any().forbidden(),
     module: objectId().allow(null).optional(),
@@ -91,12 +110,20 @@ const updateAssignmentSchema = Joi.object({
     isPublished: Joi.boolean().optional(),
 }).min(1).required();
 
+/**
+ * Joi schema for `PUT /api/assignments/:id/submission` (student submission upsert).
+ */
 const upsertSubmissionSchema = Joi.object({
     text: Joi.string().trim().max(20000).allow("").default(""),
     externalUrl: Joi.string().trim().max(2000).allow("").custom(httpUrlMethod).default(""),
     files: Joi.array().items(objectId()).default([]),
 }).required();
 
+/**
+ * Joi schema for `PATCH /api/assignments/submissions/:submissionId/grade`.
+ * Requires `score` when grading and non-empty `feedback` when requesting resubmission;
+ * optional `expectedSubmissionCount` supports optimistic concurrency checks.
+ */
 const gradeSubmissionSchema = Joi.object({
     status: Joi.string().valid("graded", "resubmit_requested").required(),
     score: Joi.when("status", {

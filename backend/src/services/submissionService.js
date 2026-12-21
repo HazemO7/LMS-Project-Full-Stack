@@ -1,3 +1,7 @@
+/**
+ * @file Student assignment submission upsert, instructor queue listing, and lease-locked grading service.
+ */
+
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Course = require("../models/Course");
@@ -83,6 +87,7 @@ const assertStudentSubmissionAccess = async (studentId, course, assignment) => {
     }
 };
 
+// No-op timestamp touch verifies the assignment remains published immediately before writing.
 const fencePublishedAssignment = async (assignmentId) => {
     const fenced = await Assignment.updateOne(
         { _id: assignmentId, isPublished: true },
@@ -95,6 +100,7 @@ const fencePublishedAssignment = async (assignmentId) => {
     throw new AppError("Assignment not found", 404);
 };
 
+// No-op timestamp touch verifies enrollment still exists immediately before mutating Submission.
 const fenceStudentEnrollment = async (studentId, courseId) => {
     const fenced = await Enrollment.updateOne(
         { user: studentId, course: courseId },
@@ -142,6 +148,7 @@ const checkIntegrityConditions = async ({ assignmentId, studentId, courseId }) =
     return { assignmentExists, activeUser, enrolled };
 };
 
+// Guard rollback on revision, status, and grade fields so it never clobbers a concurrent write.
 const restoreDeniedSubmissionEdit = (existing, newSubmissionCount, expectedStatus = "submitted") =>
     Submission.updateOne(
         {
@@ -173,6 +180,7 @@ const resolveRevertibleIdsAfterSkippedRestore = async (submissionId, newlyAttach
     if (newlyAttachedIds.length === 0) return [];
     const liveSub = await Submission.findById(submissionId).select("files");
     if (!liveSub) return newlyAttachedIds;
+    // Keep file links if a concurrent revision adopted any of this call's newly attached files.
     const unreferencedIds = filterUnreferencedFileIds(newlyAttachedIds, liveSub.files);
     if (unreferencedIds.length < newlyAttachedIds.length) {
         logger.error("Preserved attached submission files referenced by concurrent revision", {
@@ -262,6 +270,14 @@ const evaluatePostWriteChecks = async ({ assignmentId, studentId, courseId, subm
     return { filesIntact, conditions };
 };
 
+/**
+ * Re-verifies assignment, user status, enrollment, and attached file links after writing.
+ * Rolls back the submission mutation before rethrowing if any invariant broke concurrently.
+ *
+ * @param {object} ctx - Post-write submission context including `existing` and `newlyAttachedIds`.
+ * @returns {Promise<void>}
+ * @throws {AppError} 401/403/404/409 when an integrity check fails.
+ */
 const verifyPostWriteIntegrity = async (ctx) => {
     let outcome;
     try {
@@ -365,6 +381,7 @@ const buildEditUpdateSet = ({ assignment, existing, body, targetFileIds }) => {
 };
 
 const writeExistingSubmissionRevision = async (existing, updateSet) => {
+    // Match current status so concurrent grading or resubmit transitions abort with 409.
     const updated = await Submission.findOneAndUpdate(
         { _id: existing._id, status: existing.status },
         { $set: updateSet, $inc: { submissionCount: 1 } },
@@ -410,8 +427,19 @@ const updateExistingSubmission = async ({ assignment, course, existing, body, ta
     return { statusCode: 200, data: await populateSubmissionResponse(updated) };
 };
 
+/**
+ * Creates (201) or revises (200) a student's submission under a per-(assignment, student) governance lock.
+ * Allows revisions while `submitted` or `resubmit_requested`, and blocks edits once `graded`.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} assignmentId - Target assignment identifier.
+ * @param {{ text?: string, externalUrl?: string, files?: string[] }} body - Submission payload.
+ * @param {string|import("mongoose").Types.ObjectId} userId - Authenticated student ID.
+ * @returns {Promise<{ statusCode: number, data: object }>}
+ * @throws {AppError} 400/401/403/404/409/415 on validation, isolation, deadline, or concurrency errors.
+ */
 const upsertStudentSubmission = (assignmentId, body, userId) => {
     assertValidObjectId(assignmentId, "assignment ID");
+    // Canonicalize lock key casing so mixed-case ObjectId strings serialize on the same lock.
     const canonicalAssignmentId = String(assignmentId).toLowerCase();
     const canonicalUserId = String(userId).toLowerCase();
     return withGovernanceLock(`submission:${canonicalAssignmentId}:${canonicalUserId}`, async () => {
@@ -475,6 +503,15 @@ const formatManagerSubmissionRow = (sub, enrolledSet) => ({
     isEnrolled: Boolean(sub.student?._id && enrolledSet.has(String(sub.student._id))),
 });
 
+/**
+ * Lists submissions for an assignment with status filtering and enrollment badges for course managers.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} assignmentId - Assignment identifier.
+ * @param {{ status?: string }} query - Filter options (`all`, `submitted`, `resubmit_requested`, `graded`, `late`).
+ * @param {string|import("mongoose").Types.ObjectId} userId - Requesting manager user ID.
+ * @returns {Promise<Array<object>>} Populated submission rows annotated with `isEnrolled`.
+ * @throws {AppError} 400/401/403/404 on invalid filter/ID, missing resource, or unauthorized actor.
+ */
 const listAssignmentSubmissions = async (assignmentId, query, userId) => {
     assertValidObjectId(assignmentId, "assignment ID");
     const actor = await resolveManagerActor(userId);
@@ -522,6 +559,7 @@ const buildResubmitUpdateSet = (body) => {
     if (!body.feedback || !body.feedback.trim()) {
         throw new AppError("Feedback is required when requesting resubmission", 400);
     }
+    // Clear prior grade metadata so the student re-enters the resubmit_requested -> submitted loop.
     return {
         status: "resubmit_requested",
         feedback: body.feedback.trim(),
@@ -576,6 +614,7 @@ const acquireSubmissionGradeLease = async (lockKey, ownerToken) => {
     while (Date.now() < deadline) {
         const acquired = await acquireLeaseLock(lockKey, ownerToken, GRADE_SUBMISSION_LEASE_MS);
         if (acquired) return;
+        // Jittered polling backoff prevents synchronized retries under concurrent grading.
         await sleep(15 + Math.floor(Math.random() * 25));
     }
     throw new AppError("Another privileged administrative change is in progress. Please retry.", 409);
@@ -610,6 +649,15 @@ const executeLockedGradeSubmission = async ({ submissionId, body, userId }) => {
     return populateGradedSubmission(updated);
 };
 
+/**
+ * Grades a submission or transitions it to `resubmit_requested` under ordered assignment and submission locks.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} submissionId - Target submission identifier.
+ * @param {{ status: string, score?: number, feedback?: string, expectedSubmissionCount?: number }} body - Grading payload.
+ * @param {string|import("mongoose").Types.ObjectId} userId - Requesting course manager user ID.
+ * @returns {Promise<object>} Populated graded/resubmit_requested submission document.
+ * @throws {AppError} 400/401/403/404/409 on validation, authorization, missing doc, or revision conflict.
+ */
 const gradeSubmission = async (submissionId, body, userId) => {
     assertValidObjectId(submissionId, "submission ID");
     const initial = await Submission.findById(submissionId).select("_id assignment student");
@@ -619,6 +667,7 @@ const gradeSubmission = async (submissionId, body, userId) => {
     const canonicalStudentId = String(initial.student).toLowerCase();
     const submissionLockKey = `submission:${canonicalAssignmentId}:${canonicalStudentId}`;
 
+    // Lock assignment before submission lease to keep lock order consistent and block concurrent student edits.
     return withGovernanceLock(`assignment:${canonicalAssignmentId}`, () =>
         withSubmissionLeaseLock(submissionLockKey, () =>
             executeLockedGradeSubmission({ submissionId, body, userId })

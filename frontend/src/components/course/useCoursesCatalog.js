@@ -1,3 +1,7 @@
+/**
+ * @file URL-synced filter/tab state and catalog/enrollment data hooks for the courses page.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { coursesAPI } from '../../services/api';
@@ -19,6 +23,7 @@ const useEnrolledUrlGuard = (isStudent, searchParams, onReset) => {
   }, [isStudent, searchParams, onReset]);
 };
 
+// Debounce typing by 300ms and cancel pending timers on unmount, tab switch, or manual submit.
 const useDebouncedSearchSync = ({ activeTab, searchInput, searchQuery, onCommit }) => {
   useEffect(() => {
     if (activeTab !== 'all') return undefined;
@@ -38,6 +43,7 @@ const useCatalogList = (page, searchQuery, includeManageable, userLoading) => {
   const requestIdRef = useRef(0);
 
   const fetchCatalog = useCallback(async () => {
+    // Sequence ID discards out-of-order responses when search/page changes rapidly.
     const requestId = ++requestIdRef.current;
     const isLatest = () => requestId === requestIdRef.current;
     setLoading(true);
@@ -76,6 +82,7 @@ const useEnrolledCourses = (userToken, isStudent) => {
 
   useEffect(() => {
     if (!enabled) return undefined;
+    // Guard against updating state after logout, role change, or unmount.
     let active = true;
     coursesAPI
       .getMyCourses()
@@ -98,6 +105,12 @@ const useEnrolledCourses = (userToken, isStudent) => {
   };
 };
 
+/**
+ * Manages URL-synchronized catalog tab, pagination, and debounced search state.
+ *
+ * @param {boolean} isStudent Whether the viewer is allowed to use the `enrolled` tab.
+ * @returns {object} Active catalog controls and event handlers for tab, search, and pagination UI.
+ */
 export const useCatalogState = (isStudent) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const initial = parseInitialCatalogState(searchParams);
@@ -166,6 +179,18 @@ export const useCatalogState = (isStudent) => {
   };
 };
 
+/**
+ * Fetches paginated catalog courses and (for students) enrolled courses with optimistic local deletion.
+ *
+ * @param {object} options Hook options.
+ * @param {string|null} options.userToken Auth token enabling the student enrollments request.
+ * @param {boolean} options.isStudent Whether to load the viewer's enrolled courses.
+ * @param {boolean} [options.userLoading=false] Delays catalog fetch until auth state finishes loading.
+ * @param {boolean} [options.includeManageable=false] Requests draft/unlisted courses manageable by the user.
+ * @param {number} options.page 1-based page number to fetch.
+ * @param {string} options.searchQuery Committed trimmed search query.
+ * @returns {object} Catalog list, enrollment data, loading/error state, pagination totals, and local removal helper.
+ */
 export const useCatalogData = ({
   userToken,
   isStudent,

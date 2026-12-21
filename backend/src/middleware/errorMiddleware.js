@@ -1,3 +1,8 @@
+/**
+ * @file Express global error-handling middleware normalizing Multer errors and
+ * separating operational responses from unexpected server failures.
+ */
+
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const sanitizeUrlForLog = require('../utils/sanitizeUrlForLog');
@@ -10,6 +15,13 @@ const isMulterBadRequestCode = (code) =>
 const formatMulterBadRequest = (err) =>
     new AppError(err.message || 'Invalid multipart upload payload.', 400);
 
+/**
+ * Converts Multer upload limit errors into operational `AppError` instances with
+ * appropriate HTTP status codes (413 for size limit, 400 for malformed field counts).
+ *
+ * @param {Error & { name?: string, code?: string }} err
+ * @returns {Error}
+ */
 const normalizeMulterError = (err) => {
     if (err?.name !== 'MulterError') return err;
     if (err.code === 'LIMIT_FILE_SIZE') {
@@ -21,6 +33,15 @@ const normalizeMulterError = (err) => {
     return err;
 };
 
+/**
+ * In production, exposes messages only for `err.isOperational` errors; unexpected
+ * errors are logged with sanitized URLs and masked behind a generic 500 payload.
+ *
+ * @param {Error & { isOperational?: boolean, statusCode?: number, status?: string }} err
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {import("express").Response}
+ */
 const sendProductionError = (err, req, res) => {
     if (err.isOperational) {
         return res.status(err.statusCode).json({
@@ -45,6 +66,17 @@ const sendProductionError = (err, req, res) => {
     });
 };
 
+/**
+ * Global Express error handler. Delegates to Express's default handler if headers
+ * were already sent; otherwise returns full diagnostics in development or delegates
+ * to `sendProductionError` in all other environments.
+ *
+ * @param {Error & { statusCode?: number, status?: string }} err
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {import("express").Response|void}
+ */
 const globalErrorHandler = (err, req, res, next) => {
     if (res.headersSent) {
         return next(err);

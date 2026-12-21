@@ -1,3 +1,8 @@
+/**
+ * @file Reusable form subcomponents for instructor grading decisions, score/feedback inputs,
+ * and the selected student submission header.
+ */
+
 import React from 'react';
 import { User } from '@phosphor-icons/react';
 import {
@@ -111,6 +116,21 @@ const FeedbackField = ({ isResubmit, saving, feedback, onFeedbackChange, t }) =>
   </div>
 );
 
+/**
+ * Renders the grading decision radio group, conditional score field, and feedback textarea.
+ * When `resubmit_requested` is active, the score input is hidden because resubmission clears the score.
+ * @param {object} props - Component props.
+ * @param {'graded'|'resubmit_requested'} props.decision - Active grading decision.
+ * @param {string} props.scoreInput - Controlled numeric score input value.
+ * @param {string} props.feedback - Controlled feedback text.
+ * @param {number} props.maxPoints - Upper bound for the score input.
+ * @param {boolean} props.saving - Disables controls while saving.
+ * @param {Function} props.onDecisionChange - Callback for decision changes.
+ * @param {Function} props.onScoreChange - Callback for score edits.
+ * @param {Function} props.onFeedbackChange - Callback for feedback edits.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Grading decision form fields.
+ */
 export const GradingDecisionFields = ({
   decision,
   scoreInput,
@@ -192,6 +212,14 @@ const StudentHeaderBadges = ({ submission, statusMeta, t }) => (
   </div>
 );
 
+/**
+ * Displays the selected student's identity, grading audit line (when graded), and status badges.
+ * @param {object} props - Component props.
+ * @param {object} props.submission - Submission record being reviewed.
+ * @param {string} props.lang - Active UI locale code.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement} Selected student header summary.
+ */
 export const SelectedStudentHeader = ({ submission, lang, t }) => {
   const statusMeta = getSubmissionStatusMeta(submission.status);
   const studentName = submission.student?.name || t('grading.unknownStudent');

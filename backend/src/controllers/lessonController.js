@@ -1,3 +1,8 @@
+/**
+ * @file Lesson CRUD HTTP handlers with parent-module ownership verification,
+ * media attachment lifecycle management, and governance-locked writes.
+ */
+
 const mongoose = require('mongoose');
 const Lesson = require('../models/Lesson');
 const Module = require('../models/Module');
@@ -42,6 +47,13 @@ const verifyModuleCourseOwnership = async (mod, user) => {
     return isOwnedCourse(course, user._id) ? null : { status: 403, message: UNAUTHORIZED_MSG };
 };
 
+/**
+ * Validates the optional parent module for lesson creation; only admins may create detached lessons.
+ *
+ * @param {string|undefined} moduleId
+ * @param {import("mongoose").Document} user
+ * @returns {Promise<{ mod?: import("mongoose").Document|null, error?: { status: number, message: string } }>}
+ */
 const authorizeLessonParentModule = async (moduleId, user) => {
     if (!moduleId) {
         return isAdminRole(user.role) ? { mod: null } : { error: { status: 403, message: UNAUTHORIZED_MSG } };
@@ -113,9 +125,17 @@ const executeLessonCreate = async (req) => {
     return { status: 201, lesson };
 };
 
-// Create Lesson
+/**
+ * Creates a lesson, links it to its parent module, and attaches validated media assets
+ * under `withSuperAdminLock`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const createLesson = async (req, res) => {
     try {
+        // Serialize against course ownership transfers and module/course deletion.
         const outcome = await withSuperAdminLock(() => executeLessonCreate(req));
         if (outcome.status !== 201) {
             return sendLessonOutcome(res, outcome);
@@ -132,7 +152,13 @@ const createLesson = async (req, res) => {
     }
 };
 
-// Get All Lessons
+/**
+ * Lists all lessons with populated public video and attachment metadata.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<void>}
+ */
 const getLessons = async (req, res) => {
     try {
         const lessons = await Lesson.find().populate(LESSON_MEDIA_POPULATE);
@@ -143,7 +169,13 @@ const getLessons = async (req, res) => {
     }
 };
 
-// Get Lesson By ID
+/**
+ * Fetches a single lesson by ID with populated public video and attachment metadata.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response|void>}
+ */
 const getLessonById = async (req, res) => {
     try {
         const lesson = await Lesson.findById(req.params.id).populate(LESSON_MEDIA_POPULATE);
@@ -163,6 +195,13 @@ const isClearedModuleError = (requestedModule, currentModuleId) => {
     return false;
 };
 
+/**
+ * Rejects attempts to move an existing lesson to a different module or detach it.
+ *
+ * @param {string|null|undefined} requestedModule
+ * @param {import("mongoose").Types.ObjectId|null} currentModuleId
+ * @returns {string|null} Validation error message, or `null` when unchanged.
+ */
 const validateLessonModuleUnchanged = (requestedModule, currentModuleId) => {
     if (requestedModule === undefined) return null;
     if (requestedModule === null || requestedModule === "") {
@@ -205,6 +244,14 @@ const moduleCoursesAllOwned = async (mod, actorId) => {
     return courses.every((course) => isOwnedCourse(course, actorId));
 };
 
+/**
+ * Verifies a non-admin caller owns every course referencing every module that holds the lesson.
+ * Checking all holders prevents mutating a lesson shared with another instructor's course.
+ *
+ * @param {import("mongoose").Document} actor
+ * @param {import("mongoose").Document} lesson
+ * @returns {Promise<boolean>}
+ */
 const assertCallerCanMutateLesson = async (actor, lesson) => {
     if (isAdminRole(actor.role)) return true;
     const holders = await collectLessonHolderModules(lesson);
@@ -254,7 +301,13 @@ const executeLessonUpdate = async (req) => {
     return { status: 200, lesson };
 };
 
-// Update Lesson
+/**
+ * Updates lesson fields and reconciles attached media assets under `withSuperAdminLock`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const updateLesson = async (req, res) => {
     try {
         if (!isValidObjectId(req.params.id)) {
@@ -292,7 +345,14 @@ const executeLessonDelete = async (req) => {
     return { status: 200 };
 };
 
-// Delete Lesson
+/**
+ * Deletes a lesson, cleans up progress and module references, and stages its media for deletion
+ * under `withSuperAdminLock`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const deleteLesson = async (req, res) => {
     try {
         if (!isValidObjectId(req.params.id)) {

@@ -1,3 +1,7 @@
+/**
+ * @file Quiz and assignment list items, subsections, and course-final assessment card for the curriculum sidebar.
+ */
+
 import React from 'react';
 import {
   CheckCircle,
@@ -146,6 +150,20 @@ const QuizMetaLine = ({ quiz, canManage, isStudent, formatCount, t }) => {
   );
 };
 
+/**
+ * Renders a single quiz row with status icon, question/duration metadata, draft indicator, and student score badge.
+ *
+ * @param {object} props Component props.
+ * @param {object} props.quiz Quiz summary object.
+ * @param {string|null} props.selectedQuizId Currently selected quiz ID.
+ * @param {boolean} props.passed Whether the student has passed this quiz.
+ * @param {boolean} props.canManage Whether draft badges are visible.
+ * @param {boolean} props.isStudent Whether student attempt badges are visible.
+ * @param {Function} props.onSelectQuiz Callback invoked with the quiz ID.
+ * @param {Function} props.formatCount Count formatter callback receiving `(count, unit)`.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Quiz list item.
+ */
 export const QuizListItem = ({
   quiz,
   selectedQuizId,
@@ -276,6 +294,21 @@ const AssignmentMetaLine = ({
   </>
 );
 
+/**
+ * Renders a single assignment row with status icon, points, pending-grading count, draft badge, and student status pill.
+ *
+ * @param {object} props Component props.
+ * @param {object} props.assignment Assignment summary object.
+ * @param {string|null} props.selectedAssignmentId Currently selected assignment ID.
+ * @param {boolean} props.completed Whether the assignment counts as completed.
+ * @param {boolean} props.resubmitRequested Whether resubmission has been requested.
+ * @param {boolean} props.canManage Whether staff badges (draft, pending grading) are visible.
+ * @param {boolean} props.isStudent Whether student submission badges are visible.
+ * @param {Function} props.onSelectAssignment Callback invoked with the assignment ID.
+ * @param {Function} props.formatCount Count formatter callback receiving `(count, unit)`.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element} Assignment list item.
+ */
 export const AssignmentListItem = ({
   assignment,
   selectedAssignmentId,
@@ -316,6 +349,22 @@ export const AssignmentListItem = ({
   );
 };
 
+/**
+ * Renders the sidebar quizzes subsection for a module or course finals, hiding when empty for non-managers.
+ *
+ * @param {object} props Component props.
+ * @param {Array<object>} props.quizzes Ordered quizzes in this section.
+ * @param {string|null} props.selectedQuizId Active quiz ID.
+ * @param {Function} props.isQuizPassed Predicate checking pass state by quiz ID.
+ * @param {boolean} props.canManage Whether add controls and empty sections are shown.
+ * @param {boolean} props.isStudent Whether student status badges are shown.
+ * @param {Function} props.onSelectQuiz Quiz selection handler.
+ * @param {Function} props.onAddQuiz Add-quiz handler receiving `moduleId`.
+ * @param {string|null} props.moduleId Owning module ID, or `null` for course-final quizzes.
+ * @param {Function} props.formatCount Count formatter callback receiving `(count, unit)`.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element|null} Quizzes subsection, or `null` when hidden.
+ */
 export const SidebarQuizzesSubsection = ({
   quizzes,
   selectedQuizId,
@@ -361,6 +410,7 @@ export const SidebarQuizzesSubsection = ({
 
 const isCompletedSubStatus = (status) => status === 'submitted' || status === 'graded';
 
+// Merge cached progress flags with embedded submission status, letting resubmit_requested take precedence.
 const resolveAssignmentFlags = ({
   assignment,
   isAssignmentCompleted,
@@ -376,6 +426,23 @@ const resolveAssignmentFlags = ({
   return { aId, resubmitRequested, completed };
 };
 
+/**
+ * Renders the sidebar assignments subsection for a module or course finals, hiding when empty for non-managers.
+ *
+ * @param {object} props Component props.
+ * @param {Array<object>} props.assignments Ordered assignments in this section.
+ * @param {string|null} props.selectedAssignmentId Active assignment ID.
+ * @param {Function} props.isAssignmentCompleted Predicate checking completion state by assignment ID.
+ * @param {Function} props.isAssignmentResubmitRequested Predicate checking pending resubmission by assignment ID.
+ * @param {boolean} props.canManage Whether add controls and empty sections are shown.
+ * @param {boolean} props.isStudent Whether student submission badges are shown.
+ * @param {Function} props.onSelectAssignment Assignment selection handler.
+ * @param {Function} props.onAddAssignment Add-assignment handler receiving `moduleId`.
+ * @param {string|null} props.moduleId Owning module ID, or `null` for course-final assignments.
+ * @param {Function} props.formatCount Count formatter callback receiving `(count, unit)`.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element|null} Assignments subsection, or `null` when hidden.
+ */
 export const SidebarAssignmentsSubsection = ({
   assignments,
   selectedAssignmentId,
@@ -504,6 +571,27 @@ const CourseFinalBody = ({
   );
 };
 
+/**
+ * Renders the course-final assessments card grouping quizzes and assignments with `module === null`.
+ *
+ * @param {object} props Component props.
+ * @param {Array<object>} props.quizzes Course-final quizzes.
+ * @param {Array<object>} props.assignments Course-final assignments.
+ * @param {string|null} props.selectedQuizId Active quiz ID.
+ * @param {string|null} props.selectedAssignmentId Active assignment ID.
+ * @param {Function} props.isQuizPassed Predicate checking quiz pass state by ID.
+ * @param {Function} props.isAssignmentCompleted Predicate checking assignment completion by ID.
+ * @param {Function} props.isAssignmentResubmitRequested Predicate checking pending resubmission by ID.
+ * @param {boolean} props.canManage Whether add buttons and an empty card placeholder are shown.
+ * @param {boolean} props.isStudent Whether student status badges are shown.
+ * @param {Function} props.onSelectQuiz Quiz selection handler.
+ * @param {Function} props.onSelectAssignment Assignment selection handler.
+ * @param {Function} props.onAddQuiz Add-quiz handler called with `null` for course-final placement.
+ * @param {Function} props.onAddAssignment Add-assignment handler called with `null` for course-final placement.
+ * @param {Function} props.formatCount Count formatter callback receiving `(count, unit)`.
+ * @param {Function} props.t Translation function.
+ * @returns {JSX.Element|null} Course-final card, or `null` when empty and user cannot manage.
+ */
 export const CourseFinalAssessmentsCard = ({
   quizzes,
   assignments,

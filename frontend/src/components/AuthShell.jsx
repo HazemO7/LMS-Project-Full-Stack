@@ -1,9 +1,24 @@
+/**
+ * @file Split two-column layout shell for authentication pages (login, register, password reset).
+ */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { useLanguage } from '../context/LanguageContext';
 import { BrandMark } from './BrandMark';
 
+/**
+ * Renders the branded left aside panel alongside the authentication form card.
+ *
+ * @param {object} props - Component props.
+ * @param {string} props.title - Primary heading displayed above the form.
+ * @param {string} props.subtitle - Supporting subtitle below the heading.
+ * @param {string} props.asideTitle - Heading inside the dark branded aside panel.
+ * @param {string} props.asideBody - Descriptive copy inside the aside panel.
+ * @param {string[]} [props.asidePoints=[]] - Optional bullet highlights rendered below the aside body.
+ * @param {React.ReactNode} props.children - Form content rendered inside the card body.
+ * @returns {React.ReactElement} Two-column auth layout wrapper.
+ */
 export const AuthShell = ({ title, subtitle, asideTitle, asideBody, asidePoints = [], children }) => {
   const { t } = useLanguage();
 

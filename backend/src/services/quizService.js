@@ -1,3 +1,7 @@
+/**
+ * @file Quiz CRUD, attempt lifecycle, lazy expiration, and optimistic attempt-lock service.
+ */
+
 const Course = require("../models/Course");
 const Module = require("../models/Module");
 const Enrollment = require("../models/Enrollment");
@@ -23,6 +27,7 @@ const {
 const { deleteQuizWithAttempts } = require("./assessmentCleanupService");
 const AppError = require("../utils/AppError");
 
+// Buffer past expiresAt to absorb transit latency/clock skew before auto-expiring attempts.
 const GRACE_WINDOW_MS = 30_000;
 const QUIZ_LIST_PROJECTION =
     "course module order title description questions._id totalPoints timeLimitMinutes passingScore maxAttempts shuffleQuestions isPublished hasAttempts createdAt updatedAt";
@@ -155,6 +160,7 @@ const buildOverdueAttemptFilter = ({ courseId, studentId, quizId }) => {
 };
 
 const expireSingleOverdueAttempt = async (item) => {
+    // Guard on status="in_progress" so lazy expiry never overwrites a concurrent submission.
     const updated = await QuizAttempt.findOneAndUpdate(
         { _id: item._id, status: "in_progress" },
         { $set: buildExpiredAttemptUpdate(item.expiresAt) },
@@ -164,7 +170,10 @@ const expireSingleOverdueAttempt = async (item) => {
 };
 
 /**
- * Lazily expires overdue in_progress attempts past expiresAt + 30s grace window.
+ * Lazily expires overdue `in_progress` attempts past `expiresAt + 30s` grace window.
+ *
+ * @param {{ courseId?: import("mongoose").Types.ObjectId, studentId?: import("mongoose").Types.ObjectId, quizId?: import("mongoose").Types.ObjectId }} [params={}]
+ * @returns {Promise<number>} Count of attempts transitioned to `"expired"`.
  */
 const expireOverdueAttemptsForStudent = async ({ courseId, studentId, quizId } = {}) => {
     if (!studentId) return 0;
@@ -274,6 +283,14 @@ const listQuizzesForStudent = async (course, studentId) => {
     }));
 };
 
+/**
+ * Lists course quizzes with manager attempt counts or student attempt summaries (triggering lazy expiry).
+ *
+ * @param {string|import("mongoose").Types.ObjectId} courseId - Course identifier.
+ * @param {{ _id: string|import("mongoose").Types.ObjectId }} user - Authenticated request user.
+ * @returns {Promise<Array<object>>} Role-appropriate quiz list.
+ * @throws {AppError} 400/401/403/404 on invalid ID, missing course, or denied access.
+ */
 const listCourseQuizzes = async (courseId, user) => {
     assertValidObjectId(courseId, "course ID");
     const course = await loadCourseOrFail(courseId);
@@ -324,6 +341,14 @@ const getQuizDetailForStudent = async (quiz, course, studentId) => {
     };
 };
 
+/**
+ * Returns full quiz detail for managers or published metadata + attempt history for enrolled students.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} quizId - Quiz identifier.
+ * @param {{ _id: string|import("mongoose").Types.ObjectId }} user - Authenticated request user.
+ * @returns {Promise<object>} Role-projected quiz detail.
+ * @throws {AppError} 400/401/403/404 on invalid ID, missing resource, or denied access.
+ */
 const getQuizDetail = async (quizId, user) => {
     assertValidObjectId(quizId, "quiz ID");
     const quiz = await loadQuizOrFail(quizId);
@@ -339,6 +364,14 @@ const getQuizDetail = async (quizId, user) => {
     throw new AppError("Access denied", 403);
 };
 
+/**
+ * Creates a validated quiz inside the super-admin governance lock.
+ *
+ * @param {object} body - Quiz creation payload containing `course`, `questions`, and settings.
+ * @param {string|import("mongoose").Types.ObjectId} userId - Requesting manager user ID.
+ * @returns {Promise<object>} Created Quiz document.
+ * @throws {AppError} 400/403/404 when validation, ownership, or module checks fail.
+ */
 const createQuiz = (body, userId) => {
     validateQuizQuestions(body.questions);
     return withSuperAdminLock(async () => {
@@ -375,6 +408,7 @@ const buildQuizUpdateSet = async (body, course) => {
 };
 
 const applyQuizUpdate = async ({ quizId, updateSet, isStructuralEdit }) => {
+    // Freeze questions and passingScore once any attempt begins so grades remain consistent.
     const filter = isStructuralEdit ? { _id: quizId, hasAttempts: false } : { _id: quizId };
     const updated = await Quiz.findOneAndUpdate(
         filter,
@@ -389,6 +423,15 @@ const applyQuizUpdate = async ({ quizId, updateSet, isStructuralEdit }) => {
     throw new AppError("Quiz not found", 404);
 };
 
+/**
+ * Updates quiz metadata or structural fields (blocked with 409 once `hasAttempts` is true).
+ *
+ * @param {string|import("mongoose").Types.ObjectId} quizId - Quiz identifier.
+ * @param {object} body - Partial quiz update payload.
+ * @param {string|import("mongoose").Types.ObjectId} userId - Requesting manager user ID.
+ * @returns {Promise<object>} Updated Quiz document.
+ * @throws {AppError} 400/403/404/409 on validation, authorization, missing quiz, or locked structural edit.
+ */
 const updateQuiz = (quizId, body, userId) => {
     assertValidObjectId(quizId, "quiz ID");
     if (body.questions !== undefined) {
@@ -408,6 +451,14 @@ const updateQuiz = (quizId, body, userId) => {
     });
 };
 
+/**
+ * Deletes a quiz and its associated attempts under the super-admin lock.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} quizId - Quiz identifier.
+ * @param {string|import("mongoose").Types.ObjectId} userId - Requesting manager user ID.
+ * @returns {Promise<void>}
+ * @throws {AppError} 400/403/404 when invalid, unauthorized, or missing.
+ */
 const deleteQuiz = (quizId, userId) => {
     assertValidObjectId(quizId, "quiz ID");
     return withSuperAdminLock(async () => {
@@ -425,6 +476,13 @@ const buildInProgressAttemptResponse = (attempt, questions) => ({
     serverNow: new Date().toISOString(),
 });
 
+/**
+ * Optimistically locks a published quiz (`hasAttempts: true`) and increments `__v` before attempt creation.
+ *
+ * @param {import("mongoose").Types.ObjectId} quizId - Quiz identifier.
+ * @returns {Promise<object>} Locked Quiz document with incremented `__v`.
+ * @throws {AppError} 403 if unpublished, 404 if deleted.
+ */
 const claimQuizForAttempt = async (quizId) => {
     const lockedQuiz = await Quiz.findOneAndUpdate(
         { _id: quizId, isPublished: true },
@@ -449,6 +507,14 @@ const computeNextAttemptNumber = async (quizId, studentId) => {
 const computeAttemptExpiresAt = (startedAt, timeLimitMinutes) =>
     timeLimitMinutes ? new Date(startedAt.getTime() + timeLimitMinutes * 60_000) : null;
 
+/**
+ * Releases the `hasAttempts` lock if no attempt document exists and `__v` still matches this claim.
+ *
+ * @param {import("mongoose").Types.ObjectId} quizId - Quiz identifier.
+ * @param {boolean} wasUnlocked - True only when this caller flipped `hasAttempts` from false to true.
+ * @param {number} claimedVersion - `__v` value returned by `claimQuizForAttempt`.
+ * @returns {Promise<void>}
+ */
 const releaseUnusedAttemptLock = async (quizId, wasUnlocked, claimedVersion) => {
     if (!wasUnlocked) return;
     if (await QuizAttempt.exists({ quiz: quizId })) return;
@@ -458,6 +524,7 @@ const releaseUnusedAttemptLock = async (quizId, wasUnlocked, claimedVersion) => 
     ).catch(() => {});
 };
 
+// Touch Enrollment.updatedAt to detect concurrent unenrollment before inserting the attempt.
 const fenceEnrollmentForAttempt = async ({ courseId, studentId, quizId, wasUnlocked, claimedVersion }) => {
     const fenced = await Enrollment.updateOne(
         { user: studentId, course: courseId },
@@ -482,6 +549,7 @@ const insertAttemptWithRecovery = async ({ lockedQuiz, courseId, studentId, wasU
             startedAt,
             expiresAt: computeAttemptExpiresAt(startedAt, lockedQuiz.timeLimitMinutes),
             totalPoints: lockedQuiz.totalPoints,
+            // Snapshot passingScore so attempt grading stays faithful to the terms when started.
             passingScoreSnapshot: lockedQuiz.passingScore,
         });
     } catch (error) {
@@ -497,6 +565,7 @@ const resolveIntegrityError = ({ quizExists, activeUserExists, enrolled }) => {
     return null;
 };
 
+// Re-verify quiz, active account, and enrollment post-insert to close non-transactional TOCTOU windows.
 const verifyPostInsertIntegrity = async ({ attempt, quizId, courseId, studentId, wasUnlocked, claimedVersion }) => {
     const [quizExists, activeUserExists, enrolled] = await Promise.all([
         Quiz.exists({ _id: quizId }),
@@ -557,8 +626,17 @@ const createNewStudentAttempt = async (quiz, courseId, studentId) => {
     return buildInProgressAttemptResponse(attempt, lockedQuiz.questions);
 };
 
+/**
+ * Resumes an active student attempt (200) or creates a new locked attempt (201).
+ *
+ * @param {string|import("mongoose").Types.ObjectId} quizId - Target quiz identifier.
+ * @param {string|import("mongoose").Types.ObjectId} userId - Authenticated student ID.
+ * @returns {Promise<{ statusCode: number, data: object }>} Active attempt payload and stripped questions.
+ * @throws {AppError} 400/401/403/404 when ineligible, unpublished, unenrolled, or attempt cap reached.
+ */
 const startQuizAttempt = (quizId, userId) => {
     assertValidObjectId(quizId, "quiz ID");
+    // Serialize start requests per (quiz, student) so only one in_progress attempt can exist.
     return withGovernanceLock(`quiz_attempt:${quizId}:${userId}`, async () => {
         const actor = await resolveActiveStudent(userId);
         const quiz = await loadQuizOrFail(quizId);
@@ -599,6 +677,14 @@ const refreshInProgressAttempt = async (attempt, courseId, quizId) => {
     return refreshed;
 };
 
+/**
+ * Fetches an attempt for its owning student or a course manager, lazily expiring overdue active attempts.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} attemptId - QuizAttempt identifier.
+ * @param {{ _id: string|import("mongoose").Types.ObjectId }} user - Authenticated request user.
+ * @returns {Promise<object>} Stripped active attempt or finalized attempt projected by reveal eligibility.
+ * @throws {AppError} 400/401/403/404 on invalid ID, missing attempt, or unauthorized access.
+ */
 const getQuizAttempt = async (attemptId, user) => {
     assertValidObjectId(attemptId, "attempt ID");
     const initialAttempt = await QuizAttempt.findById(attemptId);
@@ -655,6 +741,7 @@ const isAttemptPastGraceWindow = (attempt, now) => {
 
 const buildSubmissionUpdateSet = (attempt, quiz, answers) => {
     const now = new Date();
+    // Submissions arriving past expiresAt + grace window auto-expire with zero score at expiresAt.
     if (isAttemptPastGraceWindow(attempt, now)) {
         return buildExpiredAttemptUpdate(attempt.expiresAt);
     }
@@ -665,6 +752,15 @@ const buildSubmissionUpdateSet = (attempt, quiz, answers) => {
     };
 };
 
+/**
+ * Finalizes an `in_progress` attempt by grading answers or lazily expiring it past the grace window.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} attemptId - QuizAttempt identifier.
+ * @param {Array<object>} answers - Submitted student answers.
+ * @param {string|import("mongoose").Types.ObjectId} userId - Authenticated student ID.
+ * @returns {Promise<{ attempt: object, canRevealAnswers: boolean }>}
+ * @throws {AppError} 400/401/403/404/409 when invalid, unauthorized, missing, or already finalized.
+ */
 const submitQuizAttempt = (attemptId, answers, userId) => {
     assertValidObjectId(attemptId, "attempt ID");
     return runOptionalTransaction(async () => {

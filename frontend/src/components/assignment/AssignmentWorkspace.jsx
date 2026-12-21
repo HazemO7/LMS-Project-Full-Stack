@@ -1,3 +1,8 @@
+/**
+ * @file Course player workspace for viewing an assignment prompt and rendering
+ * either the instructor grading panel or the student submission panel.
+ */
+
 import React from 'react';
 import {
   ArrowLeft,
@@ -269,6 +274,25 @@ const AssignmentContentBody = ({
   );
 };
 
+/**
+ * Displays assignment instructions, metadata, attachments, role-specific submission/grading panels, and item navigation.
+ * @param {object} props - Component props.
+ * @param {string} props.assignmentId - Assignment identifier to load.
+ * @param {string} props.courseId - Owning course ID (passed to student file uploader).
+ * @param {string} [props.moduleTitle] - Module label; defaults to course-final title when omitted.
+ * @param {boolean} props.canManage - True for course instructors/admins (shows edit/delete and grading panel).
+ * @param {boolean} props.isStudent - True for enrolled students (shows submission panel).
+ * @param {{sessionReady: boolean, mediaError: string|null}} [props.mediaSession] - Cookie-backed media session state.
+ * @param {number} [props.refreshVersion=0] - External counter incremented to force reload after modal edits.
+ * @param {string} [props.initialSubmissionId] - Optional deep-linked submission ID for instructor grading.
+ * @param {Function} [props.onInvalidSubmission] - Called when a deep-linked submission ID does not exist.
+ * @param {{prevItem: object|null, nextItem: object|null, onSelectItem: Function}} props.navigation - Adjacent curriculum navigation.
+ * @param {object} props.actions - Workspace callbacks (`onEditAssignment`, `onDeleteAssignment`, `onAssignmentStateChanged`, `onRefreshProgress`).
+ * @param {Function} props.t - Translation function.
+ * @param {Function} props.formatCount - Pluralized counter formatter.
+ * @param {Function} props.tServer - Server error translator.
+ * @returns {React.ReactElement} Rendered assignment workspace.
+ */
 export const AssignmentWorkspace = (props) => {
   const {
     assignmentId,

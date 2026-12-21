@@ -1,3 +1,8 @@
+/**
+ * @file Data-loading hook for the assignment workspace, guarding against stale
+ * responses and syncing parent sidebar/progress state after submissions or grading.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { assignmentsAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -12,6 +17,7 @@ const getErrorMessage = (err) => (err && err.message) || 'Failed to load assignm
 
 const unwrapAssignment = (res) => (res && res.data) || res;
 
+// Monotonic request ID prevents slower earlier fetches from overwriting newer assignment loads.
 const isRequestActive = (isCancelled, mountedRef, reqIdRef, reqId) => {
   if (isCancelled() || !mountedRef.current) return false;
   return reqIdRef.current === reqId;
@@ -74,6 +80,12 @@ const useActionsRef = (actions) => {
 
 /**
  * Loads full assignment details and coordinates student submission & instructor grading refreshes.
+ * @param {object} params - Hook parameters.
+ * @param {string} params.assignmentId - Assignment identifier to load.
+ * @param {number} params.refreshVersion - External reload trigger counter.
+ * @param {{onAssignmentStateChanged: Function, onRefreshProgress: Function}} params.actions - Parent callbacks.
+ * @param {Function} params.t - Translation function.
+ * @returns {{assignment: object|null, loading: boolean, reloadError: string, retryLoad: Function, handleSubmissionSaved: Function, handleGraded: Function}} Workspace state and handlers.
  */
 export const useAssignmentWorkspace = ({ assignmentId, refreshVersion, actions, t }) => {
   const { addToast } = useToast();

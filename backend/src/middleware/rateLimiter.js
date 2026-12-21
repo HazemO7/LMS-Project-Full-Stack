@@ -1,3 +1,8 @@
+/**
+ * @file Express rate limiters for auth endpoints, file uploads, media sessions,
+ * and gradebook CSV exports.
+ */
+
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 
 // Forgot Password: 5 requests per hour per IP
@@ -36,6 +41,13 @@ const loginLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+/**
+ * Keys authenticated limiters by user ID (so shared NAT/campus IPs do not throttle
+ * unrelated accounts), falling back to `ipKeyGenerator` for unauthenticated requests.
+ *
+ * @param {import("express").Request} req
+ * @returns {string}
+ */
 const userOrIpKeyGenerator = (req) => req.user?._id?.toString() || ipKeyGenerator(req.ip);
 
 // Media upload: 60 requests per 15 minutes per authenticated user

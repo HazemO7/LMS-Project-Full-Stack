@@ -1,5 +1,11 @@
+/**
+ * @file Mongoose model for persistent disk-deletion tombstones retried by the media reaper.
+ */
 const mongoose = require("mongoose");
 
+/**
+ * Schema queuing `storageKey` unlinks so database deletions stay resilient to transient filesystem errors.
+ */
 const pendingDeletionSchema = new mongoose.Schema(
     {
         fileAssetId: {
@@ -33,8 +39,12 @@ const pendingDeletionSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+// Compound index backing `retryPendingDeletions` sweeps for due `pending` records.
 pendingDeletionSchema.index({ status: 1, nextRetryAt: 1 });
 
+/**
+ * Mongoose model for `PendingDeletion` documents.
+ */
 const PendingDeletion = mongoose.model("PendingDeletion", pendingDeletionSchema);
 
 module.exports = PendingDeletion;

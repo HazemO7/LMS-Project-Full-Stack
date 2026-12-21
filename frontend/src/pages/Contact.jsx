@@ -1,3 +1,8 @@
+/**
+ * @file Contact page for route `/contact` (public access).
+ * Provides support contact details and a client-side validated preview inquiry form.
+ */
+
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { EnvelopeSimple, PaperPlaneTilt } from '@phosphor-icons/react';
@@ -6,6 +11,12 @@ import { useToast } from '../context/ToastContext';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
 
+/**
+ * Builds Tailwind input classes reflecting validation state.
+ * @param {boolean} hasError - Whether the field currently has a validation error.
+ * @param {string} [extraClass=''] - Optional layout or alignment utility classes.
+ * @returns {string} Combined class string.
+ */
 const getFieldInputClass = (hasError, extraClass = '') => {
   const stateClass = hasError
     ? 'border-[#DC2626] bg-[#FEF2F2]/30 focus:border-[#DC2626] focus:ring-[#DC2626]/20'
@@ -13,6 +24,12 @@ const getFieldInputClass = (hasError, extraClass = '') => {
   return `w-full rounded-lg border px-3.5 py-2.5 text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 focus:outline-none focus:ring-2 ${extraClass} ${stateClass}`;
 };
 
+/**
+ * Displays support overview alongside the contact form.
+ * @param {Object} props
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Support info panel.
+ */
 const ContactInfoPanel = ({ t }) => (
   <div className="ocean-grid-bg rounded-2xl border border-[#1E6466] p-8 text-white lg:col-span-5">
     <h1 className="font-display text-3xl font-bold tracking-tight text-white">
@@ -34,6 +51,16 @@ const ContactInfoPanel = ({ t }) => (
   </div>
 );
 
+/**
+ * Wraps a labeled form control with accessible validation error output.
+ * @param {Object} props
+ * @param {string} props.id - Target input element id for the label.
+ * @param {string} props.errorId - Element id referenced by `aria-describedby`.
+ * @param {string} props.label - Field label text.
+ * @param {Object} [props.error] - React Hook Form error object for the field.
+ * @param {React.ReactNode} props.children - Form control element.
+ * @returns {JSX.Element} Labeled form field wrapper.
+ */
 const ContactField = ({ id, errorId, label, error, children }) => (
   <div>
     <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
@@ -48,6 +75,15 @@ const ContactField = ({ id, errorId, label, error, children }) => (
   </div>
 );
 
+/**
+ * Renders the contact form fields, validation wiring, and preview notice.
+ * @param {Object} props
+ * @param {Function} props.register - React Hook Form register helper.
+ * @param {Object} props.errors - React Hook Form validation errors map.
+ * @param {Function} props.onSubmit - Form submit handler.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Contact form element.
+ */
 const ContactForm = ({ register, errors, onSubmit, t }) => (
   <form onSubmit={onSubmit} noValidate className="mt-5 space-y-5">
     <div className="grid gap-5 sm:grid-cols-2">
@@ -128,6 +164,10 @@ const ContactForm = ({ register, errors, onSubmit, t }) => (
   </form>
 );
 
+/**
+ * Renders the public Contact page with validated local preview submission.
+ * @returns {JSX.Element} Contact page layout.
+ */
 export const Contact = () => {
   const { t } = useLanguage();
   const { addToast } = useToast();
@@ -136,9 +176,11 @@ export const Contact = () => {
     handleSubmit,
     reset,
     formState: { errors, submitCount },
+  // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
   } = useForm({ shouldFocusError: false });
   const [submitted, setSubmitted] = useState(false);
 
+  // Preview-only handler: acknowledges submission locally without calling a backend endpoint.
   const onSubmit = () => {
     setSubmitted(true);
     addToast(t('contact.sentSuccess'), 'success');

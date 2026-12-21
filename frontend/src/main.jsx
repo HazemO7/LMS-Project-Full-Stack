@@ -1,3 +1,7 @@
+/**
+ * @file Application entry point mounting the root React tree into `#root`.
+ * Wraps `<App />` in `React.StrictMode` for development checks and loads global styles.
+ */
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';

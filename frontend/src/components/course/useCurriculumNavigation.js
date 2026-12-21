@@ -1,3 +1,7 @@
+/**
+ * @file Deterministic assessment sorting/grouping, curriculum flattening, and URL-synced player navigation.
+ */
+
 import { useCallback, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -21,9 +25,19 @@ const compareByOrderThenCreated = (a, b) => {
 };
 
 /**
- * Sorts assessments deterministically by order ascending, then createdAt ascending.
+ * Sorts quizzes deterministically by order ascending, then createdAt ascending.
+ *
+ * @param {Array<object>} [quizzes=[]] Unsorted quiz list.
+ * @returns {Array<object>} New sorted array of quizzes.
  */
 export const sortQuizzes = (quizzes = []) => [...quizzes].sort(compareByOrderThenCreated);
+
+/**
+ * Sorts assignments deterministically by order ascending, then createdAt ascending.
+ *
+ * @param {Array<object>} [assignments=[]] Unsorted assignment list.
+ * @returns {Array<object>} New sorted array of assignments.
+ */
 export const sortAssignments = (assignments = []) => [...assignments].sort(compareByOrderThenCreated);
 
 const addAssessmentToGroup = (byModule, courseFinal, item) => {
@@ -51,9 +65,19 @@ const groupAssessmentsByModule = (items = []) => {
 };
 
 /**
- * Groups quizzes and assignments into per-module buckets and course-final assessments (module === null).
+ * Groups quizzes into per-module buckets and course-final assessments (`module === null`), each sorted by order and creation time.
+ *
+ * @param {Array<object>} [quizzes=[]] Course quizzes.
+ * @returns {{ byModule: Map<string, Array<object>>, courseFinal: Array<object> }} Grouped quiz buckets.
  */
 export const groupQuizzesByModule = (quizzes = []) => groupAssessmentsByModule(quizzes);
+
+/**
+ * Groups assignments into per-module buckets and course-final assessments (`module === null`), each sorted by order and creation time.
+ *
+ * @param {Array<object>} [assignments=[]] Course assignments.
+ * @returns {{ byModule: Map<string, Array<object>>, courseFinal: Array<object> }} Grouped assignment buckets.
+ */
 export const groupAssignmentsByModule = (assignments = []) => groupAssessmentsByModule(assignments);
 
 const toLessonEntry = (lessonObj, mod, moduleId) => {
@@ -137,6 +161,11 @@ const appendModuleEntries = ({ list, mod, quizzesByModule, assignmentsByModule }
 
 /**
  * Flattens course modules (Lessons -> Quizzes -> Assignments) followed by Course Final assessments.
+ *
+ * @param {Array<object>} [modules=[]] Ordered course modules with embedded lesson arrays.
+ * @param {Array<object>} [quizzes=[]] Course quizzes merged into owning modules or appended as course finals.
+ * @param {Array<object>} [assignments=[]] Course assignments merged into owning modules or appended as course finals.
+ * @returns {Array<object>} Unified traversal list matching sidebar display order.
  */
 export const flattenCurriculumItems = (modules = [], quizzes = [], assignments = []) => {
   const quizGroups = groupQuizzesByModule(quizzes);
@@ -236,6 +265,7 @@ const resolveInitialItem = (items, progressData) => {
   return firstPending || items[0];
 };
 
+// Prioritize more specific deep links (assignment -> quiz -> lesson) if multiple query params appear together.
 const findUrlMatchedItem = (items, { urlAssignmentId, urlQuizId, urlLessonId }) => {
   if (items.length === 0) return null;
   const fromAssignment = findItemByTypeAndId(items, 'assignment', urlAssignmentId);
@@ -275,6 +305,7 @@ const getSelectedSubmissionId = (activeItem, urlSelection) => {
 const hasUrlSelection = ({ urlAssignmentId, urlQuizId, urlLessonId }) =>
   Boolean(urlAssignmentId) || Boolean(urlQuizId) || Boolean(urlLessonId);
 
+// Keep the failing query param intact on assessment fetch errors instead of redirecting the user away.
 const isExplicitSelectionBlockedByError = (urlSelection, quizzesError, assignmentsError) => {
   if (urlSelection.urlAssignmentId && assignmentsError) return true;
   if (urlSelection.urlQuizId && quizzesError) return true;
@@ -295,6 +326,7 @@ const shouldStripStraySubmission = (matchedUrlItem, urlSelection) => {
   return !isMatchingUrlAssignment(matchedUrlItem, urlSelection.urlAssignmentId);
 };
 
+// Wait for both assessment lists before auto-pinning so deep links to quizzes/assignments are not overwritten.
 const isAutoPinBlocked = (urlSelection, quizzesLoaded, assignmentsLoaded) => {
   if (urlSelection.urlView === 'gradebook') return true;
   return !quizzesLoaded || !assignmentsLoaded;
@@ -516,6 +548,17 @@ const useCloseGradebookView = (fallbackItem, selectItem, setSearchParams) => {
 
 /**
  * Manages ?view=gradebook, ?lesson=, ?quiz=, ?assignment=, and ?submission= selection and unified Prev/Next traversal.
+ *
+ * @param {object} options Hook options.
+ * @param {Array<object>} [options.modules=[]] Course modules.
+ * @param {Array<object>} [options.quizzes=[]] Course quizzes.
+ * @param {Array<object>} [options.assignments=[]] Course assignments.
+ * @param {object|null} options.progressData Student progress payload used to pick the first incomplete item.
+ * @param {boolean} [options.quizzesLoaded] Whether quizzes have finished their initial fetch.
+ * @param {boolean} [options.assignmentsLoaded] Whether assignments have finished their initial fetch.
+ * @param {string} [options.quizzesError] Error message from quiz loading, guarding URL auto-pinning.
+ * @param {string} [options.assignmentsError] Error message from assignment loading, guarding URL auto-pinning.
+ * @returns {object} Flattened items, active/adjacent items, selected IDs, counts, and navigation actions.
  */
 export const useCurriculumNavigation = ({
   modules = [],

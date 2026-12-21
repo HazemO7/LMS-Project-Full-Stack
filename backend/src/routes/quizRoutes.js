@@ -1,3 +1,7 @@
+/**
+ * @file Quiz and quiz-attempt router mounted at `/api/quizzes`.
+ * Course-scoped quiz listings (`GET /api/courses/:id/quizzes`) live in `courseRoutes.js`.
+ */
 const express = require("express");
 const router = express.Router();
 
@@ -43,4 +47,11 @@ router.delete(
     quizController.deleteQuiz
 );
 
+/**
+ * Express router for `/api/quizzes` management and student attempt lifecycle.
+ * Static `/attempts/*` routes are registered before wildcard `/:id`; middleware chains apply
+ * `protect`, role-based `authorize(...)`, and Joi `validateRequest(...)`.
+ *
+ * @type {import("express").Router}
+ */
 module.exports = router;

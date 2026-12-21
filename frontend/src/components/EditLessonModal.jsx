@@ -1,3 +1,6 @@
+/**
+ * @file Modal form for editing an existing lesson's details, markdown notes, and media resources.
+ */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
@@ -73,6 +76,17 @@ const EditLessonBasicFields = ({ formData, loading, onFieldChange, t }) => (
   </>
 );
 
+/**
+ * Modal dialog for updating an existing lesson and managing its pending media uploads.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.show - Controls modal visibility.
+ * @param {() => void} props.onHide - Callback invoked when closing the modal.
+ * @param {object|null} props.lessonData - Lesson document to hydrate into the form.
+ * @param {string} props.courseId - Owning course identifier used by media uploaders.
+ * @param {(updatedLesson: object) => void} props.onUpdate - Callback receiving the saved lesson.
+ * @returns {React.ReactElement} Lesson editing modal.
+ */
 export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }) => {
   const { t, tServer } = useLanguage();
   const [formData, setFormData] = useState(EMPTY_LESSON_FORM);
@@ -80,6 +94,7 @@ export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [activeUploads, setActiveUploads] = useState({});
+  // Tracks unattached uploads from this edit session so cancelling deletes orphaned files.
   const pendingIdsRef = useRef([]);
   const errorRef = useRef(null);
   const isUploading = Object.values(activeUploads).some(Boolean);
@@ -100,10 +115,12 @@ export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }
   }, [error]);
 
   const handleUploadingChange = useCallback((id, busy) => {
+    // Avoid redundant object allocations when an uploader reports an unchanged status.
     setActiveUploads((prev) => (prev[id] === busy ? prev : { ...prev, [id]: busy }));
   }, []);
 
   const handleClose = () => {
+    // Prevent dismissal while saving or uploading so requests and cleanup remain deterministic.
     if (loading || isUploading) return;
     cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile);
     pendingIdsRef.current = [];
@@ -164,6 +181,7 @@ export const EditLessonModal = ({ show, onHide, lessonData, courseId, onUpdate }
         />
 
         <LessonResourcesEditor
+          // Remount per lesson ID so internal uploader queues reset when switching lessons.
           key={getAssetId(lessonData) || 'empty'}
           courseId={courseId}
           videoSourceType={formData.videoSourceType}

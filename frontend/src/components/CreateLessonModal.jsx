@@ -1,3 +1,6 @@
+/**
+ * @file Modal form for creating a new lesson with markdown notes, video, attachments, and links.
+ */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
@@ -15,6 +18,18 @@ import { useLanguage } from '../context/LanguageContext';
 const INPUT_CLASS =
   'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
 
+/**
+ * Modal dialog allowing course authors to create a lesson within a module.
+ * Tracks newly uploaded FileAsset IDs so orphaned pending uploads are deleted on cancel or drop.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.show - Controls modal visibility and resets form state when false.
+ * @param {() => void} props.onHide - Callback invoked when the modal closes.
+ * @param {string} props.moduleId - Parent module identifier for the new lesson.
+ * @param {string} props.courseId - Owning course identifier passed to media uploaders.
+ * @param {(lesson: object, moduleId: string) => void} props.onLessonCreated - Callback receiving the created lesson.
+ * @returns {React.ReactElement} Lesson creation modal.
+ */
 export const CreateLessonModal = ({
   show,
   onHide,
@@ -28,6 +43,7 @@ export const CreateLessonModal = ({
   const [loading, setLoading] = useState(false);
   const [activeUploads, setActiveUploads] = useState({});
   const [error, setError] = useState('');
+  // Tracks unattached uploads from this session for cleanup if the user cancels or removes them.
   const pendingIdsRef = useRef([]);
   const errorRef = useRef(null);
   const isUploading = Object.values(activeUploads).some(Boolean);
@@ -44,15 +60,18 @@ export const CreateLessonModal = ({
 
   useEffect(() => {
     if (error && errorRef.current) {
+      // Scroll validation or server errors into view inside the scrollable modal body.
       errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [error]);
 
   const handleUploadingChange = useCallback((id, busy) => {
+    // Skip state churn when an uploader reports the same busy flag.
     setActiveUploads((prev) => (prev[id] === busy ? prev : { ...prev, [id]: busy }));
   }, []);
 
   const handleClose = () => {
+    // Block dismissal during saves or active uploads to avoid dangling requests and orphan files.
     if (loading || isUploading) return;
     cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile);
     pendingIdsRef.current = [];
@@ -74,6 +93,7 @@ export const CreateLessonModal = ({
     }
     const resourceError = validateLessonResources({ ...lessonData, t });
     if (resourceError) {
+      // Switch back to the editor tab so a missing notes error is immediately actionable.
       if (!lessonData.content.trim()) setNotesTab('write');
       setError(resourceError);
       return;
@@ -85,6 +105,7 @@ export const CreateLessonModal = ({
       const mediaPayload = buildLessonMediaPayload(lessonData);
       const newLessonRes = await lessonsAPI.create({ ...mediaPayload, module: moduleId });
       const newLesson = newLessonRes.data || newLessonRes;
+      // Preserve only assets actually attached to the saved lesson; delete any replaced uploads.
       const keptIds = new Set([mediaPayload.videoFile, ...mediaPayload.attachments].filter(Boolean));
       cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile, keptIds);
       pendingIdsRef.current = [];

@@ -1,7 +1,11 @@
+/**
+ * @file Mongoose model for graded quizzes with embedded questions and answer options.
+ */
 const mongoose = require("mongoose");
 
 const { ObjectId } = mongoose.Schema.Types;
 
+// Embedded answer choice subdocument; `isCorrect` must be stripped before sending active quizzes to students.
 const quizOptionSchema = new mongoose.Schema({
     text: {
         type: String,
@@ -15,6 +19,7 @@ const quizOptionSchema = new mongoose.Schema({
     },
 });
 
+// Embedded quiz question enforcing integer point weights.
 const quizQuestionSchema = new mongoose.Schema({
     type: {
         type: String,
@@ -49,6 +54,9 @@ const quizQuestionSchema = new mongoose.Schema({
     },
 });
 
+/**
+ * Schema representing a quiz (`maxAttempts: 0` allows unlimited attempts; `hasAttempts` tracks attempt lock-in).
+ */
 const quizSchema = new mongoose.Schema(
     {
         course: {
@@ -131,9 +139,13 @@ const quizSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+// Compound indexes for ordered curriculum listing and student-visible published filtering.
 quizSchema.index({ course: 1, module: 1, order: 1 });
 quizSchema.index({ course: 1, isPublished: 1 });
 
+/**
+ * Mongoose model for `Quiz` documents.
+ */
 const Quiz = mongoose.model("Quiz", quizSchema);
 
 module.exports = Quiz;

@@ -1,8 +1,12 @@
+/**
+ * @file Super-admin audit log viewer with action filtering, responsive table/cards, and JSON metadata toggle.
+ */
 import React from 'react';
 import { AdminPaginationBar } from './AdminPaginationBar';
 import { AUDIT_ACTIONS } from './adminConstants';
 
 const MetadataChips = ({ metadata }) => {
+  // Show a compact preview of up to 3 fields; full payload is available in the expandable <pre>.
   const entries = Object.entries(metadata || {}).slice(0, 3);
   if (entries.length === 0) return <span className="text-xs text-[#4A6F70]">—</span>;
   return (
@@ -68,6 +72,7 @@ const AdminAuditRow = ({ log, isExpanded, onToggleDetails, t }) => {
 };
 
 const AdminAuditCard = ({ log, isExpanded, onToggleDetails, t }) => {
+  // Distinct ID prefix from desktop rows keeps aria-controls targets unique in the DOM.
   const panelId = `audit-mobile-details-${log._id}`;
   return (
     <li className="space-y-2.5 p-4 text-xs">
@@ -140,6 +145,22 @@ const AuditTableBody = ({ loading, logs, expandedIds, onToggleDetails, t }) => {
   ));
 };
 
+/**
+ * Renders the filterable, paginated audit log table (desktop) and card list (mobile).
+ *
+ * @param {object} props - Component props.
+ * @param {object[]} props.logs - Audit log entries for the active page.
+ * @param {boolean} props.loading - Displays skeleton placeholders while fetching.
+ * @param {number} props.page - Current 1-based page number.
+ * @param {number} props.totalPages - Total number of pages.
+ * @param {string} props.actionFilter - Selected action type or `'all'`.
+ * @param {Set<string>} props.expandedIds - Log IDs whose JSON metadata panel is expanded.
+ * @param {(action: string) => void} props.onActionFilterChange - Action filter change handler.
+ * @param {(page: number) => void} props.onPageChange - Page navigation handler.
+ * @param {(logId: string) => void} props.onToggleDetails - Toggles metadata expansion for a row.
+ * @param {(key: string, params?: object) => string} props.t - Translation helper.
+ * @returns {React.ReactElement} Audit logs tab panel.
+ */
 export const AdminAuditLogsTab = ({
   logs, loading, page, totalPages, actionFilter, expandedIds, onActionFilterChange, onPageChange, onToggleDetails, t,
 }) => (

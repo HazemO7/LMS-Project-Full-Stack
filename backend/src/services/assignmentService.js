@@ -1,3 +1,7 @@
+/**
+ * @file Course assignment listing, detail projection, and locked CRUD lifecycle with prompt media rollback.
+ */
+
 const mongoose = require("mongoose");
 const Course = require("../models/Course");
 const Module = require("../models/Module");
@@ -81,6 +85,7 @@ const assertStudentCourseAccess = async (studentId, course) => {
 };
 
 const moduleBelongsToCourse = (mod, course) => {
+    // Support legacy modules whose back-reference `course` is null by checking `course.modules`.
     if (mod.course) return mod.course.equals(course._id);
     return (course.modules || []).some((m) => m.equals(mod._id));
 };
@@ -95,6 +100,13 @@ const assertModuleBelongsToCourse = async (moduleId, course) => {
     return mod._id;
 };
 
+/**
+ * Writes a no-op `updatedAt` touch on the module (and legacy parent course) to conflict with
+ * concurrent detach/move transactions during assignment updates.
+ * @param {Object} mod - Loaded Module document projection.
+ * @param {Object} course - Loaded Course document projection.
+ * @returns {Promise<boolean>} True if membership still matched atomically.
+ */
 const fenceModuleMembership = async (mod, course) => {
     const now = new Date();
     if (mod.course) {
@@ -107,6 +119,13 @@ const fenceModuleMembership = async (mod, course) => {
     return courseRes.matchedCount === 1;
 };
 
+/**
+ * Validates and transaction-fences that `moduleId` belongs to `course`.
+ * @param {string|Object|null} moduleId - Target module ID, or null/empty for ungrouped.
+ * @param {Object} course - Owning Course document.
+ * @returns {Promise<Object|null>} Verified module ObjectId or null.
+ * @throws {AppError} 400 if the module does not exist or does not belong to the course.
+ */
 const fenceModuleBelongsToCourse = async (moduleId, course) => {
     if (!moduleId) return null;
     const mod = await Module.findById(moduleId).select("_id course");
@@ -138,6 +157,13 @@ const isLoadedModuleInCourse = (mod, course) => {
     return moduleBelongsToCourse(mod, course);
 };
 
+/**
+ * Re-checks module membership after updating the assignment to catch non-transactional standalone races.
+ * @param {string|Object} courseId - Course owning the assignment.
+ * @param {string|Object|null} newModuleId - Newly assigned module ID.
+ * @returns {Promise<void>}
+ * @throws {AppError} 409 if the module moved concurrently.
+ */
 const verifyModuleStillInCourse = async (courseId, newModuleId) => {
     if (!newModuleId) return;
     const mod = await Module.findById(newModuleId).select("_id course");
@@ -146,6 +172,12 @@ const verifyModuleStillInCourse = async (courseId, newModuleId) => {
     throw new AppError("Selected module moved concurrently; please retry", 409);
 };
 
+/**
+ * Best-effort restore of the previous assignment document after a post-update verification failure.
+ * @param {string|Object} assignmentId - Assignment ID to restore.
+ * @param {Object} previousAssignment - Snapshot taken before the update.
+ * @returns {Promise<boolean>} True if the previous state was written back.
+ */
 const tryRestorePreviousAssignment = async (assignmentId, previousAssignment) => {
     try {
         const res = await Assignment.updateOne(
@@ -170,6 +202,11 @@ const loadAssignmentOrFail = async (assignmentId) => {
     return assignment;
 };
 
+/**
+ * Aggregates total and pending-grading (`submitted`) submission counts per assignment in a course.
+ * @param {string|Object} courseId - Course ObjectId.
+ * @returns {Promise<Map<string, { submissionCount: number, pendingGradingCount: number }>>} Map keyed by assignment ID string.
+ */
 const aggregateCourseSubmissionCounts = async (courseId) => {
     const rows = await Submission.aggregate([
         { $match: { course: courseId } },
@@ -234,6 +271,13 @@ const listAssignmentsForStudent = async (course, studentId) => {
     }));
 };
 
+/**
+ * Lists assignments for a course tailored to the caller's role (all + counts for managers, published + own summary for students).
+ * @param {string} courseId - Target course ID.
+ * @param {Object} user - Authenticated request user carrying `_id`.
+ * @returns {Promise<Array<Object>>} Role-scoped assignment list.
+ * @throws {AppError} 400 on invalid ID, 401/403 on unauthorized access, or 404 when the course is missing.
+ */
 const listCourseAssignments = async (courseId, user) => {
     assertValidObjectId(courseId, "course ID");
     const course = await loadCourseOrFail(courseId);
@@ -283,6 +327,13 @@ const getAssignmentDetailForManager = async (assignment) => {
     };
 };
 
+/**
+ * Loads a single assignment with role-scoped submission counts or the caller's own submission detail.
+ * @param {string} assignmentId - Target assignment ID.
+ * @param {Object} user - Authenticated request user carrying `_id`.
+ * @returns {Promise<Object>} Populated assignment view tailored to manager or enrolled student.
+ * @throws {AppError} 400 on invalid ID, 401/403 on unauthorized/unpublished access, or 404 when missing.
+ */
 const getAssignmentDetail = async (assignmentId, user) => {
     assertValidObjectId(assignmentId, "assignment ID");
     const assignment = await Assignment.findById(assignmentId).populate("attachments", PUBLIC_FILE_ASSET_FIELDS);
@@ -302,7 +353,15 @@ const getAssignmentDetail = async (assignmentId, user) => {
     throw new AppError("Access denied", 403);
 };
 
+/**
+ * Creates a course assignment under `super_admin_mutation` lock, pre-attaching prompt assets with rollback on failure.
+ * @param {Object} body - Validated assignment creation payload.
+ * @param {string|Object} userId - Authenticated manager user ID.
+ * @returns {Promise<Object>} Newly created assignment populated with public attachment fields.
+ * @throws {AppError} 400/403/404/409 on validation, authorization, or concurrent governance lock failure.
+ */
 const createAssignment = (body, userId) =>
+    // Serialize against course ownership transfers and user deletion via the shared super-admin lock.
     withSuperAdminLock(async () => {
         const actor = await resolveAssignmentManagerActor(userId);
         const course = await loadCourseOrFail(body.course);
@@ -320,6 +379,7 @@ const createAssignment = (body, userId) =>
             maxCount: MAX_PROMPT_ATTACHMENTS,
         });
 
+        // Pre-allocate the ID so prompt FileAssets can bind to this assignment before document creation.
         const assignmentId = new mongoose.Types.ObjectId();
         const newlyAttachedIds = await attachEnrolledAssets({
             ownerField: "assignment",
@@ -349,6 +409,13 @@ const createAssignment = (body, userId) =>
         return assignment;
     });
 
+/**
+ * Prevents lowering `maxPoints` below an already-graded submission's numeric score.
+ * @param {string|Object} assignmentId - Assignment ID being edited.
+ * @param {number|undefined} newMaxPoints - Proposed point cap, if included in the update.
+ * @returns {Promise<void>}
+ * @throws {AppError} 409 if an existing graded score exceeds `newMaxPoints`.
+ */
 const assertMaxPointsAboveGradedScores = async (assignmentId, newMaxPoints) => {
     if (newMaxPoints === undefined) return;
     const highest = await Submission.findOne({
@@ -406,7 +473,16 @@ const attachValidatedPromptAssets = (assignment, validatedAttachmentIds) => {
     });
 };
 
+/**
+ * Compensates a failed assignment update by restoring the previous document (when persisted) before reverting newly attached assets.
+ * @param {Object} params - Rollback state.
+ * @param {Object} params.assignment - Original assignment document before update.
+ * @param {Array<Object>} params.newlyAttachedIds - Prompt FileAsset IDs bound during this attempt.
+ * @param {boolean} params.persisted - Whether `findByIdAndUpdate` committed before throwing.
+ * @returns {Promise<void>}
+ */
 const rollbackFailedAssignmentUpdate = async ({ assignment, newlyAttachedIds, persisted }) => {
+    // Only unbind assets if the prior assignment document is safely in place; otherwise live refs would break.
     const canRevertAssets = !persisted || (await tryRestorePreviousAssignment(assignment._id, assignment));
     if (!canRevertAssets) return;
     await revertNewlyAttachedEnrolledAssets({
@@ -421,6 +497,14 @@ const resolveRetainedPromptAttachmentIds = (validatedAttachmentIds, updated) => 
     return updated.attachments || [];
 };
 
+/**
+ * Attaches new prompt assets, updates the assignment with rollback on error, and stages removed assets only after success.
+ * @param {Object} params - Update execution context.
+ * @param {Object} params.assignment - Original assignment document.
+ * @param {Object} params.updateSet - Validated `$set` fields.
+ * @param {Array<Object>|null} params.validatedAttachmentIds - Replacement attachment IDs, or null if untouched.
+ * @returns {Promise<Object>} Updated assignment populated with public attachment fields.
+ */
 const persistAssignmentUpdateWithRollback = async ({ assignment, updateSet, validatedAttachmentIds }) => {
     const newlyAttachedIds = await attachValidatedPromptAssets(assignment, validatedAttachmentIds);
     let updated = null;
@@ -451,8 +535,17 @@ const persistAssignmentUpdateWithRollback = async ({ assignment, updateSet, vali
     return updated;
 };
 
+/**
+ * Updates an assignment under a per-assignment governance lock, validating ownership, `maxPoints`, module membership, and prompt attachments.
+ * @param {string} assignmentId - Target assignment ID.
+ * @param {Object} body - Partial assignment update payload.
+ * @param {string|Object} userId - Authenticated manager user ID.
+ * @returns {Promise<Object>} Updated and populated assignment document.
+ * @throws {AppError} 400/403/404/409 on validation, authorization, or lock conflict.
+ */
 const updateAssignment = (assignmentId, body, userId) => {
     assertValidObjectId(assignmentId, "assignment ID");
+    // Normalize hex casing so concurrent requests for the same ObjectId contend on one lock key.
     const canonicalId = String(assignmentId).toLowerCase();
     return withGovernanceLock(`assignment:${canonicalId}`, async () => {
         const actor = await resolveAssignmentManagerActor(userId);
@@ -472,6 +565,13 @@ const updateAssignment = (assignmentId, body, userId) => {
     });
 };
 
+/**
+ * Deletes an assignment and cascades its submissions and staged media under the super-admin lock.
+ * @param {string} assignmentId - Target assignment ID.
+ * @param {string|Object} userId - Authenticated manager user ID.
+ * @returns {Promise<void>}
+ * @throws {AppError} 400/403/404/409 on invalid ID, ownership mismatch, missing record, or lock conflict.
+ */
 const deleteAssignment = (assignmentId, userId) => {
     assertValidObjectId(assignmentId, "assignment ID");
     return withSuperAdminLock(async () => {

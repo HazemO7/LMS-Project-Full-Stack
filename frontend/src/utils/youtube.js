@@ -1,3 +1,12 @@
+/**
+ * @file YouTube URL parsing helpers supporting `watch?v=`, `/embed/`, `/shorts/`, and `youtu.be/`.
+ */
+
+/**
+ * Extracts the YouTube video ID from a supported URL, or `''` if invalid or unrecognized.
+ * @param {string | null | undefined} url
+ * @returns {string}
+ */
 export const getYouTubeVideoId = (url) => {
   if (!url) return '';
 
@@ -24,11 +33,21 @@ export const getYouTubeVideoId = (url) => {
   return '';
 };
 
+/**
+ * Builds an embeddable YouTube iframe URL from `url`, or `null` if no video ID is found.
+ * @param {string | null | undefined} url
+ * @returns {string | null}
+ */
 export const getYouTubeEmbedUrl = (url) => {
   const videoId = getYouTubeVideoId(url);
   return videoId ? `https://www.youtube.com/embed/${videoId}` : null;
 };
 
+/**
+ * Detects seeded placeholder video URLs whose ID starts with `placeholder`.
+ * @param {string | null | undefined} url
+ * @returns {boolean}
+ */
 export const isDemoPlaceholderVideo = (url) => {
   const videoId = getYouTubeVideoId(url);
   return Boolean(videoId && videoId.toLowerCase().startsWith('placeholder'));

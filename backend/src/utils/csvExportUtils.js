@@ -1,6 +1,12 @@
+/**
+ * @file CSV serialization, formula-injection neutralization, column disambiguation,
+ * and RFC 5987 filename helpers for gradebook exports.
+ */
 const { buildContentDisposition } = require("./rangePrevalidation");
 
+// UTF-8 BOM ensures Excel opens accented/RTL (e.g., Arabic) student names correctly.
 const UTF8_BOM = "\uFEFF";
+// Leading whitespace followed by spreadsheet formula trigger characters (=, +, -, @, tab, CR).
 const FORMULA_TRIGGER_REGEX = /^[\s]*[=+\-@\t\r]/;
 const MAX_FILENAME_STEM_LENGTH = 136;
 const FILENAME_SUFFIX = "-gradebook.csv";
@@ -14,7 +20,11 @@ const PREFIX_MAP = {
 };
 
 /**
- * Prefixes spreadsheet formula-injection triggers with a leading apostrophe.
+ * Prefixes spreadsheet formula-injection triggers with a leading apostrophe
+ * so Excel/Sheets treat cell contents as literal text.
+ *
+ * @param {*} value - Raw cell or header title value.
+ * @returns {string} Formula-neutralized string value.
  */
 const neutralizeCsvFormula = (value) => {
     const str = String(value ?? "");
@@ -22,7 +32,10 @@ const neutralizeCsvFormula = (value) => {
 };
 
 /**
- * Neutralizes and RFC 4180-quotes a single CSV cell value.
+ * Neutralizes formula triggers and RFC 4180-quotes a single CSV cell value when needed.
+ *
+ * @param {*} value - Raw cell value (`null`/`undefined` render as empty string).
+ * @returns {string} Safe serialized CSV cell.
  */
 const escapeCsvCell = (value) => {
     if (value === null || value === undefined) return "";
@@ -31,7 +44,10 @@ const escapeCsvCell = (value) => {
 };
 
 /**
- * Formats an array of cells into a CRLF-terminated CSV row.
+ * Formats an array of cells into a CRLF-terminated RFC 4180 CSV row.
+ *
+ * @param {Array<*>} cells - Ordered row cell values.
+ * @returns {string} Serialized CSV line ending with `\r\n`.
  */
 const formatCsvRow = (cells) =>
     `${(Array.isArray(cells) ? cells : []).map(escapeCsvCell).join(",")}\r\n`;
@@ -63,7 +79,12 @@ const resolveUniqueAssessmentLabel = (normalizedPrefix, item, pointsKey, seen) =
 };
 
 /**
- * Normalizes prefix, neutralizes raw assessment titles, and appends (#N) suffixes on collisions.
+ * Normalizes prefix, neutralizes raw assessment titles, and appends `(#N)` suffixes on duplicate labels.
+ *
+ * @param {Array<object>} items - Quiz or assignment documents containing `title` and `pointsKey`.
+ * @param {string} prefix - Column label prefix (e.g., `"Quiz"` or `"Assignment"`).
+ * @param {string} pointsKey - Property holding maximum points (e.g., `"totalPoints"` or `"maxPoints"`).
+ * @returns {string[]} Unique formula-safe CSV column headers.
  */
 const disambiguateAssessmentTitles = (items, prefix, pointsKey) => {
     const normalizedPrefix = normalizeAssessmentPrefix(prefix);
@@ -73,6 +94,7 @@ const disambiguateAssessmentTitles = (items, prefix, pointsKey) => {
     );
 };
 
+// Avoid splitting a UTF-16 surrogate pair (e.g., emoji) across the truncation boundary.
 const truncateSurrogateSafe = (str, maxLength) => {
     if (str.length <= maxLength) return str;
     const sliced = str.slice(0, maxLength);
@@ -99,7 +121,10 @@ const buildAsciiFilenameStem = (utf8Stem) => {
 };
 
 /**
- * Builds an RFC 5987 Content-Disposition header value with safe ASCII and UTF-8 CSV filenames.
+ * Builds an RFC 5987 `Content-Disposition` header value with safe ASCII and UTF-8 CSV filenames.
+ *
+ * @param {string} courseTitle - Raw course title used to derive the filename stem.
+ * @returns {string} `attachment; filename="..."; filename*=UTF-8''...` header value.
  */
 const buildGradebookExportFilename = (courseTitle) => {
     const utf8Stem = buildUtf8FilenameStem(courseTitle);

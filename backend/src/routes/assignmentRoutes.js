@@ -1,3 +1,7 @@
+/**
+ * @file Assignment and student submission router mounted at `/api/assignments`.
+ * Course-scoped assignment listings (`GET /api/courses/:id/assignments`) live in `courseRoutes.js`.
+ */
 const express = require("express");
 const router = express.Router();
 
@@ -55,4 +59,11 @@ router.get(
     assignmentController.listSubmissions
 );
 
+/**
+ * Express router for `/api/assignments` CRUD, student submission upserts, and grading.
+ * Middleware chain per route: `protect`, role-based `authorize(...)` (except `GET /:id`, scoped in service),
+ * and Joi `validateRequest(...)` for write payloads.
+ *
+ * @type {import("express").Router}
+ */
 module.exports = router;

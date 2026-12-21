@@ -1,3 +1,8 @@
+/**
+ * @file Student registration page for route `/register` (public access).
+ * Creates a new student account with live password strength checks and redirects to sign in.
+ */
+
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -11,6 +16,10 @@ import { FormErrorSummary } from '../components/ui/FormErrorSummary';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { PasswordStrengthMeter } from '../components/ui/PasswordStrengthMeter';
 
+/**
+ * Renders the student registration form inside AuthShell.
+ * @returns {JSX.Element} Register page layout.
+ */
 export const Register = () => {
   const navigate = useNavigate();
   const { t, tServer } = useLanguage();
@@ -19,6 +28,7 @@ export const Register = () => {
     handleSubmit,
     watch,
     formState: { errors, submitCount },
+  // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
   } = useForm({ shouldFocusError: false });
 
   const [error, setError] = useState('');
@@ -26,6 +36,7 @@ export const Register = () => {
 
   const watchedPassword = watch('password', '');
 
+  // Auto-dismiss transient registration error banners after 6 seconds.
   useEffect(() => {
     if (error) {
       const timer = setTimeout(() => setError(''), 6000);
@@ -37,11 +48,13 @@ export const Register = () => {
     setError('');
     setLoading(true);
     try {
+      // Trim identity fields while forwarding password verbatim so intentional spaces are preserved.
       await authAPI.register({
         name: data.name.trim(),
         email: data.email.trim(),
         password: data.password,
       });
+      // Signal Login to show the confirmation banner instead of auto-authenticating.
       navigate('/login', { state: { registered: true } });
     } catch (err) {
       setError(err.message || 'Registration failed');

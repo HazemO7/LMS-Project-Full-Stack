@@ -1,3 +1,7 @@
+/**
+ * @file Root application component defining the global provider hierarchy,
+ * route table (eager public pages vs lazy-loaded routes), and forced password rotation guard.
+ */
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
@@ -10,9 +14,11 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
+// Eagerly bundle primary entry pages so initial landing and catalog renders avoid lazy waterfalls.
 import { Home } from './pages/Home';
 import { Courses } from './pages/Courses';
 
+// Code-split secondary, auth, and role-gated dashboard routes via named-export wrappers.
 const About = lazy(() =>
   import('./pages/About').then((m) => ({ default: m.About }))
 );
@@ -47,6 +53,10 @@ const InstructorDashboard = lazy(() =>
   import('./pages/InstructorDashboard').then((m) => ({ default: m.InstructorDashboard }))
 );
 
+/**
+ * Spinner fallback rendered while a lazy route chunk is loading.
+ * @returns {React.ReactElement}
+ */
 const RouteFallback = () => {
   const { t } = useLanguage();
   return (
@@ -60,6 +70,10 @@ const RouteFallback = () => {
   );
 };
 
+/**
+ * Catch-all 404 view shown for unmatched routes.
+ * @returns {React.ReactElement}
+ */
 const NotFound = () => {
   const { t } = useLanguage();
   return (
@@ -91,17 +105,33 @@ const NotFound = () => {
   );
 };
 
+/**
+ * Route wrapper that keys `<CourseDetails>` by course ID so switching between
+ * `/course/:id` URLs forces a full remount and clears stale timers, drafts, and media state.
+ * @returns {React.ReactElement}
+ */
 const CourseDetailsRoute = () => {
   const { id } = useParams();
   return <CourseDetails key={id} />;
 };
 
+/**
+ * Checks whether a path stays reachable when `currentUser.mustChangePassword` is set.
+ * @param {string} pathname - Current router pathname.
+ * @returns {boolean} True when the route bypasses the forced password rotation redirect.
+ */
 const isPasswordRotationExemptPath = (pathname) =>
   pathname === '/profile' ||
   pathname === '/forgot-password' ||
   pathname === '/reset-password' ||
   pathname.startsWith('/reset-password/');
 
+/**
+ * Page frame containing skip navigation, navbar, main route outlet, and footer.
+ * Redirects authenticated users flagged with `mustChangePassword` to `/profile`
+ * unless they are already on an exempt path (profile or password reset flow).
+ * @returns {React.ReactElement}
+ */
 const AppShell = () => {
   const { t } = useLanguage();
   const { currentUser } = useAuth();
@@ -185,6 +215,13 @@ const AppShell = () => {
   );
 };
 
+/**
+ * Root application component establishing the fixed provider nesting order:
+ * `ThemeProvider` -> `LanguageProvider` -> `ToastProvider` -> `AuthProvider` -> `Router` -> `AppShell`.
+ * Order matters: `ToastProvider` reads `useLanguage` for dismiss labels, and `AppShell`
+ * reads `useLanguage` and `useAuth` inside the router context.
+ * @returns {React.ReactElement}
+ */
 function App() {
   return (
     <ThemeProvider>

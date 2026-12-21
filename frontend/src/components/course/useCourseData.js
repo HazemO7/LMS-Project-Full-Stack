@@ -1,3 +1,7 @@
+/**
+ * @file Hook that coordinates course detail, quiz, assignment, and student progress loading.
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { coursesAPI } from '../../services/api';
 import {
@@ -45,6 +49,7 @@ const handleCourseLoadFailure = async ({
   quizActions.clearOnDenied();
   assignmentActions.clearOnDenied();
   progressActions.clearOnDenied();
+  // Fall back to the public overview endpoint so the enrollment gate can still display course metadata.
   await loadCourseOverviewFallback({ id, scopeGen, scopeGenRef, coreActions });
 };
 
@@ -58,6 +63,7 @@ const executeCourseFetch = async ({
   progressActions,
 }) => {
   activeCourseIdRef.current = id;
+  // Increment the generation token so responses from superseded course fetches are ignored.
   const scopeGen = ++scopeGenRef.current;
   coreActions.beginFetch();
   quizActions.resetForFetch();
@@ -110,6 +116,12 @@ const useCourseCoreState = () => {
 
 /**
  * Loads course detail, quizzes, assignments, and student progress with per-course ordering.
+ *
+ * @param {object} options Hook options.
+ * @param {string} options.id Route course identifier.
+ * @param {string|undefined} options.currentUserRole Authenticated user's role (`'student'` triggers progress loading).
+ * @param {boolean} options.userLoading Delays fetching until auth identity resolves to avoid wrong-role access errors.
+ * @returns {object} Course state, assessments, progress payload, load/error flags, and refresh/mutation callbacks.
  */
 export const useCourseData = ({ id, currentUserRole, userLoading }) => {
   const scopeGenRef = useRef(0);

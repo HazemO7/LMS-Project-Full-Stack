@@ -1,3 +1,8 @@
+/**
+ * @file Instructor Studio dashboard for route `/instructor`.
+ * Protected for `super_admin`, `admin`, and `instructor` roles; admins can toggle `mine`/`all` scope.
+ */
+
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowsClockwise, ChalkboardTeacher, Plus } from '@phosphor-icons/react';
@@ -9,6 +14,14 @@ import { PendingGradingInbox } from '../components/instructor/PendingGradingInbo
 import { InstructorCoursesPanel } from '../components/instructor/InstructorCoursesPanel';
 import { useInstructorDashboard } from '../components/instructor/useInstructorDashboard';
 
+/**
+ * Toggle button group allowing admins to switch between owned and all courses.
+ * @param {Object} props
+ * @param {'mine'|'all'} props.scope - Active dashboard data scope.
+ * @param {Function} props.onScopeChange - Callback invoked when scope changes.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Scope selector group.
+ */
 const ScopeToggle = ({ scope, onScopeChange, t }) => {
   const mineClass =
     scope === 'mine'
@@ -45,6 +58,18 @@ const ScopeToggle = ({ scope, onScopeChange, t }) => {
   );
 };
 
+/**
+ * Renders the studio hero header with role badge, optional scope toggle, refresh, and create CTA.
+ * @param {Object} props
+ * @param {string} [props.callerRole] - Authenticated user's role key.
+ * @param {boolean} props.canUseAllScope - Whether the caller can inspect all platform courses.
+ * @param {'mine'|'all'} props.scope - Active dashboard scope.
+ * @param {Function} props.onScopeChange - Callback invoked on scope switch.
+ * @param {boolean} props.isRefreshing - Whether dashboard or grading inbox slices are loading.
+ * @param {Function} props.onRefresh - Triggers a refresh across all studio slices.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Instructor studio header section.
+ */
 const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, isRefreshing, onRefresh, t }) => (
   <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
     <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
@@ -97,22 +122,38 @@ const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, is
   </section>
 );
 
+/**
+ * Safely extracts KPI, course, and pagination fields from the dashboard payload.
+ * @param {Object|null} dashboard - Normalized dashboard response.
+ * @returns {{ kpis: Object|null, courses: Array<Object>, pagination: Object|null }} Slice defaults.
+ */
 const getDashboardSlice = (dashboard) => ({
   kpis: dashboard ? dashboard.kpis : null,
   courses: dashboard ? dashboard.courses : [],
   pagination: dashboard ? dashboard.pagination : null,
 });
 
+/**
+ * Safely extracts items and pagination fields from the pending submissions payload.
+ * @param {Object|null} pendingData - Normalized pending grading response.
+ * @returns {{ items: Array<Object>, pagination: Object|null }} Slice defaults.
+ */
 const getPendingSlice = (pendingData) => ({
   items: pendingData ? pendingData.items : [],
   pagination: pendingData ? pendingData.pagination : null,
 });
 
+/**
+ * Renders the Instructor Studio with KPIs, pending grading inbox, and course management list.
+ * @returns {JSX.Element} Instructor dashboard layout.
+ */
 export const InstructorDashboard = () => {
   const { currentUser } = useAuth();
   const { lang, t, formatCount, tServer } = useLanguage();
+  // Only admin/super_admin roles may broaden the dashboard beyond their own courses.
   const canUseAllScope = isAdminOrSuper(currentUser);
   const studio = useInstructorDashboard({ canUseAllScope });
+  // Combine both slice loading states so the header refresh control reflects all active requests.
   const isRefreshing = studio.dashboardLoading || studio.pendingLoading;
   const dash = getDashboardSlice(studio.dashboard);
   const pending = getPendingSlice(studio.pendingData);

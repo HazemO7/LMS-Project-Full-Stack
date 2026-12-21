@@ -1,3 +1,7 @@
+/**
+ * @file Authorization, validation, progress cleanup, and cascade mutations for courses and modules.
+ */
+
 const mongoose = require("mongoose");
 const Course = require("../models/Course");
 const Module = require("../models/Module");
@@ -35,6 +39,12 @@ const buildCurriculumActorError = (status, message, useFailStatus, extra = {}) =
     body: useFailStatus ? { status: "fail", message, ...extra } : { message, ...extra },
 });
 
+/**
+ * Reloads the authenticated user and verifies active status plus curriculum-editing role.
+ * @param {string|Object} userId - Authenticated user ID.
+ * @param {boolean} [useFailStatus=false] - Wrap error bodies with `status: "fail"` when true.
+ * @returns {Promise<{ actor: Object } | { error: Object }>} Actor projection or HTTP error outcome.
+ */
 const resolveCurriculumActor = async (userId, useFailStatus = false) => {
     const actor = await User.findById(userId).select("_id role isActive");
     if (!actor) {
@@ -56,6 +66,11 @@ const resolveCurriculumActor = async (userId, useFailStatus = false) => {
     return { actor };
 };
 
+/**
+ * Checks whether a value is a 24-character hex MongoDB ObjectId string.
+ * @param {*} id - Candidate identifier.
+ * @returns {boolean} True when `id` is a valid hex ObjectId string.
+ */
 const isValidObjectId = (id) => {
     if (typeof id !== "string") return false;
     return OBJECT_ID_REGEX.test(id);
@@ -79,6 +94,14 @@ const dedupeValidObjectIds = (rawList, itemErrorMsg, useFailStatus) => {
     return { uniqueIds };
 };
 
+/**
+ * Validates an optional array of ObjectId strings and returns deduplicated canonical ID strings.
+ * @param {*} rawList - Incoming array (or `undefined` to signal no update).
+ * @param {string} listErrorMsg - Error message when `rawList` is not an array.
+ * @param {string} itemErrorMsg - Error message when any element is not a valid ObjectId.
+ * @param {boolean} [useFailStatus=false] - Wrap error bodies with `status: "fail"` when true.
+ * @returns {{ uniqueIds: Array<string>|null } | { error: Object }} Deduplicated IDs, `null` if omitted, or HTTP 400 error outcome.
+ */
 const parseIdList = (rawList, listErrorMsg, itemErrorMsg, useFailStatus = false) => {
     if (rawList === undefined) return { uniqueIds: null };
     if (!Array.isArray(rawList)) return buildListError(listErrorMsg, useFailStatus);
@@ -122,6 +145,7 @@ const collectModuleLessonIds = async (moduleIds) => {
     if (moduleIds.length === 0) return [];
     const modules = await Module.find({ _id: { $in: moduleIds } }).select("_id lesson");
     const listedIds = modules.flatMap((m) => m.lesson || []);
+    // Query both back-references and listed IDs so legacy lessons without `module` set are included.
     const lessons = await Lesson.find({
         $or: [{ module: { $in: moduleIds } }, { _id: { $in: listedIds } }],
     }).select("_id");
@@ -133,6 +157,7 @@ const clearCourseProgressForRemovedModules = async (courseId, removedModuleIds, 
     if (removedLessonIds.length === 0) return;
 
     const remainingLessonIds = await collectModuleLessonIds(remainingModuleIds);
+    // Keep progress rows for lessons still reachable through another retained module in the same course.
     const deleteFilter = remainingLessonIds.length > 0
         ? { course: courseId, lesson: { $in: removedLessonIds, $nin: remainingLessonIds } }
         : { course: courseId, lesson: { $in: removedLessonIds } };
@@ -179,6 +204,17 @@ const collectPreviousParentCourseIds = async (uniqueModuleIds, updatedCourseId) 
     return Array.from(new Set(ids));
 };
 
+/**
+ * Synchronizes module back-references, admin-moved FileAsset course ownership, progress cleanup,
+ * and cross-course module unlinking after a course's `modules` list changes.
+ * @param {Object} params - Sync parameters.
+ * @param {Object} params.courseId - Original course ID.
+ * @param {Object} params.updatedCourseId - Target course ID after update.
+ * @param {Array<string>|null} params.uniqueModuleIds - New module ID list, or null if untouched.
+ * @param {Array<string>} params.previousModuleIds - Previous module ID list.
+ * @param {boolean} params.isAdmin - Enables cross-course moves and FileAsset course reassignment.
+ * @returns {Promise<void>}
+ */
 const syncCourseModules = async ({ courseId, updatedCourseId, uniqueModuleIds, previousModuleIds, isAdmin }) => {
     if (uniqueModuleIds === null) return;
     const previousParentCourseIds = await collectPreviousParentCourseIds(uniqueModuleIds, updatedCourseId);
@@ -187,6 +223,7 @@ const syncCourseModules = async ({ courseId, updatedCourseId, uniqueModuleIds, p
         if (isAdmin) {
             const movedLessonIds = await collectModuleLessonIds(uniqueModuleIds);
             if (movedLessonIds.length > 0) {
+                // Re-point non-deleting lesson assets so media access checks follow the new owning course.
                 await FileAsset.updateMany(
                     { lesson: { $in: movedLessonIds }, status: { $ne: "deleting" } },
                     { $set: { course: updatedCourseId } }
@@ -297,6 +334,14 @@ const collectAssessmentGuardedModuleIds = async (courseId, uniqueModuleIds, prev
     return Array.from(new Set([...removedModuleIds, ...movedModuleIds]));
 };
 
+/**
+ * Updates course metadata, thumbnail, and module membership after verifying ownership,
+ * media detach guards, and assessment detach/move guards.
+ * @param {Object} req - Express request carrying `user._id`, `params.id`, and optional `body.thumbnail`.
+ * @param {Object} updateFields - Pre-validated scalar course fields to update.
+ * @param {Array<string>|null} uniqueModuleIds - Deduplicated target module IDs, or null if omitted.
+ * @returns {Promise<{ status: number, data?: Object, body?: Object }>} Outcome descriptor for the controller.
+ */
 const executeCourseUpdate = async (req, updateFields, uniqueModuleIds) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
     if (actorError) return actorError;
@@ -352,6 +397,7 @@ const buildLessonDeleteCriteria = async (moduleIds, lessonIds) => {
 
     const lessons = await Lesson.find({ $or: criteria }).select("_id");
     const ids = lessons.map((lesson) => lesson._id);
+    // Abort with 409 if any lesson is still referenced by another module so shared curriculum isn't orphaned.
     const sharedLesson = ids.length > 0 && await Module.exists({
         _id: { $nin: moduleIds },
         lesson: { $in: ids },
@@ -385,6 +431,11 @@ const deleteCourseModulesAndLessons = async (course) => {
     return null;
 };
 
+/**
+ * Deletes a course and cascades modules, lessons, assessments, enrollments, progress, and media cleanup.
+ * @param {Object} req - Express request carrying `user._id` and `params.id`.
+ * @returns {Promise<{ status: number, body?: Object }>} Outcome descriptor for the controller.
+ */
 const executeCourseDelete = async (req) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
     if (actorError) return actorError;
@@ -397,12 +448,14 @@ const executeCourseDelete = async (req) => {
         return { status: 403, body: { status: "fail", message: "Not authorized to delete this course" } };
     }
 
+    // Remove dependent curriculum, assessments, and student records before deleting the course document.
     const conflict = await deleteCourseModulesAndLessons(course);
     if (conflict) return { ...conflict, body: { status: "fail", ...conflict.body } };
     await deleteCourseAssessments(course._id);
     await Enrollment.deleteMany({ course: course._id });
     await Progress.deleteMany({ course: course._id });
     await Course.findByIdAndDelete(course._id);
+    // Stage course-scoped FileAssets into PendingDeletion after the Course row is removed.
     await stageCourseAssetsForDeletion(course._id);
     return { status: 200 };
 };
@@ -580,6 +633,11 @@ const authorizeModuleCourseOnCreate = async (courseId, user) => {
     return moduleOwnershipError(course, user);
 };
 
+/**
+ * Creates a curriculum module (course-less modules allowed for admins only) and attaches it to its course.
+ * @param {Object} req - Express request carrying `user._id` and module body fields.
+ * @returns {Promise<{ status: number, module?: Object, body?: Object }>} Outcome descriptor for the controller.
+ */
 const executeModuleCreate = async (req) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id);
     if (actorError) return actorError;
@@ -634,6 +692,13 @@ const assertRemovedLessonsHaveNoMedia = async (uniqueLessonIds, previousLessonId
         : null;
 };
 
+/**
+ * Updates module metadata and lesson membership after ownership, media-attachment, and orphan-media guards.
+ * @param {Object} req - Express request carrying `user._id` and `params.id`.
+ * @param {Object} updateFields - Pre-validated module fields to update.
+ * @param {Array<string>|null} uniqueLessonIds - Deduplicated target lesson IDs, or null if omitted.
+ * @returns {Promise<{ status: number, module?: Object, body?: Object }>} Outcome descriptor for the controller.
+ */
 const executeModuleUpdate = async (req, updateFields, uniqueLessonIds) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id);
     if (actorError) return actorError;
@@ -676,6 +741,7 @@ const deleteModuleLessonsAndProgress = async (mod) => {
     const { ids, error } = await buildLessonDeleteCriteria([mod._id], mod.lesson || []);
     if (error) return error;
     if (ids.length > 0) {
+        // Snapshot media references before deleting Lesson docs so PendingDeletion staging catches all linked assets.
         const lessonsToDelete = await Lesson.find({ _id: { $in: ids } }).select("_id videoFile attachments");
         await Progress.deleteMany({ lesson: { $in: ids } });
         await Lesson.deleteMany({ _id: { $in: ids } });
@@ -684,6 +750,11 @@ const deleteModuleLessonsAndProgress = async (mod) => {
     return null;
 };
 
+/**
+ * Deletes a module after verifying ownership and non-sharing, cascading lessons, progress, assessments, and course refs.
+ * @param {Object} req - Express request carrying `user._id` and `params.id`.
+ * @returns {Promise<{ status: number, moduleId?: Object, body?: Object }>} Outcome descriptor for the controller.
+ */
 const executeModuleDelete = async (req) => {
     const { actor, error: actorError } = await resolveCurriculumActor(req.user._id);
     if (actorError) return actorError;

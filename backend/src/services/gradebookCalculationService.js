@@ -1,3 +1,7 @@
+/**
+ * @file Pure gradebook calculation helpers for lesson, quiz, and assignment progress, clamping, and read-time expiry projection.
+ */
+
 const { GRACE_WINDOW_MS } = require("./quizService");
 
 const toFiniteNumber = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
@@ -13,6 +17,8 @@ const addUniqueLessonId = (unique, item) => {
 
 /**
  * Collects unique lesson IDs from course.modules, normalizing populated Lesson docs and raw ObjectIds.
+ * @param {Object} course - Course object containing an optional `modules` array.
+ * @returns {Array<string|Object>} Deduplicated lesson IDs in encounter order.
  */
 const collectCourseLessonIds = (course) => {
     const modules = Array.isArray(course?.modules) ? course.modules : [];
@@ -27,25 +33,36 @@ const collectCourseLessonIds = (course) => {
 
 /**
  * Clamps a numeric earned score into [0, maxPoints], returning 0 for non-numeric or NaN inputs.
+ * @param {number} earned - Raw earned score value.
+ * @param {number} maxPoints - Maximum points allowed for the assessment.
+ * @returns {number} Bounded score inside `[0, max(0, maxPoints)]`.
  */
 const clampPointsToMax = (earned, maxPoints) => {
     const safeEarned = toFiniteNumber(earned);
     const safeMax = Math.max(0, toFiniteNumber(maxPoints));
+    // Clamp into [0, maxPoints] so corrupted, negative, or lowered-cap scores cannot skew totals.
     return Math.min(Math.max(0, safeEarned), safeMax);
 };
 
 /**
  * Returns true iff an in_progress quiz attempt has passed its expiresAt + GRACE_WINDOW_MS deadline.
+ * @param {Object|null|undefined} attempt - QuizAttempt document or plain object.
+ * @param {number} [nowMs=Date.now()] - Reference timestamp in epoch milliseconds.
+ * @returns {boolean} True when past the expiry grace window.
  */
 const isOverdueInProgressAttempt = (attempt, nowMs = Date.now()) => {
     if (!attempt) return false;
     if (attempt.status !== "in_progress") return false;
     if (!attempt.expiresAt) return false;
+    // Include GRACE_WINDOW_MS so in-flight submissions near the deadline aren't projected as expired early.
     return new Date(attempt.expiresAt).getTime() + GRACE_WINDOW_MS < nowMs;
 };
 
 /**
  * Pure read-time projection of an overdue in_progress attempt as expired with 0 points.
+ * @param {Object} attempt - QuizAttempt document or plain object.
+ * @param {number} [nowMs=Date.now()] - Reference timestamp in epoch milliseconds.
+ * @returns {Object} Original attempt if active/finalized, or a shallow expired copy without mutating the DB.
  */
 const projectAttemptForRead = (attempt, nowMs = Date.now()) => {
     if (!isOverdueInProgressAttempt(attempt, nowMs)) return attempt;
@@ -60,12 +77,14 @@ const isBetterFinalizedAttempt = (candidate, currentBest) => {
     if (candidate.earnedPoints !== currentBest.earnedPoints) {
         return candidate.earnedPoints > currentBest.earnedPoints;
     }
+    // On score ties, prefer an explicit `submitted` attempt over an `expired` projection.
     return candidate.status === "submitted" && currentBest.status !== "submitted";
 };
 
 const recordFinalizedQuizAttempt = (projected, qid, state) => {
     const prevCount = state.attemptsUsedByQuiz.get(qid) || 0;
     state.attemptsUsedByQuiz.set(qid, prevCount + 1);
+    // Only explicitly submitted attempts can grant passing credit.
     if (projected.status === "submitted" && projected.passed === true) {
         state.passedSet.add(qid);
     }
@@ -131,6 +150,10 @@ const buildQuizCellsAndTotals = (quizzes, state) => {
 
 /**
  * Summarizes a student's quiz progress, points, and per-quiz cells across published quizzes.
+ * @param {Array<Object>} publishedQuizzes - Published Quiz summaries with `_id` and `totalPoints`.
+ * @param {Array<Object>} attempts - Student's QuizAttempt records.
+ * @param {number} [nowMs=Date.now()] - Reference timestamp used for overdue grace-window projection.
+ * @returns {{ summary: Object, quizPoints: { earnedPoints: number, totalPoints: number }, cells: Object }} Aggregated quiz breakdown.
  */
 const summarizeQuizProgress = (publishedQuizzes, attempts, nowMs = Date.now()) => {
     const quizzes = Array.isArray(publishedQuizzes) ? publishedQuizzes : [];
@@ -151,6 +174,7 @@ const buildAssignmentCell = (sub, maxPts) => {
     if (!sub) {
         return { status: "not_submitted", score: null, isLate: false, submissionId: null };
     }
+    // Count scores only once explicitly graded so ungraded/resubmit statuses show null earned points.
     const isGradedNumeric = sub.status === "graded" && typeof sub.score === "number";
     return {
         status: sub.status,
@@ -180,6 +204,9 @@ const recordAssignmentCellOutcome = (aid, cell, state) => {
 
 /**
  * Summarizes a student's assignment progress, points, and per-assignment cells across published assignments.
+ * @param {Array<Object>} publishedAssignments - Published Assignment summaries with `_id` and `maxPoints`.
+ * @param {Array<Object>} submissions - Student's Submission records.
+ * @returns {{ summary: Object, assignmentPoints: { earnedPoints: number, totalPoints: number }, cells: Object }} Aggregated assignment breakdown.
  */
 const summarizeAssignmentProgress = (publishedAssignments, submissions) => {
     const assignments = Array.isArray(publishedAssignments) ? publishedAssignments : [];
@@ -221,6 +248,7 @@ const computeGradeRowMetrics = (lessonsCompleted, totalLessons, quizResult, assi
     const progressPercentage = overallTotal === 0 ? 0 : Math.round((overallCompleted / overallTotal) * 100);
     const earnedPoints = quizResult.quizPoints.earnedPoints + assignmentResult.assignmentPoints.earnedPoints;
     const totalPossiblePoints = quizResult.quizPoints.totalPoints + assignmentResult.assignmentPoints.totalPoints;
+    // Return null instead of 0% when there are no scored assessments yet.
     const overallGradePercentage =
         totalPossiblePoints === 0 ? null : Math.round((earnedPoints / totalPossiblePoints) * 100);
     return { progressPercentage, earnedPoints, totalPossiblePoints, overallGradePercentage };
@@ -228,6 +256,8 @@ const computeGradeRowMetrics = (lessonsCompleted, totalLessons, quizResult, assi
 
 /**
  * Builds a single student's gradebook row combining lesson, quiz, and assignment progress and scores.
+ * @param {Object} studentInput - Student profile, enrollment date, counts, assessments, attempts, submissions, and optional `nowMs`.
+ * @returns {Object} Normalized gradebook row with percentages, point totals, and per-assessment cells.
  */
 const buildStudentGradeRow = (studentInput) => {
     const {
@@ -259,6 +289,11 @@ const buildStudentGradeRow = (studentInput) => {
 
 /**
  * Computes rounded average completion percentage across a course's enrolled students.
+ * @param {Object} params - Course progress counts.
+ * @param {number} params.enrolledCount - Number of enrolled students.
+ * @param {number} params.overallTotal - Total completable items (lessons + published quizzes + assignments).
+ * @param {number} params.completedPairsCount - Sum of completed `(student, item)` pairs.
+ * @returns {number|null} Rounded percentage `[0, 100]`, `0` when no items exist, or `null` when no students are enrolled.
  */
 const computeAverageCourseProgress = ({ enrolledCount, overallTotal, completedPairsCount }) => {
     if (!enrolledCount || enrolledCount <= 0) return null;
@@ -269,6 +304,8 @@ const computeAverageCourseProgress = ({ enrolledCount, overallTotal, completedPa
 
 /**
  * Computes rounded mean across finite numeric course averages, or null when none exist.
+ * @param {Array<number|null|undefined>} courseAverages - Per-course completion percentages.
+ * @returns {number|null} Rounded platform mean, or null when the input contains no finite numbers.
  */
 const computePlatformAverageProgress = (courseAverages) => {
     if (!Array.isArray(courseAverages)) return null;

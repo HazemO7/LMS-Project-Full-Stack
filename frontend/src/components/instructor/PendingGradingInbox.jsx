@@ -1,3 +1,8 @@
+/**
+ * @file Paginated pending-grading inbox for Instructor Studio with course filtering,
+ * responsive table/card layouts, and deep-links into CourseDetails grading views.
+ */
+
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle, Funnel } from '@phosphor-icons/react';
@@ -5,6 +10,7 @@ import { AlertBanner } from '../ui/AlertBanner';
 import { Pagination } from '../ui/Pagination';
 import { buildSubmissionDeepLink, formatStudioDate } from './instructorHelpers';
 
+// Placeholder token keeps translated copy intact around the LTR tabular revision count.
 const TOKEN_SENTINEL = '__TOKEN__';
 
 const splitTemplate = (template) => {
@@ -89,6 +95,7 @@ const SubmittedInfo = ({ item, lang, t }) => (
   </div>
 );
 
+// Links into /course/:courseId?assignment=...&submission=... so CourseDetails opens directly to this submission.
 const GradeDeepLink = ({ item, mobile = false, t }) => {
   const to = buildSubmissionDeepLink({
     courseId: item.course?._id,
@@ -253,6 +260,25 @@ const getPaginationBounds = (pagination) => ({
   totalPages: pagination?.totalPages || 1,
 });
 
+/**
+ * Renders the pending assignment submissions inbox with a course filter dropdown,
+ * responsive desktop table / mobile card list, empty/error states, and pagination.
+ *
+ * @param {object} props
+ * @param {string} props.courseFilter - Selected course ID filter ('' for all courses).
+ * @param {(courseId: string) => void} props.onCourseFilterChange - Updates the course filter and resets pagination.
+ * @param {Array<{ id: string, title: string }>} props.courseOptions - Available courses for the filter dropdown.
+ * @param {Array<object>} props.items - Pending submission rows for the current page.
+ * @param {object|null} props.pagination - Normalized pagination metadata.
+ * @param {boolean} props.loading - Whether the current inbox page is loading.
+ * @param {string} props.error - Error message if the pending-submissions fetch failed.
+ * @param {() => void} props.onRetry - Retries the failed pending-submissions request.
+ * @param {(page: number) => void} props.onPageChange - Changes the active inbox page.
+ * @param {string} props.lang - Active UI locale code.
+ * @param {(key: string, params?: object) => string} props.t - Translation function.
+ * @param {(msg: string) => string} props.tServer - Server error message translator.
+ * @returns {JSX.Element}
+ */
 export const PendingGradingInbox = ({
   courseFilter,
   onCourseFilterChange,

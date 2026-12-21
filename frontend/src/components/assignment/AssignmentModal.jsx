@@ -1,3 +1,8 @@
+/**
+ * @file Modal dialog for creating and editing course assignments, including
+ * Markdown instructions, prompt attachments, due dates, and late policy flags.
+ */
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -215,6 +220,7 @@ const AssignmentModalForm = ({
     }
   }, [state.error]);
 
+  // Block backdrop/Escape dismissal while saving or uploading so pending uploads are not orphaned mid-flight.
   const canCloseNow = useCallback(() => {
     if (saving || state.isUploading) return false;
     state.cleanupBeforeClose();
@@ -308,12 +314,25 @@ const getAssignmentModalCopy = (initialAssignment, t) => ({
   description: initialAssignment ? t('assignment.editDesc') : t('assignment.createDesc'),
 });
 
+// Remount the inner form whenever switching target assignment or default module scope.
 const getAssignmentModalKey = (initialAssignment, defaultModuleId) => {
   const assignmentId = getEntityId(initialAssignment) || 'new';
   const scopeId = defaultModuleId || 'final';
   return `${assignmentId}-${scopeId}`;
 };
 
+/**
+ * Renders the create/edit assignment modal with guarded dismissal and pending-upload cleanup.
+ * @param {object} props - Component props.
+ * @param {boolean} props.show - Controls modal visibility.
+ * @param {Function} props.onHide - Callback invoked to close the modal.
+ * @param {string} props.courseId - Owning course ID.
+ * @param {Array<object>} [props.modules=[]] - Available course modules for placement.
+ * @param {string|null} [props.defaultModuleId=null] - Pre-selected module ID for creation.
+ * @param {object|null} [props.initialAssignment=null] - Existing assignment record when editing.
+ * @param {Function} props.onSaved - Callback invoked with `(savedAssignment, isEdit)` after save.
+ * @returns {React.ReactElement} Assignment modal dialog.
+ */
 export const AssignmentModal = (props) => {
   const { show, onHide, courseId, modules = [], defaultModuleId = null, initialAssignment = null, onSaved } = props;
   const { t } = useLanguage();

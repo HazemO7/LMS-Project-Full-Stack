@@ -1,3 +1,8 @@
+/**
+ * @file Home landing page for route `/` (public access).
+ * Showcases the hero preview, up to three featured courses, and platform workflow steps.
+ */
+
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, CheckSquareOffset, ShieldCheck } from '@phosphor-icons/react';
@@ -13,11 +18,21 @@ const CARD_ACCENTS = [
   { topBar: 'bg-[#0284C7]', pill: 'bg-[#E0F2FE] text-[#0369A1]' },
 ];
 
+/**
+ * Normalizes API course list shapes and caps featured cards to three items.
+ * @param {Array|Object} res - Raw response from `coursesAPI.getAll`.
+ * @returns {Array<Object>} Up to three featured course records.
+ */
 const normalizeFeaturedCourses = (res) => {
   const list = Array.isArray(res) ? res : res.courses ?? res.data ?? [];
   return list.slice(0, 3);
 };
 
+/**
+ * Builds localized workflow step descriptors for the onboarding section.
+ * @param {Function} t - Translation function.
+ * @returns {Array<Object>} Ordered workflow step card configs.
+ */
 const buildWorkflowSteps = (t) => [
   {
     step: '01',
@@ -42,6 +57,12 @@ const buildWorkflowSteps = (t) => [
   },
 ];
 
+/**
+ * Displays key platform highlights below the hero actions.
+ * @param {Object} props
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Hero specification list.
+ */
 const HeroSpecs = ({ t }) => (
   <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-[#1E6466] pt-6">
     <div>
@@ -74,6 +95,13 @@ const HeroSpecs = ({ t }) => (
   </dl>
 );
 
+/**
+ * Renders the top hero banner and interactive workspace preview.
+ * @param {Object} props
+ * @param {string|null} props.userToken - Auth token controlling secondary CTA destination.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Hero section.
+ */
 const HeroSection = ({ userToken, t }) => {
   const secondaryTo = userToken ? '/profile' : '/register';
   const secondaryLabel = userToken ? t('home.viewAccount') : t('home.createStudent');
@@ -128,6 +156,16 @@ const HeroSection = ({ userToken, t }) => {
   );
 };
 
+/**
+ * Renders a single featured course summary card.
+ * @param {Object} props
+ * @param {Object} props.course - Course record to preview.
+ * @param {number} props.idx - Card position used to cycle accent palettes.
+ * @param {string|null} props.userToken - Auth token controlling CTA wording.
+ * @param {Function} props.formatCount - Pluralized count formatter.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Featured course card.
+ */
 const FeaturedCourseCard = ({ course, idx, userToken, formatCount, t }) => {
   const id = course._id || course.id;
   const moduleCount = Array.isArray(course.modules) ? course.modules.length : 0;
@@ -164,6 +202,16 @@ const FeaturedCourseCard = ({ course, idx, userToken, formatCount, t }) => {
   );
 };
 
+/**
+ * Renders loading skeletons, offline fallback, or featured course cards.
+ * @param {Object} props
+ * @param {boolean} props.loading - Whether featured courses are loading.
+ * @param {Array<Object>} props.courses - Featured course records.
+ * @param {string|null} props.userToken - Auth token forwarded to cards.
+ * @param {Function} props.formatCount - Pluralized count formatter.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Featured courses grid or fallback state.
+ */
 const FeaturedCoursesGrid = ({ loading, courses, userToken, formatCount, t }) => {
   if (loading) {
     return (
@@ -205,6 +253,16 @@ const FeaturedCoursesGrid = ({ loading, courses, userToken, formatCount, t }) =>
   );
 };
 
+/**
+ * Renders the published courses preview section with catalog link.
+ * @param {Object} props
+ * @param {boolean} props.loading - Whether featured courses are loading.
+ * @param {Array<Object>} props.courses - Featured course records.
+ * @param {string|null} props.userToken - Auth token forwarded to cards.
+ * @param {Function} props.formatCount - Pluralized count formatter.
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Featured catalog section.
+ */
 const FeaturedCatalogSection = ({ loading, courses, userToken, formatCount, t }) => (
   <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#99F6E4] pb-5">
@@ -233,6 +291,12 @@ const FeaturedCatalogSection = ({ loading, courses, userToken, formatCount, t })
   </section>
 );
 
+/**
+ * Renders the three-step platform workflow overview.
+ * @param {Object} props
+ * @param {Function} props.t - Translation function.
+ * @returns {JSX.Element} Workflow section.
+ */
 const WorkflowSection = ({ t }) => {
   const workflowSteps = buildWorkflowSteps(t);
 
@@ -269,6 +333,10 @@ const WorkflowSection = ({ t }) => {
   );
 };
 
+/**
+ * Renders the public Home landing page and fetches up to three featured courses.
+ * @returns {JSX.Element} Home page layout.
+ */
 export const Home = () => {
   const { userToken } = useAuth();
   const { t, formatCount } = useLanguage();
@@ -276,6 +344,7 @@ export const Home = () => {
   const [loadingCourses, setLoadingCourses] = useState(true);
 
   useEffect(() => {
+    // Guard async state updates if the user navigates away before the fetch settles.
     let active = true;
     coursesAPI
       .getAll(1, 3, '')
@@ -283,6 +352,7 @@ export const Home = () => {
         if (active) setFeaturedCourses(normalizeFeaturedCourses(res));
       })
       .catch(() => {
+        // Degrade silently to the offline empty state instead of blocking the landing page.
         if (active) setFeaturedCourses([]);
       })
       .finally(() => {

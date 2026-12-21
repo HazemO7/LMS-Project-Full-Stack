@@ -1,6 +1,12 @@
+/**
+ * @file Mongoose model for courses in the LMS catalog.
+ */
 const mongoose = require("mongoose");
 
 
+/**
+ * Schema representing a course, its ordered module references, owner, publication status, and thumbnail.
+ */
 const courseSchema = new mongoose.Schema(
     {
         modules: [
@@ -37,8 +43,12 @@ const courseSchema = new mongoose.Schema(
     },
     { timestamps: true });
 
+// Compound index backing instructor dashboard course counts and status filtering.
 courseSchema.index({ instructor: 1, status: 1 });
 
+/**
+ * Mongoose model for `Course` documents.
+ */
 const Course = mongoose.model("Course", courseSchema);
 module.exports = Course;
 

@@ -1,9 +1,19 @@
+/**
+ * @file Hierarchical navigation breadcrumb component with RTL support.
+ */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { CaretRight } from '@phosphor-icons/react';
 
 /**
  * Accessible hierarchical breadcrumb bar with RTL-mirrored separators and <bdi> isolation.
+ *
+ * @param {object} props - Component props.
+ * @param {Array<{ label: string, to?: string }>} [props.items=[]] - Ordered trail; the final item renders as current page.
+ * @param {string} [props.ariaLabel] - Accessible label for the `<nav>` landmark.
+ * @param {boolean} [props.invert=false] - Uses light text colors suitable for dark headers.
+ * @param {string} [props.className=''] - Additional classes applied to the `<nav>` element.
+ * @returns {React.ReactElement|null} Breadcrumb navigation bar, or null when empty.
  */
 export const Breadcrumb = ({ items = [], ariaLabel, invert = false, className = '' }) => {
   if (!items.length) return null;

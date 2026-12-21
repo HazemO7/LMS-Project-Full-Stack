@@ -1,4 +1,7 @@
-// import libraryes
+/**
+ * @file Express application entrypoint, middleware pipeline, route mounting, and DB bootstrap.
+ * Exports the configured `app` for tests; starts listening and the media reaper only when executed directly.
+ */
 const express = require("express")
 const cors = require("cors");
 const helmet = require("helmet");
@@ -11,6 +14,7 @@ const { assignId, requestLogger } = require("./src/middleware/requestLogger");
 
 require("dotenv").config();
 
+// Fail-closed allowlist for TRUST_PROXY parsing (booleans, positive hop counts, or Express IP presets).
 const TRUST_PROXY_LITERALS = {
     false: false,
     "0": false,
@@ -30,6 +34,14 @@ const parseTrustProxyValue = (normalized) => {
     return isTrustProxyPresetList(normalized) ? normalized : false;
 };
 
+/**
+ * Parses `TRUST_PROXY` env values into a safe Express `trust proxy` setting.
+ * Accepts boolean literals (`"false"`, `"0"`, `"true"`), positive integer hop counts,
+ * or comma-separated presets (`loopback`, `linklocal`, `uniquelocal`); invalid values fail closed to `false`.
+ *
+ * @param {string|boolean|number|undefined|null} rawValue - Raw `TRUST_PROXY` environment value.
+ * @returns {boolean|number|string} Normalized value for `app.set("trust proxy", ...)`.
+ */
 const parseTrustProxy = (rawValue) => {
     const normalized = String(rawValue ?? "").trim().toLowerCase();
     return normalized ? parseTrustProxyValue(normalized) : false;
@@ -40,12 +52,14 @@ app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
 app.use(assignId);
 app.use(requestLogger);
 
+// Disable CORP so proxied/cross-origin API media responses can be rendered by allowed frontends.
 app.use(helmet({
     crossOriginResourcePolicy: false
 }));
 
 app.disable("x-powered-by");
 
+// Expose Content-Disposition so browser clients can read RFC 5987 download/CSV filenames.
 app.use(
   cors({
     origin: [
@@ -63,7 +77,8 @@ app.use(express.json());
 
 const port = process.env.PORT || 3000;
 
-// import routes
+// Route imports (moudleRoutes.js and authRouters.js retain legacy filenames).
+// progressRoutes is imported for legacy reference only and is intentionally not mounted below.
 const courseRoutes = require("./src/routes/courseRoutes");
 const moduleRoutes = require("./src/routes/moudleRoutes");
 const lessonRoutes = require("./src/routes/lessonRoutes");
@@ -97,6 +112,7 @@ const enrollmentController = require("./src/controllers/enrollmentController");
 const progressController = require("./src/controllers/progressController");
 const { protect, authorize } = require("./src/middleware/authmiddleware");
 
+// Active student enrollment and unified progress endpoints (replaces unmounted progressRoutes).
 app.get("/api/my-courses", protect, authorize("student"), enrollmentController.getMyCourses);
 app.post("/api/lessons/:id/complete", protect, authorize("student"), progressController.completeLesson);
 app.get("/api/courses/:id/progress", protect, authorize("student"), progressController.getCourseProgress);
@@ -105,7 +121,12 @@ logger.info("Registered routes successfully");
 
 const seedAll = require("./src/seed/index");
 
-// data base connection 
+/**
+ * Connects to MongoDB (`DB_URL`, falling back to `MONGO_URI`) and runs startup seeders.
+ * Logs errors and returns `false` instead of throwing so the caller can gate background jobs.
+ *
+ * @returns {Promise<boolean>} `true` when connection and seeding succeed, otherwise `false`.
+ */
 async function DBconnected() {
     try {
         const dbUrl = process.env.DB_URL || process.env.MONGO_URI;
@@ -126,7 +147,7 @@ async function DBconnected() {
 // Register Error Middleware as the last middleware
 app.use(globalErrorHandler);
 
-//port listen
+// Start DB, HTTP server, and background media reaper only when run as the main process.
 if (require.main === module) {
     DBconnected().then((connected) => {
         if (connected && mongoose.connection.readyState === 1) {
@@ -136,6 +157,7 @@ if (require.main === module) {
     const server = app.listen(port, () => {
         logger.info(`server is listning on port ${port}`);
     });
+    // Stop periodic reaper sweeps before draining open HTTP connections.
     const shutdown = () => {
         mediaReaperService.stopMediaReaper();
         server.close(() => process.exit(0));

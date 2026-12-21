@@ -1,3 +1,7 @@
+/**
+ * @file Course gradebook read matrix and streaming CSV export service.
+ */
+
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
 const Progress = require("../models/Progress");
@@ -50,6 +54,14 @@ const resolveActor = async (actorId) => {
     return actor;
 };
 
+/**
+ * Validates the course ID, resolves the active actor, and enforces course-manager access.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} courseId - Target course identifier.
+ * @param {string|import("mongoose").Types.ObjectId} actorId - Requesting user identifier.
+ * @returns {Promise<{ actor: object, course: object }>} Authorized actor and lean course doc.
+ * @throws {AppError} 400 for invalid ID, 401/403 for auth failures, 404 when missing.
+ */
 const resolveGradebookContext = async (courseId, actorId) => {
     assertValidCourseId(courseId);
     const actor = await resolveActor(actorId);
@@ -63,12 +75,19 @@ const resolveGradebookContext = async (courseId, actorId) => {
     if (!isCourseManager(course, actor)) {
         throw new AppError("Not authorized to view this course gradebook", 403);
     }
+    // Legacy courses may omit status; treat unset status as published.
     return { actor, course: { ...course, status: course.status || "published" } };
 };
 
 const sumAssessmentPoints = (items, pointsKey) =>
     items.reduce((sum, item) => sum + (Number.isFinite(item[pointsKey]) ? item[pointsKey] : 0), 0);
 
+/**
+ * Loads current lesson IDs and published quizzes/assignments with aggregate possible points.
+ *
+ * @param {object} course - Course document with populated module lesson references.
+ * @returns {Promise<{ currentLessonIds: Array, publishedQuizzes: Array, publishedAssignments: Array, totalPossiblePoints: number }>}
+ */
 const loadCourseAssessmentMeta = async (course) => {
     const currentLessonIds = collectCourseLessonIds(course);
     const [publishedQuizzes, publishedAssignments] = await Promise.all([
@@ -118,9 +137,18 @@ const buildSearchMatchStage = (search) => {
     return { $match: { $or: [{ "user.name": regex }, { "user.email": regex }] } };
 };
 
+/**
+ * Builds the enrollment aggregation pipeline for paginated gradebook roster queries.
+ *
+ * @param {import("mongoose").Types.ObjectId} courseId - Course identifier to match.
+ * @param {{ page: number, limit: number, search: string, sortKey: string }} normQuery - Normalized query params.
+ * @returns {{ stages: Array<object>, isNameSort: boolean }} Aggregation stages and collation flag.
+ */
 const buildGradebookPipeline = (courseId, normQuery) => {
     const sortSpec = SORT_PIPELINES[normQuery.sortKey];
     const isNameSort = NAME_SORT_KEYS.has(normQuery.sortKey);
+    // Defer sorting until after user lookup when filtering or ordering by user name;
+    // otherwise sort on Enrollment fields first so MongoDB can leverage the index early.
     const sortAfterLookup = isNameSort || Boolean(normQuery.search);
     const skip = (normQuery.page - 1) * normQuery.limit;
 
@@ -142,9 +170,17 @@ const buildGradebookPipeline = (courseId, normQuery) => {
     return { stages, isNameSort };
 };
 
+/**
+ * Executes the roster facet aggregation and computes pagination metadata.
+ *
+ * @param {import("mongoose").Types.ObjectId} courseId - Course identifier to match.
+ * @param {{ page: number, limit: number, search: string, sortKey: string }} normQuery - Normalized query params.
+ * @returns {Promise<{ entries: Array<object>, pagination: object }>}
+ */
 const runGradebookRosterAggregation = async (courseId, normQuery) => {
     const { stages, isNameSort } = buildGradebookPipeline(courseId, normQuery);
     const agg = Enrollment.aggregate(stages);
+    // Strength 2 yields case-insensitive alphabetical ordering for student names.
     if (isNameSort) agg.collation({ locale: "en", strength: 2 });
     const rows = await agg;
     const facet = rows[0] || { metadata: [], data: [] };
@@ -225,6 +261,15 @@ const fetchSubmissions = (courseId, studentIds, publishedAssignments) => {
         .lean();
 };
 
+/**
+ * Batch-loads completed progress, quiz attempts, and submissions for a page/batch of students.
+ *
+ * @param {import("mongoose").Types.ObjectId} courseId - Course identifier.
+ * @param {Array<import("mongoose").Types.ObjectId>} studentIds - Student IDs in the current slice.
+ * @param {object} meta - Preloaded course assessment metadata.
+ * @param {number} nowMs - Consistent reference timestamp for lazy-expiry detection.
+ * @returns {Promise<{ lessonsByUser: Map, attemptsByStudent: Map, submissionsByStudent: Map, lazyExpiredCount: number }>}
+ */
 const hydrateStudentData = async (courseId, studentIds, meta, nowMs) => {
     if (studentIds.length === 0) {
         return {
@@ -289,6 +334,13 @@ const formatAssignmentAssessmentMeta = (assignment) => ({
 
 /**
  * Returns a paginated, searchable, bounded-sort course gradebook matrix for course managers.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} courseId - Target course identifier.
+ * @param {string|import("mongoose").Types.ObjectId} actorId - Requesting user identifier.
+ * @param {object} [query={}] - Pagination, search, and sort query options.
+ * @param {string|null} [requestId=null] - Correlation ID for structured logging.
+ * @returns {Promise<object>} Gradebook matrix, assessment metadata, pagination, and export limit.
+ * @throws {AppError} When the course ID is invalid, missing, or unauthorized.
  */
 const getCourseGradebook = async (courseId, actorId, query = {}, requestId = null) => {
     const startedAt = Date.now();
@@ -367,12 +419,14 @@ const buildCsvHeaders = (meta) => [
 
 const formatQuizCsvValue = (cell) => {
     if (!cell) return "";
+    // Omit in-progress attempts so unfinalized quiz scores never appear in exports.
     const isFinalized = cell.status === "submitted" || cell.status === "expired";
     return isFinalized && typeof cell.earnedPoints === "number" ? cell.earnedPoints : "";
 };
 
 const formatAssignmentCsvValue = (cell) => {
     if (!cell) return "";
+    // Only export numeric scores once an instructor has finalized grading.
     return cell.status === "graded" && typeof cell.score === "number" ? cell.score : "";
 };
 
@@ -410,12 +464,21 @@ const waitForDrainOrClose = (res, streamState) =>
         res.on("close", onDrainClose);
     });
 
+/**
+ * Writes a chunk to the HTTP response while honoring stream backpressure and client disconnects.
+ *
+ * @param {import("http").ServerResponse} res - Streaming CSV response.
+ * @param {string} chunk - UTF-8 CSV data to emit.
+ * @param {{ aborted: boolean }} streamState - Mutable stream lifecycle tracker.
+ * @returns {Promise<boolean>} True if streaming may continue; false if aborted/destroyed.
+ */
 const writeCsvChunk = async (res, chunk, streamState) => {
     if (isStreamStopped(res, streamState)) return false;
     const canContinue = res.write(chunk);
     if (canContinue || isStreamStopped(res, streamState)) {
         return !isStreamStopped(res, streamState);
     }
+    // Wait for drain when the kernel buffer is full so large exports stay memory-bounded.
     return waitForDrainOrClose(res, streamState);
 };
 
@@ -441,6 +504,13 @@ const resolveBatchEntries = async (rawEnrollments) => {
     return entries;
 };
 
+/**
+ * Hydrates a batch of enrollments, formats formula-neutralized CSV rows, and streams the chunk.
+ *
+ * @param {object} context - Shared CSV streaming state and preloaded assessment metadata.
+ * @param {Array<object>} rawEnrollments - Raw enrollment documents for the current batch.
+ * @returns {Promise<boolean>} False if the client disconnected or write stopped.
+ */
 const processEnrollmentBatch = async (context, rawEnrollments) => {
     const { courseId, meta, res, streamState, nowMs } = context;
     if (isStreamStopped(res, streamState)) return false;
@@ -452,6 +522,7 @@ const processEnrollmentBatch = async (context, rawEnrollments) => {
     streamState.lazyExpiredCount += hydrated.lazyExpiredCount;
 
     const rows = buildGradeRowsForEntries(entries, meta, hydrated, nowMs);
+    // formatCsvRow applies formula-injection neutralization and RFC 4180 quoting per cell.
     const chunk = rows.map((row) => formatCsvRow(formatGradeRowToCsvCells(row, meta))).join("");
     const ok = await writeCsvChunk(res, chunk, streamState);
     if (ok) streamState.rowsWritten += rows.length;
@@ -475,6 +546,7 @@ const buildNullDateBatchFilter = (courseId, cursor) => {
     return cursor ? { ...base, _id: { $lt: cursor._id } } : base;
 };
 
+// Two-phase keyset scan avoids offset drift and still emits legacy rows whose createdAt is null.
 const PHASE_CONFIGS = [
     {
         buildFilter: buildDatedBatchFilter,
@@ -490,6 +562,13 @@ const canContinueStream = (context) =>
     !isStreamStopped(context.res, context.streamState) &&
     context.streamState.rawScanned < context.maxStudents;
 
+/**
+ * Streams one keyset-paginated phase of enrollments in bounded CSV_BATCH_SIZE chunks.
+ *
+ * @param {object} context - Shared CSV streaming state, limits, and metadata.
+ * @param {{ buildFilter: Function, sort: object }} phase - Phase filter builder and sort order.
+ * @returns {Promise<void>}
+ */
 const streamKeysetPhase = async (context, phase) => {
     let cursor = null;
     while (canContinueStream(context)) {
@@ -522,12 +601,20 @@ const streamAllCsvBatches = async (context) => {
 
 /**
  * Streams a UTF-8 BOM, formula-neutralized CSV gradebook export in 250-student keyset batches.
+ *
+ * @param {string|import("mongoose").Types.ObjectId} courseId - Target course identifier.
+ * @param {string|import("mongoose").Types.ObjectId} actorId - Requesting user identifier.
+ * @param {import("http").ServerResponse} res - Writable HTTP response stream.
+ * @param {string|null} [requestId=null] - Correlation ID for structured logging.
+ * @returns {Promise<void>}
+ * @throws {AppError} 400/403/404 for context failures or 413 when enrollments exceed MAX_CSV_EXPORT_STUDENTS.
  */
 const streamCourseGradebookCsv = async (courseId, actorId, res, requestId = null) => {
     const startedAt = Date.now();
     const { actor, course } = await resolveGradebookContext(courseId, actorId);
     await assertWithinExportCap(course._id, actor._id, startedAt, requestId);
     const meta = await loadCourseAssessmentMeta(course);
+    // Prepend UTF-8 BOM so spreadsheet clients (e.g., Excel) decode Unicode text properly.
     const headerChunk = `${UTF8_BOM}${formatCsvRow(buildCsvHeaders(meta))}`;
 
     setCsvResponseHeaders(res, course.title);

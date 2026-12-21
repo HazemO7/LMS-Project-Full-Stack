@@ -1,3 +1,6 @@
+/**
+ * @file Admin courses tab with search bar, active filter chips, and enrollment/transfer actions.
+ */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowsLeftRight, MagnifyingGlass, UsersThree, X } from '@phosphor-icons/react';
@@ -123,6 +126,27 @@ const CoursesTableBody = ({ courses, loading, isSuperAdmin, onOpenEnrollments, o
   ));
 };
 
+/**
+ * Renders the searchable, paginated course management view for admins and super-admins.
+ * Only `super_admin` callers see the ownership transfer action.
+ *
+ * @param {object} props - Component props.
+ * @param {object[]} props.courses - Course rows for the current page.
+ * @param {boolean} props.loading - Shows skeleton placeholders while fetching.
+ * @param {number} props.page - Current 1-based page number.
+ * @param {number} props.totalPages - Total number of pages.
+ * @param {string} props.searchInput - Controlled search field value.
+ * @param {string} props.activeSearch - Applied debounced/submitted search query.
+ * @param {boolean} props.isSuperAdmin - Enables the ownership transfer button when true.
+ * @param {(value: string) => void} props.onSearchInputChange - Updates the search input value.
+ * @param {(e: React.FormEvent) => void} props.onSearchSubmit - Submits the search immediately.
+ * @param {() => void} props.onClearSearch - Clears the active search filter.
+ * @param {(page: number) => void} props.onPageChange - Page change handler.
+ * @param {(course: object) => void} props.onOpenEnrollments - Opens enrollment management for a course.
+ * @param {(course: object) => void} props.onOpenTransfer - Opens ownership transfer for a course.
+ * @param {(key: string, params?: object) => string} props.t - Translation helper.
+ * @returns {React.ReactElement} Courses tab panel.
+ */
 export const AdminCoursesTab = ({
   courses,
   loading,

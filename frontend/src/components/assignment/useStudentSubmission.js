@@ -1,3 +1,8 @@
+/**
+ * @file Student submission lifecycle hooks: live deadline ticking plus form state,
+ * private pending-file cleanup, pre-submit deadline enforcement, and persistence.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { assignmentsAPI, filesAPI } from '../../services/api';
 import { cleanupUnattachedPending, trackPendingAsset } from '../media/lessonFormHelpers';
@@ -8,6 +13,8 @@ import {
   validateStudentSubmission,
 } from './assignmentHelpers';
 
+// Browsers clamp setTimeout delays to a signed 32-bit integer (~24.8 days); add +250ms past
+// the deadline so the fired tick cleanly evaluates as strictly past due.
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 const getInitialText = (submission) => (submission && submission.text) || '';
@@ -25,6 +32,8 @@ const getDeadlineDelayMs = (dueDate, nowMs) => {
 
 /**
  * Tracks a live clock tick across an assignment dueDate so open submission panels update on expiry.
+ * @param {string|null|undefined} dueDate - ISO due date timestamp.
+ * @returns {{nowMs: number, refreshNow: Function}} Current epoch snapshot and manual refresh trigger.
  */
 export const useDeadlineClock = (dueDate) => {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -46,6 +55,7 @@ const cleanupAfterSave = (pendingIdsRef, savedFiles) => {
   pendingIdsRef.current = [];
 };
 
+// Keep IDs belonging to an active PUT /submission call out of unmount cleanup until it settles.
 const cleanupOrphanedPendingOnUnmount = (pendingIdsRef, inFlightFilesRef) => {
   if (pendingIdsRef.current.length === 0) return;
   cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile, inFlightFilesRef.current);
@@ -62,6 +72,7 @@ const usePendingSubmissionLifecycle = (pendingIdsRef, inFlightFilesRef, mountedR
   }, [pendingIdsRef, inFlightFilesRef, mountedRef]);
 };
 
+// Re-check against Date.now() on submit in case the tab slept past the scheduled deadline timeout.
 const checkDeadlineBeforeSubmit = ({ assignment, submission, onDeadlineReached, setError, t }) => {
   const latestLock = computeSubmissionLockState({ assignment, submission, nowMs: Date.now() });
   if (!latestLock.isLateBlocked) return true;
@@ -96,6 +107,7 @@ const getSavedSubmissionMeta = (submission) => ({
 const handleSubmitFailure = ({ err, mountedRef, inFlightFilesRef, setError }) => {
   const failedInFlightIds = Array.from(inFlightFilesRef.current);
   inFlightFilesRef.current = new Set();
+  // Delete deferred uploads if the component already unmounted before the submission request failed.
   if (!mountedRef.current) {
     cleanupUnattachedPending(failedInFlightIds, filesAPI.deleteFile);
     return;
@@ -184,6 +196,13 @@ const submitSubmissionIfValid = async ({
 
 /**
  * Manages student submission form state, pending file tracking, and PUT /submission persistence.
+ * @param {object} params - Hook parameters.
+ * @param {object} params.assignment - Assignment metadata used for ID and deadline checks.
+ * @param {object|null} params.submission - Existing submission record for updates/resubmissions.
+ * @param {Function} params.onSubmissionSaved - Called with `(savedSubmission, { wasResubmit, wasUpdate })`.
+ * @param {Function} [params.onDeadlineReached] - Called to sync parent clock state if deadline passed.
+ * @param {Function} params.t - Translation function.
+ * @returns {object} Form values, upload/submit flags, error state, file handlers, and submit handler.
  */
 export const useStudentSubmission = ({
   assignment,

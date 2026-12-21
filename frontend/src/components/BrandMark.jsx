@@ -1,6 +1,19 @@
+/**
+ * @file Foundry SVG emblem and optional wordmark component.
+ */
 import React, { useId } from 'react';
 
+/**
+ * Renders the Foundry geometric logo mark and optional wordmark.
+ *
+ * @param {object} [props] - Component props.
+ * @param {string} [props.className=''] - Extra utility classes applied to the outer wrapper.
+ * @param {boolean} [props.invert=false] - Uses lighter strokes and white wordmark for dark surfaces.
+ * @param {boolean} [props.showWordmark=true] - Whether to render the "Foundry" text alongside the icon.
+ * @returns {React.ReactElement} Inline brand mark element.
+ */
 export const BrandMark = ({ className = '', invert = false, showWordmark = true }) => {
+  // Unique gradient ID prevents <defs> collisions when multiple BrandMarks mount on one page.
   const gradId = useId();
   const topColor = invert ? '#165E61' : '#115E59';
   const bottomColor = invert ? '#0D3B3D' : '#0B3B3C';

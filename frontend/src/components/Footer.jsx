@@ -1,3 +1,6 @@
+/**
+ * @file Global application footer with localized navigation links and role-gated publishing link.
+ */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { GithubLogo } from '@phosphor-icons/react';
@@ -6,6 +9,12 @@ import { useLanguage } from '../context/LanguageContext';
 import { canAuthorCourses } from '../utils/roleUtils';
 import { BrandMark } from './BrandMark';
 
+/**
+ * Renders the site footer with platform, academy, and account links.
+ * Conditionally exposes the course creation link only for course authors.
+ *
+ * @returns {React.ReactElement} Global footer landmark.
+ */
 export const Footer = () => {
   const { currentUser } = useAuth();
   const { t } = useLanguage();

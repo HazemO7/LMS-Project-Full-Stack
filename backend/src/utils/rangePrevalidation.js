@@ -1,3 +1,7 @@
+/**
+ * @file HTTP `Range` prevalidation (BigInt-safe) and RFC 5987 `Content-Disposition` builders
+ * for protected media streaming and file downloads.
+ */
 const path = require("path");
 
 const buildUnsatisfiable = (size) => ({
@@ -45,7 +49,13 @@ const isUnsatisfiableParsedRange = (parsed, size) => {
 };
 
 /**
- * Validates and normalizes HTTP Range headers ahead of Express 5 res.sendFile().
+ * Validates and normalizes HTTP `Range` headers ahead of Express 5 `res.sendFile()`.
+ * Mutates `req.headers.range` (removing unknown units or clamping valid ranges with BigInt math)
+ * so single byte ranges stream cleanly while malformed or multi-range headers return `416`.
+ *
+ * @param {import("express").Request} req - Express request object.
+ * @param {number} size - Total byte length of the target file.
+ * @returns {{ action: "full" | "range" } | { action: "unsatisfiable", contentRange: string }} Resolution directive.
  */
 const prevalidateRange = (req, size) => {
     const rawHeader = req.headers.range;
@@ -79,7 +89,12 @@ const buildAsciiFallback = (cleanName) => {
 };
 
 /**
- * Builds an inline or RFC 5987 UTF-8 Content-Disposition header value.
+ * Builds an `inline` or RFC 5987 UTF-8 `attachment` `Content-Disposition` header value.
+ * Strips CR/LF/NUL characters to prevent header injection and provides a safe ASCII fallback filename.
+ *
+ * @param {string} originalName - Stored original filename.
+ * @param {boolean} isDownload - `true` for forced download (`attachment`), `false` for `inline`.
+ * @returns {string} Safe `Content-Disposition` header value.
  */
 const buildContentDisposition = (originalName, isDownload) => {
     if (!isDownload) return "inline";

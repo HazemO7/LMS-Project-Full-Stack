@@ -1,7 +1,14 @@
+/**
+ * @file Mongoose model tracking uploaded media files, ownership links, visibility, and cleanup lifecycle.
+ */
 const mongoose = require("mongoose");
 
+// Allowlisted public projection omitting internal `storageKey`, uploader, and lifecycle fields.
 const PUBLIC_FILE_ASSET_FIELDS = "_id kind visibility originalName mimeType size";
 
+/**
+ * Schema representing a disk-backed file asset transitioning through `pending -> attached -> deleting`.
+ */
 const fileAssetSchema = new mongoose.Schema(
     {
         course: {
@@ -53,6 +60,7 @@ const fileAssetSchema = new mongoose.Schema(
             required: true,
             trim: true,
         },
+// Unique key on disk prevents storage collisions and maps directly to the protected upload directory.
         storageKey: {
             type: String,
             required: true,
@@ -71,9 +79,13 @@ const fileAssetSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+// Compound indexes support course asset lookups and background reaper sweeps for stale pending assets.
 fileAssetSchema.index({ course: 1, status: 1 });
 fileAssetSchema.index({ status: 1, createdAt: 1 });
 
+/**
+ * Mongoose model for `FileAsset` documents, with static `PUBLIC_FILE_ASSET_FIELDS` projection.
+ */
 const FileAsset = mongoose.model("FileAsset", fileAssetSchema);
 FileAsset.PUBLIC_FILE_ASSET_FIELDS = PUBLIC_FILE_ASSET_FIELDS;
 

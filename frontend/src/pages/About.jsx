@@ -1,8 +1,17 @@
+/**
+ * @file About page for route `/about` (public access).
+ * Presents platform architecture highlights and a 4-step getting-started guide.
+ */
+
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Books, LockKey, Path } from '@phosphor-icons/react';
 import { useLanguage } from '../context/LanguageContext';
 
+/**
+ * Renders the public About page with platform overview and onboarding steps.
+ * @returns {JSX.Element} About page layout.
+ */
 export const About = () => {
   const { t } = useLanguage();
 

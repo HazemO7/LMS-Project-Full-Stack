@@ -1,3 +1,7 @@
+/**
+ * @file Thumbnail grid and accessible modal lightbox for lesson image attachments with retry and keyboard navigation.
+ */
+
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowClockwise,
@@ -35,6 +39,7 @@ const shouldWrapToFirst = (e, last) => {
   return document.activeElement === last;
 };
 
+// Keep Tab / Shift+Tab cycling inside the open modal dialog instead of escaping to background content.
 const focusBoundaryElement = ({ e, first, last, panel }) => {
   if (!panel.contains(document.activeElement)) {
     e.preventDefault();
@@ -69,6 +74,7 @@ const isConnectedFocusable = (el) => {
   return typeof el.focus === 'function';
 };
 
+// Flip ArrowLeft/ArrowRight deltas in RTL so keyboard stepping follows visual tile order.
 const resolveArrowDelta = (key, isRtl) => {
   if (key === 'ArrowRight') return isRtl ? -1 : 1;
   if (key === 'ArrowLeft') return isRtl ? 1 : -1;
@@ -81,6 +87,7 @@ const omitKey = (map, key) => {
   return next;
 };
 
+// Scope lightbox selection to the current image list key so switching lessons closes any stale dialog.
 const resolveActiveIndex = (selection, collectionKey, images) => {
   if (!selection || selection.key !== collectionKey) return null;
   return getAssetId(images[selection.index]) ? selection.index : null;
@@ -88,6 +95,7 @@ const resolveActiveIndex = (selection, collectionKey, images) => {
 
 const incrementCount = (prev, id) => ({ ...prev, [id]: (prev[id] || 0) + 1 });
 
+// Increment per-image retry counts (used in the React key) to force <img> to re-request after transient failure.
 const useImageRetryState = () => {
   const [failedIds, setFailedIds] = useState({});
   const [retryCounts, setRetryCounts] = useState({});
@@ -104,6 +112,7 @@ const useImageRetryState = () => {
   return { failedIds, retryCounts, handleImageError, handleRetryImage };
 };
 
+// Lock background scrolling while the modal is open and restore focus to the trigger button on close.
 const useLightboxFocusLock = (panelRef) => {
   useEffect(() => {
     const previouslyFocused = document.activeElement;
@@ -279,6 +288,7 @@ const LightboxDialog = ({
   if (!active || !fileId) return null;
 
   return (
+    // Listen on mousedown rather than click so text-selection drags ending on the backdrop do not close the dialog.
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#071E1F]/90 p-4"
       onMouseDown={(e) => {
@@ -506,6 +516,15 @@ const GalleryLightboxModal = ({
   );
 };
 
+/**
+ * Renders a responsive gallery of `lms_media` cookie-backed image thumbnails that open in a keyboard-accessible lightbox.
+ *
+ * @param {object} props Component props.
+ * @param {Array<object>} [props.images=[]] Image attachment descriptors.
+ * @param {boolean} props.sessionReady Defers image requests and download links until the `lms_media` cookie is ready.
+ * @param {{ message?: string }|null} props.mediaError Session initialization error, if any.
+ * @returns {JSX.Element|null} Gallery grid and lightbox modal, error banner, or `null` when empty.
+ */
 export const ImageLightboxGallery = ({ images = [], sessionReady, mediaError }) => {
   const { t, tServer } = useLanguage();
   const [selection, setSelection] = useState(null);

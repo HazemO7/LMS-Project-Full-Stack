@@ -1,3 +1,8 @@
+/**
+ * @file Post-attempt quiz results view showing score summary, attempt history switcher,
+ * and gated answer-key review.
+ */
+
 import React from 'react';
 import { ArrowClockwise, CheckCircle, Clock, Lock, XCircle } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -34,6 +39,7 @@ const AttemptSummaryCard = ({
 }) => {
   const statusMeta = getAttemptStatusMeta(attempt, t);
   const { Icon } = statusMeta;
+  // Prefer the passingScoreSnapshot captured when the attempt ran so later edits do not alter history.
   const passingTarget = attempt.passingScoreSnapshot ?? quiz.passingScore ?? 70;
 
   return (
@@ -254,6 +260,21 @@ const AnswerKeyReviewSection = ({
   return null;
 };
 
+/**
+ * Displays the active attempt's score card, multi-attempt history list, and answer key review when unlocked.
+ * @param {object} props - Component props.
+ * @param {object} props.quiz - Quiz metadata (`passingScore`, `totalPoints`, `maxAttempts`).
+ * @param {object|null} props.activeAttempt - Attempt currently selected for display.
+ * @param {Array<object>} [props.attempts=[]] - All finalized attempts for history switching.
+ * @param {boolean} [props.canRevealAnswers=false] - Server flag gating answer-key visibility until pass/cap.
+ * @param {boolean} [props.canRetake=false] - Whether the student may start another attempt.
+ * @param {boolean} [props.loadingAttempt=false] - Shows spinner while fetching another attempt's breakdown.
+ * @param {boolean} [props.startingAttempt=false] - Disables retake button while starting an attempt.
+ * @param {Function} props.onSelectAttempt - Handler to load a past attempt by ID.
+ * @param {Function} props.onStartAttempt - Handler to launch a retake attempt.
+ * @param {Function} props.t - Translation function.
+ * @returns {React.ReactElement|null} Results panel, or `null` when no attempt is selected.
+ */
 export const QuizResultsPanel = ({
   quiz,
   activeAttempt,

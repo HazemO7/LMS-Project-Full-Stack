@@ -1,3 +1,6 @@
+/**
+ * @file Admin modal for viewing, adding, and removing enrollments for a specific course.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import { Trash, UserPlus } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
@@ -21,6 +24,17 @@ const updateIdSet = (prev, id, shouldAdd) => {
 const extractUserId = (item) => item.user?._id || item.user;
 const removeEnrollmentItem = (list, enrollmentId) => list.filter((item) => item._id !== enrollmentId);
 
+/**
+ * Runs an async request and ignores error/finally state updates if the modal session changed.
+ *
+ * @param {object} params - Request wrapper parameters.
+ * @param {React.MutableRefObject<number>} params.sessionRef - Active session counter ref.
+ * @param {number} params.sessionId - Session ID captured when the request started.
+ * @param {() => Promise<void>} params.run - Async work to execute.
+ * @param {(err: Error) => void} params.onError - Error handler invoked only while session is active.
+ * @param {() => void} params.onFinally - Cleanup handler invoked only while session is active.
+ * @returns {Promise<void>} Resolves once the request settles.
+ */
 const runSessionRequest = async ({ sessionRef, sessionId, run, onError, onFinally }) => {
   try {
     await run();
@@ -73,6 +87,13 @@ const EnrollmentList = ({ loading, enrollments, removingUserIds, onUnenroll, t }
   );
 };
 
+/**
+ * Manages enrollment list loading, email-based enrollment, and per-user removal state for one course.
+ *
+ * @param {object|null} course - Target course document.
+ * @param {(courseId: string) => void} [onChanged] - Callback notifying parent views after mutations.
+ * @returns {object} Enrollment state and form/row event handlers.
+ */
 const useCourseEnrollmentsState = (course, onChanged) => {
   const [enrollments, setEnrollments] = useState([]);
   const [loading, setLoading] = useState(Boolean(course?._id));
@@ -80,6 +101,7 @@ const useCourseEnrollmentsState = (course, onChanged) => {
   const [adding, setAdding] = useState(false);
   const [removingUserIds, setRemovingUserIds] = useState(() => new Set());
   const [error, setError] = useState('');
+  // Monotonic session token prevents stale async responses from mutating state after course changes.
   const sessionRef = useRef(0);
   const courseId = course?._id;
 
@@ -111,6 +133,7 @@ const useCourseEnrollmentsState = (course, onChanged) => {
       onFinally: () => setAdding(false),
       run: async () => {
         const res = await adminAPI.enrollUser(courseId, { email: email.trim() });
+        // Notify parent before session check so course enrollment counts stay accurate after server success.
         onChanged?.(courseId);
         if (sessionRef.current !== sessionId) return;
         setEnrollments((prev) => [res.data, ...prev]);
@@ -182,6 +205,16 @@ const CourseEnrollmentsBody = ({ course, onChanged, t, tServer }) => {
   );
 };
 
+/**
+ * Modal dialog allowing admins to inspect, add, and remove student enrollments for a course.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.open - Controls modal visibility.
+ * @param {() => void} props.onClose - Callback invoked when closing the modal.
+ * @param {object|null} props.course - Course whose enrollments are being managed.
+ * @param {(courseId: string) => void} [props.onChanged] - Callback triggered after enrolling or unenrolling a user.
+ * @returns {React.ReactElement} Course enrollments management modal.
+ */
 export const CourseEnrollmentsModal = ({ open, onClose, course, onChanged }) => {
   const { t, tServer } = useLanguage();
   return (
@@ -194,6 +227,7 @@ export const CourseEnrollmentsModal = ({ open, onClose, course, onChanged }) => 
     >
       {open && (
         <CourseEnrollmentsBody
+          // Remount per course ID so enrollments, errors, and input state reset cleanly.
           key={course?._id || 'none'}
           course={course}
           onChanged={onChanged}

@@ -1,3 +1,8 @@
+/**
+ * @file Form state hook for creating and editing assignments, managing pending
+ * prompt attachment cleanup across cancel, save failure, and unmount paths.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { assignmentsAPI, filesAPI } from '../../services/api';
 import { cleanupUnattachedPending, trackPendingAsset } from '../media/lessonFormHelpers';
@@ -21,6 +26,8 @@ const cleanupSavedPending = (pendingIdsRef, attachments) => {
   pendingIdsRef.current = [];
 };
 
+// Preserve IDs currently referenced by an in-flight create/update request so unmounting
+// mid-save does not delete attachments that the backend is actively attaching.
 const cleanupOrphanedPendingOnUnmount = (pendingIdsRef, inFlightFilesRef) => {
   if (pendingIdsRef.current.length === 0) return;
   cleanupUnattachedPending(pendingIdsRef.current, filesAPI.deleteFile, inFlightFilesRef.current);
@@ -50,6 +57,7 @@ const validateModalSubmit = ({
   }
   const validationError = validateAssignmentForm(formState, t);
   if (!validationError) return true;
+  // Switch back to the Write tab when instructions are missing so the user immediately sees the field.
   if (!String(formState.instructions || '').trim()) {
     setNotesTab('write');
   }
@@ -60,6 +68,7 @@ const validateModalSubmit = ({
 const handleModalSaveFailure = ({ err, mountedRef, inFlightFilesRef, setError }) => {
   const failedInFlightIds = Array.from(inFlightFilesRef.current);
   inFlightFilesRef.current = new Set();
+  // If the modal already unmounted before the save rejected, those deferred uploads are now orphans.
   if (!mountedRef.current) {
     cleanupUnattachedPending(failedInFlightIds, filesAPI.deleteFile);
     return;
@@ -165,6 +174,13 @@ const submitAssignmentModalIfValid = async ({
 
 /**
  * Manages assignment creation/editing form state, pending attachment cleanup, and API submission.
+ * @param {object} params - Hook parameters.
+ * @param {string} params.courseId - Owning course ID.
+ * @param {string|null} params.defaultModuleId - Pre-selected module ID when creating.
+ * @param {object|null} params.initialAssignment - Existing assignment record when editing.
+ * @param {{onSaved: Function, onHide: Function, setSaving: Function}} params.callbacks - Modal lifecycle callbacks.
+ * @param {Function} params.t - Translation function.
+ * @returns {object} Form state, field/attachment handlers, cleanup helper, and submit handler.
  */
 export const useAssignmentModalForm = ({
   courseId,

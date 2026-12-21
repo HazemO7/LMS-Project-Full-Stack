@@ -1,3 +1,8 @@
+/**
+ * @file Editable student assignment submission form supporting text, external URL,
+ * and private submission file uploads.
+ */
+
 import React from 'react';
 import { Clock } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
@@ -9,6 +14,7 @@ import { MAX_SUBMISSION_FILES, SUBMISSION_FILE_ACCEPT } from './assignmentHelper
 const INPUT_CLASS =
   'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
 
+// Resubmissions requested by an instructor are exempt from late-submission warnings/blocking.
 const shouldShowLateWarning = (assignment, lockState) => {
   if (!lockState.isPastDue || lockState.isResubmitRequested) return false;
   return Boolean(assignment.allowLateSubmission);
@@ -80,6 +86,19 @@ const SubmissionTextUrlFields = ({
   </>
 );
 
+/**
+ * Renders the student submission editor wired to the private `filesAPI.uploadSubmission` endpoint.
+ * @param {object} props - Component props.
+ * @param {object} props.assignment - Assignment metadata.
+ * @param {string} props.courseId - Owning course ID for upload scoping.
+ * @param {object|null} props.submission - Existing submission when updating or resubmitting.
+ * @param {{isPastDue: boolean, isResubmitRequested: boolean}} props.lockState - Current deadline/resubmit lock state.
+ * @param {Function} props.onSubmissionSaved - Callback fired after `PUT /submission` succeeds.
+ * @param {Function} props.onDeadlineReached - Callback forcing a clock tick if deadline passes before submit.
+ * @param {Function} props.t - Translation function.
+ * @param {Function} props.tServer - Server error translator.
+ * @returns {React.ReactElement} Student submission form.
+ */
 export const StudentSubmissionForm = ({
   assignment,
   courseId,

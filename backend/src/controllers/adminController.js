@@ -1,3 +1,8 @@
+/**
+ * @file Admin governance HTTP handlers for stats, users, courses, enrollments,
+ * platform settings, and audit logs.
+ */
+
 const User = require("../models/User");
 const Course = require("../models/Course");
 const Lesson = require("../models/Lesson");
@@ -27,6 +32,15 @@ const {
     buildSettingsUpdatePayload,
 } = require("../services/adminGovernanceHelper");
 
+/**
+ * Sends an operational error response as-is, or logs and masks unexpected failures.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {string} context - Handler name included in error logs.
+ * @param {Error & { isOperational?: boolean, statusCode?: number }} error
+ * @returns {import("express").Response}
+ */
 const handleServerError = (req, res, context, error) => {
     if (error && error.isOperational) {
         return res.status(error.statusCode).json({ status: "fail", message: error.message });
@@ -43,11 +57,21 @@ const handleServerError = (req, res, context, error) => {
     });
 };
 
+/**
+ * Validates the route `:id`, serializes a governance mutation under
+ * `withSuperAdminLock`, and formats a 200 success payload.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {{ context: string, idErrorMsg: string, executor: Function, formatBody: Function }} options
+ * @returns {Promise<import("express").Response>}
+ */
 const runLockedGovernanceAction = async (req, res, { context, idErrorMsg, executor, formatBody }) => {
     try {
         if (!isValidObjectId(req.params.id)) {
             return res.status(400).json({ status: "fail", message: idErrorMsg });
         }
+        // Serialize privileged mutations to prevent last-super-admin and actor-demotion races.
         const outcome = await withSuperAdminLock(() => executor(req));
         if (outcome.status !== 200) {
             return res.status(outcome.status).json(outcome.body);
@@ -58,6 +82,13 @@ const runLockedGovernanceAction = async (req, res, { context, idErrorMsg, execut
     }
 };
 
+/**
+ * Returns aggregate user, role, status, course, enrollment, and lesson counts.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getStats = async (req, res) => {
     try {
         const [
@@ -92,6 +123,13 @@ const getStats = async (req, res) => {
 
 const isCursorRequest = (query) => Boolean(query.cursor) || query.cursorMode === "true";
 
+/**
+ * Lists users with role/search filtering using either offset pagination or cursor pagination.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getUsers = async (req, res) => {
     try {
         const { page, limit, skip } = parsePagination(req.query, 10);
@@ -121,6 +159,14 @@ const getUsers = async (req, res) => {
     }
 };
 
+/**
+ * Creates a staff account with a generated temporary password and optional onboarding email.
+ * Privileged roles (`admin`, `super_admin`) may only be created by a `super_admin`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const createStaffUser = async (req, res) => {
     try {
         const { email, role, sendEmail = true } = req.body;
@@ -128,6 +174,7 @@ const createStaffUser = async (req, res) => {
             return res.status(403).json({ status: "fail", message: "Only a Super Admin can create administrator accounts." });
         }
 
+        // Re-check actor status/privileges and email uniqueness under the governance lock.
         const { error, newUser, plainTempPassword } = await withSuperAdminLock(async () => {
             const { error: actorError } = await resolveActiveActor(req, isPrivilegedRole(role));
             if (actorError) return { error: actorError };
@@ -161,6 +208,13 @@ const createStaffUser = async (req, res) => {
     }
 };
 
+/**
+ * Updates a user's role under the governance lock and returns the sanitized user.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const updateUserRole = (req, res) =>
     runLockedGovernanceAction(req, res, {
         context: "updateUserRole",
@@ -169,6 +223,13 @@ const updateUserRole = (req, res) =>
         formatBody: (outcome) => ({ status: "success", data: sanitizeUser(outcome.updated) }),
     });
 
+/**
+ * Activates or suspends a user account under the governance lock.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const updateUserStatus = (req, res) =>
     runLockedGovernanceAction(req, res, {
         context: "updateUserStatus",
@@ -177,6 +238,13 @@ const updateUserStatus = (req, res) =>
         formatBody: (outcome) => ({ status: "success", data: sanitizeUser(outcome.updated) }),
     });
 
+/**
+ * Deletes a user account and associated data under the governance lock.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const deleteUser = (req, res) =>
     runLockedGovernanceAction(req, res, {
         context: "deleteUser",
@@ -185,6 +253,13 @@ const deleteUser = (req, res) =>
         formatBody: () => ({ status: "success", message: "User deleted successfully" }),
     });
 
+/**
+ * Transfers course ownership to another eligible instructor or admin under the governance lock.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const transferCourseOwnership = (req, res) =>
     runLockedGovernanceAction(req, res, {
         context: "transferCourseOwnership",
@@ -193,6 +268,12 @@ const transferCourseOwnership = (req, res) =>
         formatBody: (outcome) => ({ status: "success", data: outcome.data }),
     });
 
+/**
+ * Attaches aggregated `enrollmentCount` and `moduleCount` values to each course document.
+ *
+ * @param {Array<import("mongoose").Document>} courses
+ * @returns {Promise<Array<object>>}
+ */
 const enrichCoursesWithCounts = async (courses) => {
     const courseIds = courses.map((c) => c._id);
     const enrollmentCounts = await Enrollment.aggregate([
@@ -208,6 +289,12 @@ const enrichCoursesWithCounts = async (courses) => {
     });
 };
 
+/**
+ * Builds a Mongo filter for the admin course list from search text and optional instructor ID.
+ *
+ * @param {{ search?: string, instructorId?: string }} query
+ * @returns {{ filter?: object, error?: { status: number, body: object } }}
+ */
 const buildAdminCourseFilter = ({ search = "", instructorId = "" }) => {
     const filter = {};
     const searchTerm = search ? String(search).trim() : "";
@@ -220,6 +307,13 @@ const buildAdminCourseFilter = ({ search = "", instructorId = "" }) => {
     return { filter };
 };
 
+/**
+ * Lists all courses (including drafts/archived) for admins with enrollment and module counts.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getAdminCourses = async (req, res) => {
     try {
         const { page, limit, skip } = parsePagination(req.query, 10);
@@ -245,6 +339,13 @@ const getAdminCourses = async (req, res) => {
     }
 };
 
+/**
+ * Lists enrollments for the specified course ordered newest first.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getCourseEnrollments = async (req, res) => {
     try {
         if (!isValidObjectId(req.params.id)) {
@@ -284,6 +385,13 @@ const resolveEnrollmentTargets = async (req) => {
     return { course, student };
 };
 
+/**
+ * Manually enrolls a user (by `userId` or `email`) into a course under the governance lock.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const manualEnrollUser = async (req, res) => {
     try {
         const { error, enrollment } = await withSuperAdminLock(async () => {
@@ -317,6 +425,14 @@ const manualEnrollUser = async (req, res) => {
     }
 };
 
+/**
+ * Removes stale progress rows when no enrollment record exists; returns 404 if nothing matched.
+ *
+ * @param {import("express").Request} req
+ * @param {string} courseId
+ * @param {string} userId
+ * @returns {Promise<{ status: number, body: object }>}
+ */
 const handleOrphanProgressCleanup = async (req, courseId, userId) => {
     const progressCleanup = await Progress.deleteMany({ course: courseId, user: userId });
     if (progressCleanup.deletedCount === 0) {
@@ -353,6 +469,13 @@ const executeManualUnenroll = async (req, courseId, userId) => {
     return { status: 200, body: { status: "success", message: "Enrollment removed successfully" } };
 };
 
+/**
+ * Removes a user's enrollment and progress records for a course under the governance lock.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const manualUnenrollUser = async (req, res) => {
     try {
         const { id: courseId, userId } = req.params;
@@ -367,6 +490,13 @@ const manualUnenrollUser = async (req, res) => {
     }
 };
 
+/**
+ * Fetches the singleton platform settings document.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getPlatformSettings = async (req, res) => {
     try {
         const settings = await PlatformSettings.getSingleton();
@@ -376,6 +506,13 @@ const getPlatformSettings = async (req, res) => {
     }
 };
 
+/**
+ * Upserts the singleton platform settings document and records a `SETTINGS_UPDATED` audit entry.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const updatePlatformSettings = async (req, res) => {
     try {
         const { updateSet, auditMetadata } = buildSettingsUpdatePayload(req.body, req.user._id);
@@ -391,6 +528,13 @@ const updatePlatformSettings = async (req, res) => {
     }
 };
 
+/**
+ * Lists paginated audit log entries with optional action-type filtering.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 const getAuditLogs = async (req, res) => {
     try {
         const { page, limit, skip } = parsePagination(req.query, 15);

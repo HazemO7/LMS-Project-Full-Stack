@@ -1,3 +1,6 @@
+/**
+ * @file Idempotent demo course catalog and curriculum link-repair seeder.
+ */
 const mongoose = require("mongoose");
 const Course = require("../models/Course");
 const Module = require("../models/Module");
@@ -5,8 +8,20 @@ const Lesson = require("../models/Lesson");
 const User = require("../models/User");
 const { runOptionalTransaction } = require("../services/governanceLockService");
 
+/**
+ * Builds a MongoDB filter matching documents whose reference field is missing or `null`.
+ *
+ * @param {string} field - Schema field name to inspect.
+ * @returns {object} Mongoose `$or` query filter.
+ */
 const missingRefFilter = (field) => ({ $or: [{ [field]: null }, { [field]: { $exists: false } }] });
 
+/**
+ * Backfills missing `module` back-references on lessons listed inside `mod.lesson`.
+ *
+ * @param {object} mod - Module document containing `_id` and `lesson` ObjectId array.
+ * @returns {Promise<number>} Number of lesson documents updated.
+ */
 const repairModuleLessons = async (mod) => {
     if (!Array.isArray(mod.lesson) || mod.lesson.length === 0) return 0;
     const res = await Lesson.updateMany(
@@ -16,6 +31,12 @@ const repairModuleLessons = async (mod) => {
     return res.modifiedCount || 0;
 };
 
+/**
+ * Backfills missing `course` references on a course's modules and delegates lesson link repair.
+ *
+ * @param {object} course - Course document containing `_id` and `modules` ObjectId array.
+ * @returns {Promise<number>} Total module and lesson documents updated.
+ */
 const repairCourseLinks = async (course) => {
     if (!Array.isArray(course.modules) || course.modules.length === 0) return 0;
     const modRes = await Module.updateMany(
@@ -30,6 +51,11 @@ const repairCourseLinks = async (course) => {
     return repaired;
 };
 
+/**
+ * Scans courses with modules and repairs incomplete `course`/`module` back-references left by legacy seeds.
+ *
+ * @returns {Promise<number>} Total repaired documents across all courses.
+ */
 const repairIncompleteSeedLinks = async () => {
     const courses = await Course.find({ "modules.0": { $exists: true } }).select("_id modules");
     let repaired = 0;
@@ -39,6 +65,13 @@ const repairIncompleteSeedLinks = async () => {
     return repaired;
 };
 
+/**
+ * Inserts sample modules/lessons with pre-allocated IDs so bidirectional course-module-lesson links
+ * are complete on creation, then bulk-inserts all demo courses.
+ *
+ * @param {Array<object>} coursesData - Seed course payloads; index `0` is mutated with `_id` and `modules`.
+ * @returns {Promise<void>}
+ */
 const insertDemoCurriculum = async (coursesData) => {
     const firstCourseId = new mongoose.Types.ObjectId();
     const module1Id = new mongoose.Types.ObjectId();
@@ -89,6 +122,13 @@ const insertDemoCurriculum = async (coursesData) => {
     await Course.insertMany(coursesData);
 };
 
+/**
+ * Seeds the demo course catalog inside an optional transaction when the courses collection is empty.
+ * On non-empty databases, backfills missing `status: "published"` values and repairs legacy curriculum links.
+ * Logs and swallows errors so startup continues.
+ *
+ * @returns {Promise<void>}
+ */
 const seedCourses = async () => {
     try {
         await runOptionalTransaction(async () => {

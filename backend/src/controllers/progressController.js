@@ -1,3 +1,8 @@
+/**
+ * @file Course progress HTTP handlers for toggling lesson completion and
+ * computing unified lesson, quiz, assignment, and gradebook progress.
+ */
+
 const Progress = require('../models/Progress');
 const Course = require('../models/Course');
 const Module = require('../models/Module');
@@ -30,6 +35,14 @@ const collectLessonModules = async (lesson) => {
     return pointed ? [...listed, pointed] : listed;
 };
 
+/**
+ * Checks whether a lesson belongs to `courseId` via either direct `Module.course`
+ * links or the course's `modules` array.
+ *
+ * @param {import("mongoose").Document} lesson
+ * @param {string} courseId
+ * @returns {Promise<boolean>}
+ */
 const lessonBelongsToCourse = async (lesson, courseId) => {
     const holderMods = await collectLessonModules(lesson);
     if (holderMods.length === 0) return false;
@@ -61,6 +74,15 @@ const verifyCourseAccessForCompletion = async (actor, courseId) => {
     return null;
 };
 
+/**
+ * Toggles a user's lesson completion record after re-checking account status,
+ * enrollment/course visibility, and lesson membership inside `withSuperAdminLock`.
+ *
+ * @param {import("express").Request} req
+ * @param {string} lessonId
+ * @param {string} courseId
+ * @returns {Promise<{ status: number, message?: string, progress?: import("mongoose").Document }>}
+ */
 const executeLessonCompletion = async (req, lessonId, courseId) => {
     const actor = await User.findById(req.user._id).select('_id role isActive');
     if (!actor) return { status: 401, message: 'User no longer exists' };
@@ -108,6 +130,13 @@ const parseLessonCompletionIds = (lessonId, courseId) => {
     };
 };
 
+/**
+ * Toggles completion state for a lesson in a course under `withSuperAdminLock`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response>}
+ */
 // when a student clicks "complete" on a lesson, we toggle their progress for that lesson
 const completeLesson = async (req, res) => {
     try {
@@ -115,6 +144,7 @@ const completeLesson = async (req, res) => {
         if (parsed.error) return res.status(400).json({ message: parsed.error });
         const { normalizedLessonId, normalizedCourseId } = parsed;
 
+        // Serialize against unenrollment, account suspension, and curriculum restructuring.
         const outcome = await withSuperAdminLock(() =>
             executeLessonCompletion(req, normalizedLessonId, normalizedCourseId)
         );
@@ -134,6 +164,14 @@ const completeLesson = async (req, res) => {
 };
 
 
+/**
+ * Reads published assessments and student attempts/submissions inside one optional
+ * transaction so progress ratios and earned/total points stay mutually consistent.
+ *
+ * @param {import("mongoose").Types.ObjectId} courseId
+ * @param {import("mongoose").Types.ObjectId} userId
+ * @returns {Promise<{ publishedQuizzes: Array, finalizedAttempts: Array, publishedAssignments: Array, submissions: Array }>}
+ */
 const loadUnifiedProgressSnapshot = (courseId, userId) =>
     runOptionalTransaction(async () => {
         const publishedQuizzes = await Quiz.find({ course: courseId, isPublished: true })
@@ -155,6 +193,15 @@ const loadUnifiedProgressSnapshot = (courseId, userId) =>
         return { publishedQuizzes, finalizedAttempts, publishedAssignments, submissions };
     });
 
+/**
+ * Expires overdue quiz attempts first, then merges lesson, quiz, assignment, and
+ * gradebook point totals into a unified breakdown.
+ *
+ * @param {import("mongoose").Types.ObjectId} courseId
+ * @param {import("mongoose").Types.ObjectId} userId
+ * @param {{ completed: number, total: number, completedIds: Array }} lessonStats
+ * @returns {Promise<object>}
+ */
 const computeUnifiedProgressBreakdown = async (courseId, userId, lessonStats) => {
     await expireOverdueAttemptsForStudent({ courseId, studentId: userId });
 
@@ -213,8 +260,14 @@ const computeLessonProgressStats = async (course, userId) => {
     };
 };
 
-// get overall course progress for the logged-in user, including percentage and completed lessons
-
+/**
+ * Returns overall course progress for the authenticated user, including legacy lesson
+ * fields alongside unified quiz, assignment, and gradebook summaries.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<import("express").Response|void>}
+ */
 const getCourseProgress = async (req, res) => {
     try {
         const courseId = req.params.id;

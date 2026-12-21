@@ -1,3 +1,8 @@
+/**
+ * @file Admin governance router mounted at `/api/admin`.
+ * Enforces `protect` + `authorize("super_admin", "admin")` router-wide, then restricts
+ * destructive/global governance endpoints exclusively to `super_admin`.
+ */
 const express = require("express");
 const router = express.Router();
 
@@ -35,4 +40,10 @@ router.get("/settings", authorize("super_admin"), adminController.getPlatformSet
 router.put("/settings", authorize("super_admin"), validateRequest(updatePlatformSettingsSchema), adminController.updatePlatformSettings);
 router.get("/audit-logs", authorize("super_admin"), adminController.getAuditLogs);
 
+/**
+ * Express router for `/api/admin` user management, manual enrollments, course transfers,
+ * platform settings, and audit logs.
+ *
+ * @type {import("express").Router}
+ */
 module.exports = router;

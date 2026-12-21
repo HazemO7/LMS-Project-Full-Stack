@@ -1,3 +1,7 @@
+/**
+ * @file Lesson CRUD router mounted at `/api/lessons`.
+ * Student completion (`POST /api/lessons/:id/complete`) is mounted directly in `app.js`.
+ */
 const experess = require("express");
 const router = experess.Router();
 
@@ -10,4 +14,11 @@ router.get("/", protect, authorize("super_admin", "admin"), lessonController.get
 router.get("/:id", protect, curriculumReadGuard("lesson"), lessonController.getLessonById);
 router.put("/:id", protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("lesson"), lessonController.updateLesson);
 router.delete("/:id", protect, authorize("super_admin", "admin", "instructor"), courseOwnershipGuard("lesson"), lessonController.deleteLesson);
+/**
+ * Express router for `/api/lessons`.
+ * Mutations enforce `courseOwnershipGuard("lesson")`, `GET /` is admin-only, and
+ * `GET /:id` enforces `curriculumReadGuard("lesson")`.
+ *
+ * @type {import("express").Router}
+ */
 module.exports = router;

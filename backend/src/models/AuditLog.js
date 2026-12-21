@@ -1,5 +1,11 @@
+/**
+ * @file Mongoose model for administrative governance audit log entries.
+ */
 const mongoose = require("mongoose");
 
+/**
+ * Schema recording privileged administrative mutations, actor, target, metadata, and client IP.
+ */
 const auditLogSchema = new mongoose.Schema(
     {
         actor: {
@@ -43,9 +49,13 @@ const auditLogSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+// Descending indexes optimize newest-first audit feeds and action-filtered queries.
 auditLogSchema.index({ createdAt: -1 });
 auditLogSchema.index({ action: 1, createdAt: -1 });
 
+/**
+ * Mongoose model for `AuditLog` documents.
+ */
 const AuditLog = mongoose.model("AuditLog", auditLogSchema);
 
 module.exports = AuditLog;

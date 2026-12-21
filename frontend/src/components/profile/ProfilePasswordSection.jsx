@@ -1,3 +1,6 @@
+/**
+ * @file Profile password change section using React Hook Form and shared password rules.
+ */
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -80,6 +83,14 @@ const PasswordFieldsForm = ({ onSubmit, register, errors, passwordSaving, watche
   </form>
 );
 
+/**
+ * Renders the password rotation form and handles post-change sign-out and redirect to login.
+ *
+ * @param {object} props - Component props.
+ * @param {(options?: { skipApi?: boolean }) => void} props.logoutUser - AuthContext logout helper.
+ * @param {boolean} [props.mustRotatePw=false] - Promotes this card first on mobile when rotation is forced.
+ * @returns {React.ReactElement} Profile password section card.
+ */
 export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => {
   const { t, tServer } = useLanguage();
   const navigate = useNavigate();
@@ -93,6 +104,7 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
     watch,
     reset: resetPasswordForm,
     formState: { errors, submitCount },
+  // Disable RHF auto-focus so FormErrorSummary owns focus placement on validation failure.
   } = useForm({ shouldFocusError: false });
 
   const handlePasswordSubmit = async (data) => {
@@ -104,6 +116,7 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
       setPasswordSuccess(t('profile.pwUpdatedMsg'));
       resetPasswordForm();
       setTimeout(() => {
+        // Skip the logout API call because changing the password invalidates the current session server-side.
         logoutUser({ skipApi: true });
         navigate('/login', { replace: true, state: { passwordChanged: true } });
       }, 1500);

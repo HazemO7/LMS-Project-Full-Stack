@@ -1,8 +1,25 @@
+/**
+ * @file Confirmation modal dialog wrapping {@link Modal} for destructive or sensitive actions.
+ */
 import React from 'react';
 import { Warning } from '@phosphor-icons/react';
 import { useLanguage } from '../../context/LanguageContext';
 import { Modal } from './Modal';
 
+/**
+ * Renders a compact confirmation dialog with cancel and confirm actions.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.open - Controls dialog visibility.
+ * @param {() => void} props.onClose - Callback invoked on cancel or modal dismissal.
+ * @param {() => void} props.onConfirm - Callback invoked when the user confirms the action.
+ * @param {string} props.title - Dialog heading.
+ * @param {string} props.message - Explanation of the action and its impact.
+ * @param {string} [props.confirmLabel] - Override label for the primary action button.
+ * @param {boolean} [props.loading=false] - Disables buttons and displays a working label while pending.
+ * @param {boolean} [props.danger=true] - Styles the icon and confirm button as destructive when true.
+ * @returns {React.ReactElement} Confirmation dialog modal.
+ */
 export const ConfirmDialog = ({
   open,
   onClose,

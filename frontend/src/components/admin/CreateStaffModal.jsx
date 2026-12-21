@@ -1,3 +1,6 @@
+/**
+ * @file Admin modal for provisioning staff/student accounts with temporary password generation and clipboard summary.
+ */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, EnvelopeSimple, Key, UserPlus } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
@@ -29,6 +32,7 @@ const StaffCredentialsSummary = ({
   const copyBtnRef = useRef(null);
 
   useEffect(() => {
+    // Move focus to the copy button after creation so admins can immediately capture the temporary password.
     copyBtnRef.current?.focus();
   }, []);
 
@@ -182,7 +186,10 @@ const StaffAccountForm = ({
         >
           <option value="instructor">{t('role.instructor')}</option>
           <option value="student">{t('role.student')}</option>
-          {isSuperAdmin && <option value="admin">{t('role.admin')}</option>}
+          {
+            // Only super_admin callers are allowed to provision admin accounts.
+            isSuperAdmin && <option value="admin">{t('role.admin')}</option>
+          }
         </select>
       </div>
     </div>
@@ -249,12 +256,22 @@ const StaffAccountForm = ({
   </form>
 );
 
+/**
+ * Builds the `adminAPI.createUser` payload.
+ * Sends an empty `temporaryPassword` when auto-generation is enabled so the backend
+ * generates a policy-compliant temporary password and forces rotation on first login.
+ *
+ * @param {object} form - Controlled staff creation form values.
+ * @param {boolean} autoGeneratePassword - Whether the backend should generate the temporary password.
+ * @returns {object} Trimmed user-creation request payload.
+ */
 const buildStaffCreatePayload = (form, autoGeneratePassword) => ({
   name: form.name.trim(),
   email: form.email.trim(),
   role: form.role,
   specialty: form.specialty.trim(),
   bio: form.bio.trim(),
+  // Empty string instructs the server to generate a random temporary password instead of validating manual input.
   temporaryPassword: autoGeneratePassword ? '' : form.temporaryPassword,
   sendEmail: form.sendEmail,
 });
@@ -267,6 +284,14 @@ const copyTextToClipboard = async (text) => {
 const formatCredentialsText = (result) =>
   `Email: ${result.data.email}\nTemporary Password: ${result.temporaryPassword}`;
 
+/**
+ * Manages clipboard copy feedback and timeout cleanup, guarded against stale async attempts
+ * when the modal closes or the user clicks Copy repeatedly.
+ *
+ * @param {React.MutableRefObject<number>} sessionRef - Modal open/reset session counter.
+ * @param {(key: string) => string} t - Translation helper.
+ * @returns {object} Copy status flags and handlers.
+ */
 const useStaffCopyState = (sessionRef, t) => {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState('');
@@ -312,6 +337,14 @@ const useStaffCopyState = (sessionRef, t) => {
   return { copied, copyError, clearCopyError: () => setCopyError(''), resetCopyState, handleCopyCredentials };
 };
 
+/**
+ * Coordinates staff creation form state, modal reset lifecycle, and API submission.
+ *
+ * @param {boolean} open - Current modal visibility; every transition increments `sessionRef` and resets state.
+ * @param {(user: object) => void} [onCreated] - Callback invoked immediately after server creation succeeds.
+ * @param {(key: string) => string} t - Translation helper.
+ * @returns {object} Form state, copy state, creation result, and submit handler.
+ */
 const useStaffFormState = (open, onCreated, t) => {
   const [form, setForm] = useState(INITIAL_STAFF_FORM);
   const [autoGeneratePassword, setAutoGeneratePassword] = useState(true);
@@ -355,11 +388,23 @@ const useStaffFormState = (open, onCreated, t) => {
   };
 };
 
+/**
+ * Modal workflow for creating an instructor, student, or (for super-admins) admin account.
+ * Displays the generated/assigned temporary password once after creation with a copy helper.
+ *
+ * @param {object} props - Component props.
+ * @param {boolean} props.open - Controls modal visibility.
+ * @param {() => void} props.onClose - Callback invoked when closing the modal.
+ * @param {string|undefined} props.callerRole - Authenticated admin's role (`super_admin` unlocks `admin` creation).
+ * @param {(user: object) => void} [props.onCreated] - Callback receiving the newly created user document.
+ * @returns {React.ReactElement} Staff creation and credentials summary modal.
+ */
 export const CreateStaffModal = ({ open, onClose, callerRole, onCreated }) => {
   const { t, tServer } = useLanguage();
   const state = useStaffFormState(open, onCreated, t);
   const { submitting } = state;
   const requestClose = useCallback(() => {
+    // Prevent dismissing mid-submit so the credentials summary is not silently skipped.
     if (!submitting) onClose();
   }, [submitting, onClose]);
 

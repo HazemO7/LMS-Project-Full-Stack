@@ -1,3 +1,6 @@
+/**
+ * @file Profile identity editing section (name, email, and staff specialty/bio fields).
+ */
 import React, { useEffect, useState } from 'react';
 import { Check } from '@phosphor-icons/react';
 import { usersAPI } from '../../services/api';
@@ -7,6 +10,12 @@ import { AlertBanner } from '../ui/AlertBanner';
 
 const EMPTY_PROFILE_FORM = { name: '', email: '', specialty: '', bio: '' };
 
+/**
+ * Maps a user document into controlled form fields with empty-string fallbacks.
+ *
+ * @param {object|null} user - Current authenticated user record.
+ * @returns {{ name: string, email: string, specialty: string, bio: string }} Controlled form state.
+ */
 const toProfileFormState = (user) => {
   if (!user) return EMPTY_PROFILE_FORM;
   return {
@@ -51,6 +60,13 @@ const StaffProfileFields = ({ role, profileForm, setProfileForm, t }) => {
   );
 };
 
+/**
+ * Builds the trimmed update payload, omitting staff-only fields for students.
+ *
+ * @param {{ name: string, email: string, specialty: string, bio: string }} profileForm - Form state values.
+ * @param {string|undefined} role - Current user's role.
+ * @returns {object} Request payload accepted by `usersAPI.updateMe`.
+ */
 const buildProfilePayload = (profileForm, role) => {
   const payload = {
     name: profileForm.name.trim(),
@@ -122,6 +138,15 @@ const IdentityFormFields = ({ profileForm, setProfileForm, role, disabled, savin
   </form>
 );
 
+/**
+ * Renders the editable profile details card, locked while a forced password rotation is pending.
+ *
+ * @param {object} props - Component props.
+ * @param {object|null} props.currentUser - Authenticated user document.
+ * @param {boolean} props.mustRotatePw - When true, disables edits until the user changes their password.
+ * @param {() => Promise<void>} props.refreshUser - Callback to refresh AuthContext user state after saving.
+ * @returns {React.ReactElement} Profile identity section card.
+ */
 export const ProfileIdentitySection = ({ currentUser, mustRotatePw, refreshUser }) => {
   const { t, tServer } = useLanguage();
   const { addToast } = useToast();
@@ -136,6 +161,7 @@ export const ProfileIdentitySection = ({ currentUser, mustRotatePw, refreshUser 
 
   const handleProfileSubmit = async (e) => {
     e.preventDefault();
+    // Defense-in-depth alongside the disabled fieldset during forced password rotation.
     if (mustRotatePw) return;
     setProfileSaving(true);
     setProfileError('');

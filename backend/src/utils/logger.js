@@ -1,3 +1,7 @@
+/**
+ * @file Shared Winston logger writing to rotating log files and stdout/stderr.
+ * Uses `info` level in production and `debug` otherwise; emits console logs in every environment for Docker visibility.
+ */
 const winston = require('winston');
 const path = require('path');
 
