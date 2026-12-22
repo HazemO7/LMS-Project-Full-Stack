@@ -70,12 +70,32 @@ const mediaSessionLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+// Direct S3 upload completion: 60 requests per 15 minutes per authenticated user
+const uploadCompleteLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    keyGenerator: userOrIpKeyGenerator,
+    message: { status: 'fail', message: 'Too many upload completion requests. Please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 // Student submission upload: 20 requests per 15 minutes per authenticated user
 const submissionUploadLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 20,
     keyGenerator: userOrIpKeyGenerator,
     message: { status: 'fail', message: 'Too many submission upload requests. Please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
+// Student direct S3 submission completion: 20 requests per 15 minutes per authenticated user
+const submissionCompleteLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    keyGenerator: userOrIpKeyGenerator,
+    message: { status: 'fail', message: 'Too many submission upload completion requests. Please try again later.' },
     standardHeaders: true,
     legacyHeaders: false,
 });
@@ -96,7 +116,9 @@ module.exports = {
     changePasswordLimiter,
     loginLimiter,
     uploadLimiter,
+    uploadCompleteLimiter,
     mediaSessionLimiter,
     submissionUploadLimiter,
+    submissionCompleteLimiter,
     gradebookExportLimiter,
 };

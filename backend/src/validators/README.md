@@ -23,6 +23,9 @@ Defines Joi request-body schemas, the Express body validation middleware used by
 - `[authValidator.js:resetPasswordSchema]` — Joi schema for password reset (`password`).
 - `[authValidator.js:changePasswordSchema]` — Joi schema for password change (`currentPassword`, `newPassword`).
 - `[authValidator.js:validateRequest]` — Express middleware factory `(schema) => (req, res, next)` validating `req.body`.
+- `[fileUploadValidator.js:presignUploadSchema]` — Joi schema for direct S3 `presign` requests (`courseId`, `originalName`, integer `size >= 1`, optional `mimeType`).
+- `[fileUploadValidator.js:completeUploadSchema]` — Joi schema for direct S3 `complete` requests (`uploadTicket`).
+- `[fileUploadValidator.js:validateUploadBody]` — Express middleware validating `req.body` and responding with `400 { status: "fail", message }` on failure.
 - `[gradebookValidator.js:ALLOWED_GRADEBOOK_SORTS]` — Frozen array of allowed sort keys (`["enrolled_desc", "enrolled_asc", "name_asc", "name_desc"]`).
 - `[gradebookValidator.js:gradebookQuerySchema]` — Joi query schema for course gradebook reads (`page` integer `>= 1` default `1`, `limit` integer `1..100` default `25`, `search` trimmed string `max(100)` allowing `""` default `""`, `sort` valid `ALLOWED_GRADEBOOK_SORTS` default `"enrolled_desc"`).
 - `[gradebookValidator.js:parseGradebookQuery]` — Pure Express 5-safe query parser `(rawQuery) => parsedQuery` validating against `gradebookQuerySchema`.

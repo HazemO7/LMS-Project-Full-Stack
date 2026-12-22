@@ -166,7 +166,18 @@ const resolveAccessAndCeiling = async ({ mode, req, res }) => {
     return { course, settings, ceilingBytes };
 };
 
+const rejectLocalUploadInS3Mode = (mode, res) => {
+    const message = mode === "submission"
+        ? "Direct S3 upload is enabled; use /api/files/submission-presign and /api/files/submission-complete"
+        : "Direct S3 upload is enabled; use /api/files/presign and /api/files/complete";
+    res.status(400).json({ status: "fail", message });
+    return null;
+};
+
 const prepareUploadContext = async ({ mode, req, res }) => {
+    if (storageService.isS3Driver()) {
+        return rejectLocalUploadInS3Mode(mode, res);
+    }
     const resolved = await resolveAccessAndCeiling({ mode, req, res });
     if (!resolved) return null;
 

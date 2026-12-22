@@ -230,16 +230,156 @@ const handleSendFileError = ({ err, req, res, size, cacheControl }) => {
  * @param {Object} params.res - Express response object.
  * @param {Object} params.asset - Authorized FileAsset document.
  * @param {boolean} params.isPublic - Controls public short-TTL vs `private, no-store` caching.
- * @returns {Object|undefined} Express response when short-circuiting with 416, otherwise undefined.
+ * @returns {Promise<Object|undefined>|Object|undefined} Express response, Promise (in S3 mode), or undefined.
  */
+const DEFAULT_S3_READ_TTL_SECONDS = 900;
+const MIN_S3_READ_TTL_SECONDS = 60;
+const MAX_S3_READ_TTL_SECONDS = 3600;
+
+const resolveReadTtlSeconds = () => {
+    const parsed = Number(process.env.S3_PRESIGN_READ_TTL_SECONDS);
+    if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_S3_READ_TTL_SECONDS;
+    return Math.min(Math.max(Math.floor(parsed), MIN_S3_READ_TTL_SECONDS), MAX_S3_READ_TTL_SECONDS);
+};
+
+const shouldProxyS3Asset = (asset) => {
+    // Always proxy private submission assets so live DB/enrollment revocation has zero redirect window.
+    if (asset.visibility === "submission") return true;
+    const mode = storageService.getS3DeliveryMode();
+    return mode === "proxy" || (mode === "hybrid" && asset.mimeType === "application/pdf");
+};
+
+const isS3NotFoundError = (err) =>
+    err?.name === "NoSuchKey" || err?.name === "NotFound" || err?.$metadata?.httpStatusCode === 404;
+
+const isS3InvalidRangeError = (err) =>
+    err?.name === "InvalidRange" || err?.$metadata?.httpStatusCode === 416;
+
+const respondRangeUnsatisfiable = (res, cacheControl, contentRange) => {
+    res.set("Cache-Control", cacheControl);
+    res.set("Content-Range", contentRange);
+    return res.status(416).json({ status: "fail", message: "Range Not Satisfiable" });
+};
+
+const resolveRedirectCacheControl = (isPublic, ttlSeconds) => {
+    if (!isPublic) return "private, no-store";
+    const maxAge = Math.min(300, Math.max(0, ttlSeconds - 15));
+    return maxAge > 0 ? `public, max-age=${maxAge}` : "private, no-store";
+};
+
+const redirectToPresignedS3 = async ({ req, res, asset, isPublic }) => {
+    const ttlSeconds = resolveReadTtlSeconds();
+    const objectCacheControl = isPublic ? "public, max-age=300" : "private, no-store";
+    const redirectCacheControl = resolveRedirectCacheControl(isPublic, ttlSeconds);
+    const contentDisposition = buildContentDisposition(asset.originalName, req.query.download === "1");
+    const signedUrl = await storageService.getPresignedGetUrl({
+        storageKey: asset.storageKey,
+        contentType: asset.mimeType,
+        contentDisposition,
+        cacheControl: objectCacheControl,
+        expiresIn: ttlSeconds,
+    });
+    res.set("Cache-Control", redirectCacheControl);
+    res.set("X-Content-Type-Options", "nosniff");
+    return res.redirect(302, signedUrl);
+};
+
+const applyS3StreamHeaders = ({ res, headers, s3Obj, isRange }) => {
+    res.set(headers);
+    if (s3Obj.contentLength !== undefined) {
+        res.set("Content-Length", String(s3Obj.contentLength));
+    }
+    if (s3Obj.etag) {
+        res.set("ETag", s3Obj.etag);
+    }
+    if (s3Obj.lastModified instanceof Date) {
+        res.set("Last-Modified", s3Obj.lastModified.toUTCString());
+    }
+    if (isRange && s3Obj.contentRange) {
+        res.set("Content-Range", s3Obj.contentRange);
+    }
+};
+
+const handleS3BodyStreamError = ({ err, req, res, size, cacheControl }) => {
+    // Only ignore upstream errors once the client response socket is already closed.
+    if (!err || res.destroyed || res.writableEnded) return;
+    if (res.headersSent) {
+        handlePostHeaderStreamError({ err, req, res });
+        return;
+    }
+    sendPreHeaderStreamError({ err, req, res, size, cacheControl });
+};
+
+const destroyStreamIfPresent = (bodyStream) => {
+    if (typeof bodyStream?.destroy === "function") {
+        bodyStream.destroy();
+    }
+};
+
+const pipeS3BodyStream = ({ bodyStream, req, res, size, cacheControl }) => {
+    res.on("close", () => {
+        if (!res.writableFinished) destroyStreamIfPresent(bodyStream);
+    });
+    if (typeof bodyStream?.on === "function") {
+        bodyStream.on("error", (err) => handleS3BodyStreamError({ err, req, res, size, cacheControl }));
+    }
+    bodyStream.pipe(res);
+};
+
+const proxyS3Stream = async ({ req, res, asset, isPublic }) => {
+    const { headers, cacheControl } = buildDeliveryHeaders(asset, isPublic, req.query.download === "1");
+    const rangeResult = prevalidateRange(req, asset.size);
+    if (rangeResult.action === "unsatisfiable") {
+        return respondRangeUnsatisfiable(res, cacheControl, rangeResult.contentRange);
+    }
+
+    const isRange = rangeResult.action === "range";
+    let s3Obj;
+    try {
+        s3Obj = await storageService.getObjectStream({
+            storageKey: asset.storageKey,
+            range: isRange ? req.headers.range : undefined,
+            ifRange: isRange ? req.headers["if-range"] : undefined,
+        });
+    } catch (err) {
+        if (isS3NotFoundError(err)) {
+            return res.status(404).json({ status: "fail", message: "File not found" });
+        }
+        if (isS3InvalidRangeError(err)) {
+            return respondRangeUnsatisfiable(res, cacheControl, `bytes */${asset.size}`);
+        }
+        throw err;
+    }
+
+    if (res.destroyed || res.writableEnded) {
+        destroyStreamIfPresent(s3Obj.body);
+        return undefined;
+    }
+
+    const servedRange = isRange && Boolean(s3Obj.contentRange);
+    applyS3StreamHeaders({ res, headers, s3Obj, isRange: servedRange });
+    res.status(servedRange ? 206 : 200);
+    pipeS3BodyStream({ bodyStream: s3Obj.body, req, res, size: asset.size, cacheControl });
+    return undefined;
+};
+
+const deliverS3File = ({ req, res, asset, isPublic }) => {
+    if (!shouldProxyS3Asset(asset)) {
+        return redirectToPresignedS3({ req, res, asset, isPublic });
+    }
+    return proxyS3Stream({ req, res, asset, isPublic });
+};
+
 const streamValidatedFile = ({ req, res, asset, isPublic }) => {
+    if (storageService.isS3Driver()) {
+        return deliverS3File({ req, res, asset, isPublic });
+    }
+
     const { headers, cacheControl } = buildDeliveryHeaders(asset, isPublic, req.query.download === "1");
     // Normalize/validate Range headers before Express 5 `res.sendFile()` to avoid unhandled parser quirks.
     const rangeResult = prevalidateRange(req, asset.size);
     if (rangeResult.action === "unsatisfiable") {
-        res.set("Cache-Control", cacheControl);
-        res.set("Content-Range", rangeResult.contentRange);
-        return res.status(416).json({ status: "fail", message: "Range Not Satisfiable" });
+        return respondRangeUnsatisfiable(res, cacheControl, rangeResult.contentRange);
     }
 
     const safePath = storageService.resolveSafeFilePath(asset.storageKey);

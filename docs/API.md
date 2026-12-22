@@ -101,9 +101,11 @@ All limiters are defined in `backend/src/middleware/rateLimiter.js` using `expre
 | `resetPasswordLimiter` | `PUT /api/auth/reset-password/:token` | `1 hour` (`3600000 ms`) | `10` | Client IP | `{ "msg": "Too many password reset attempts from this IP, please try again after an hour." }` |
 | `changePasswordLimiter` | `PUT /api/auth/change-password` | `15 min` (`900000 ms`) | `5` | Client IP | `{ "msg": "Too many password change attempts from this IP, please try again after 15 minutes." }` |
 | `loginLimiter` | `POST /api/auth/login` | `15 min` (`900000 ms`) | `20` | Client IP | `{ "message": "Too many login attempts. Please try again later." }` |
-| `uploadLimiter` | `POST /api/files/upload` | `15 min` (`900000 ms`) | `60` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many upload requests. Please try again later." }` |
+| `uploadLimiter` | `POST /api/files/upload`, `POST /api/files/presign` | `15 min` (`900000 ms`) | `60` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many upload requests. Please try again later." }` |
+| `uploadCompleteLimiter` | `POST /api/files/complete` | `15 min` (`900000 ms`) | `60` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many upload completion requests. Please try again later." }` |
 | `mediaSessionLimiter` | `POST /api/files/session` | `5 min` (`300000 ms`) | `120` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many media session requests. Please try again later." }` |
-| `submissionUploadLimiter` | `POST /api/files/submission-upload` | `15 min` (`900000 ms`) | `20` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many submission upload requests. Please try again later." }` |
+| `submissionUploadLimiter` | `POST /api/files/submission-upload`, `POST /api/files/submission-presign` | `15 min` (`900000 ms`) | `20` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many submission upload requests. Please try again later." }` |
+| `submissionCompleteLimiter` | `POST /api/files/submission-complete` | `15 min` (`900000 ms`) | `20` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many submission upload completion requests. Please try again later." }` |
 | `gradebookExportLimiter` | `GET /api/courses/:id/gradebook/export` | `5 min` (`300000 ms`) | `10` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many gradebook export requests. Please try again later." }` |
 
 ### Pagination Conventions
@@ -208,8 +210,13 @@ All limiters are defined in `backend/src/middleware/rateLimiter.js` using `expre
 | Lessons | `GET` | `/api/lessons/:id` | Admin, Owner, or Enrolled Student |
 | Lessons | `PUT` | `/api/lessons/:id` | Admin or Owner Instructor |
 | Lessons | `DELETE` | `/api/lessons/:id` | Admin or Owner Instructor |
-| Files | `POST` | `/api/files/upload` | Admin or Owner Instructor |
-| Files | `POST` | `/api/files/submission-upload` | Enrolled `student` |
+| Files | `GET` | `/api/files/config` | Authenticated |
+| Files | `POST` | `/api/files/presign` | Admin or Owner Instructor (`STORAGE_DRIVER=s3`) |
+| Files | `POST` | `/api/files/complete` | Admin or Owner Instructor (`STORAGE_DRIVER=s3`) |
+| Files | `POST` | `/api/files/submission-presign` | Enrolled `student` (`STORAGE_DRIVER=s3`) |
+| Files | `POST` | `/api/files/submission-complete` | Enrolled `student` (`STORAGE_DRIVER=s3`) |
+| Files | `POST` | `/api/files/upload` | Admin or Owner Instructor (`STORAGE_DRIVER=local`) |
+| Files | `POST` | `/api/files/submission-upload` | Enrolled `student` (`STORAGE_DRIVER=local`) |
 | Files | `POST` | `/api/files/session` | Authenticated (course-gated) |
 | Files | `GET` | `/api/files/:id` | Public thumbnail or `lms_media` cookie |
 | Files | `DELETE` | `/api/files/:id` | Uploader or Admin (pending only) |
@@ -1644,6 +1651,44 @@ Source: `backend/src/routes/fileRoutes.js`, `fileController.js`, `uploadPrecheck
 
 Uploads enforce at least `256 MB` free disk headroom on `UPLOAD_ROOT` (`503` otherwise) and Multer limits `{ files: 1, fields: 0, parts: 1 }` with a single file field named `file` and `courseId` in the query string. Uploaded files start with `status: "pending"` and must be attached to a course thumbnail, lesson, assignment prompt, or student submission.
 
+### `GET /api/files/config`
+
+Returns the active backend storage driver so clients can select local multipart uploads or direct-to-S3 presigned uploads automatically.
+
+- **Middleware:** `protect`
+- **Status codes:** `200`, `401`
+
+```json
+{
+  "status": "success",
+  "data": {
+    "storageDriver": "local",
+    "directUpload": false
+  }
+}
+```
+
+### `POST /api/files/presign`
+
+Mints a presigned S3 `PUT` URL targeting the private `staging/` prefix along with a signed HS256 `uploadTicket` (enabled only when `STORAGE_DRIVER=s3`).
+
+- **Middleware:** `protect`, `authorize("super_admin", "admin", "instructor")`, `uploadLimiter`, `validateUploadBody(presignUploadSchema)`
+- **Body (JSON):** `{ "courseId": "<ObjectId>", "originalName": "lecture.mp4", "size": 1048576, "mimeType": "video/mp4" }` (`mimeType` optional)
+- **Response headers requirement:** `data.headers` includes both `Content-Type` and `x-amz-server-side-encryption: AES256`; clients must send all returned headers on the S3 `PUT` request.
+- **Status codes:** `200`, `400` (validation error or `STORAGE_DRIVER !== "s3"`), `401`, `403`, `404`, `413`, `415`, `429`, `500`
+
+### `POST /api/files/complete`
+
+Verifies `uploadTicket`, runs `HeadObject` + first-512-byte `Range: bytes=0-511` magic-byte validation on the staged S3 object, promotes it to `files/` with `AES256` and canonical `ContentType`, deletes the staged copy, and creates a pending `FileAsset`. Invalid or unpersisted objects are cleaned up automatically.
+
+- **Middleware:** `protect`, `authorize("super_admin", "admin", "instructor")`, `uploadCompleteLimiter`, `validateUploadBody(completeUploadSchema)`
+- **Body (JSON):** `{ "uploadTicket": "<jwt>" }`
+- **Status codes:** `201`, `400` (invalid/expired ticket or `STORAGE_DRIVER !== "s3"`), `401`, `403` (user/mode mismatch or revoked ownership), `404` (staged object missing or course missing), `409` (ticket already finalized), `413`, `415`, `429`, `500`
+
+### `POST /api/files/submission-presign` & `POST /api/files/submission-complete`
+
+Student submission equivalents restricted to active enrolled students on published courses and `document`/`image` kinds only (videos rejected with `415`), creating `visibility: "submission"` assets. Use `submissionUploadLimiter` and `submissionCompleteLimiter`.
+
 ### `POST /api/files/upload`
 
 Staff multipart upload (`video`, `document`, or `image`) saved with `visibility: "enrolled"`. Executed under `withSuperAdminLock` for DB persistence after atomic temp-file promotion.
@@ -1753,7 +1798,12 @@ Stream a `FileAsset` with HTTP `Range` prevalidation (`206 Partial Content` / `4
   - `Range` (optional, e.g. `bytes=0-1023`; multi-range headers and out-of-bounds ranges return `416` with `Content-Range: bytes */<size>`; unknown range units fall back to `200` full response)
   - PDFs also emit `Content-Security-Policy: default-src 'none'; frame-ancestors 'self'; object-src 'self'`.
   - All responses emit `Accept-Ranges: bytes` and `X-Content-Type-Options: nosniff`.
-- **Status codes:** `200` (full stream), `206` (partial byte range), `400` (`"Invalid file ID"`), `401` (`"Media session required"` or deleted submission user), `403` (missing grant / wrong role / unenrolled / pending), `404` (`"File not found"` or `deleting` / `ENOENT`), `416` (`"Range Not Satisfiable"`), `500`
+- **S3 Delivery Modes (`STORAGE_DRIVER=s3`):**
+  - Assets with `visibility: "submission"` are **always proxied** through Express regardless of `S3_DELIVERY_MODE` to preserve zero-window live DB/enrollment revocation.
+  - `S3_DELIVERY_MODE=hybrid` *(default)*: returns `302` redirect to a short-lived presigned S3 `GET` URL for non-submission video/image assets (public redirect `Cache-Control` is capped at `min(300, max(0, ttlSeconds - 15))`), and proxies PDFs through Express with byte-range support and strict PDF CSP.
+  - `S3_DELIVERY_MODE=redirect`: returns `302` redirect to a presigned S3 `GET` URL for all non-submission assets. **Note:** inline non-submission PDFs served directly from S3 do not carry Express's restrictive `Content-Security-Policy` header.
+  - `S3_DELIVERY_MODE=proxy`: proxies all assets from S3 through Express with `206`/`416`, `nosniff`, and PDF CSP.
+- **Status codes:** `200` (full stream), `206` (partial byte range), `302` (S3 presigned redirect), `400` (`"Invalid file ID"`), `401` (`"Media session required"` or deleted submission user), `403` (missing grant / wrong role / unenrolled / pending), `404` (`"File not found"` or `deleting` / `ENOENT`), `416` (`"Range Not Satisfiable"`), `500`
 
 ```bash
 # Public thumbnail (no cookie required)

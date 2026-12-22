@@ -61,8 +61,7 @@ const recordUnlinkFailure = async (pendingRecord, err) => {
  */
 const unlinkAndClearPending = async (pendingRecord) => {
     try {
-        const safePath = storageService.resolveSafeFilePath(pendingRecord.storageKey);
-        await storageService.safeUnlink(safePath);
+        await storageService.deleteObject(pendingRecord.storageKey);
         // Remove DB tombstones only after disk unlink succeeds so failures remain retryable.
         if (pendingRecord.fileAssetId) {
             await FileAsset.deleteOne({ _id: pendingRecord.fileAssetId }, { session: null });

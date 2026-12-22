@@ -72,7 +72,7 @@ Note that `docker-compose.yml` sets explicit `environment:` overrides on `backen
 
 All variables below are verified directly against `process.env.*` references in `backend/app.js`, `backend/src/**`, `backend/scripts/createAdmin.js`, and `import.meta.env.*` in `frontend/src/services/api.js`.
 
-### Backend Variables (17 total)
+### Backend Variables (26 total)
 
 | Variable | Required | Default in Code | Example / Compose Value | Purpose |
 | --- | --- | --- | --- | --- |
@@ -85,7 +85,16 @@ All variables below are verified directly against `process.env.*` references in 
 | `ADMIN_NAME` | First seed | None | `Admin` | Display name for the auto-seeded `super_admin` user. |
 | `ADMIN_EMAIL` | First seed | None | `admin@lms.com` | Email for the auto-seeded (or promoted from `admin`) `super_admin` account. |
 | `ADMIN_PASSWORD` | First seed | None | Strong unique password | Password hashed with bcrypt (cost `10`) when seeding `super_admin`. Rotate immediately after first login. |
-| `UPLOAD_ROOT` | No | `/usr/src/app/uploads` | `/usr/src/app/uploads` | Root filesystem path for local protected media storage (`tmp/` and `files/` subdirectories). |
+| `UPLOAD_ROOT` | No | `/usr/src/app/uploads` | `/usr/src/app/uploads` | Root filesystem path for local protected media storage (`tmp/` and `files/` subdirectories) when `STORAGE_DRIVER=local`. |
+| `STORAGE_DRIVER` | No | `local` | `local` or `s3` | Selects local POSIX disk storage (`local`) or direct-to-S3 presigned upload storage (`s3`). |
+| `AWS_REGION` | When `s3` | None | `eu-central-1` | AWS region for the S3 client (required when `STORAGE_DRIVER=s3`). |
+| `AWS_S3_BUCKET` | When `s3` | None | `my-lms-media-bucket` | Private S3 bucket holding `staging/` and `files/` prefixes (required when `STORAGE_DRIVER=s3`). |
+| `S3_KEY_PREFIX` | No | `""` | `lms` | Optional prefix prepended before `staging/` and `files/` keys. |
+| `S3_DELIVERY_MODE` | No | `hybrid` | `hybrid` / `redirect` / `proxy` | S3 read strategy for `GET /api/files/:id` (`hybrid`: 302 video/image, proxy PDF). |
+| `S3_PRESIGN_UPLOAD_TTL_SECONDS` | No | `300` | `300` | Presigned PUT URL lifetime in seconds (clamped to `60..3600`). |
+| `S3_PRESIGN_READ_TTL_SECONDS` | No | `900` | `900` | Presigned GET URL lifetime in seconds (clamped to `60..3600`). |
+| `AWS_S3_ENDPOINT` | No | None | `http://localhost:9000` | Optional S3-compatible endpoint (e.g., MinIO / LocalStack). |
+| `AWS_S3_FORCE_PATH_STYLE` | No | `false` | `true` (MinIO) | Forces path-style addressing when `AWS_S3_ENDPOINT` is set. |
 | `TRUST_PROXY` | Behind proxy | `false` | `1` (Compose) or `loopback,uniquelocal` | Configures Express `trust proxy` via `parseTrustProxy` (`app.js`). Accepts `false`/`0`, `true`, positive integer hop counts (`1`, `2`, ...), or comma-separated Express presets (`loopback`, `linklocal`, `uniquelocal`). |
 | `COOKIE_SECURE` | HTTPS | `false` | `true` (behind TLS) | When `'true'`, forces `Secure` attribute on the `lms_media` cookie even if `NODE_ENV !== 'production'`. Must remain `false` on plain HTTP. |
 | `SMTP_HOST` | Optional | None | `smtp.example.com` | SMTP server hostname. All four of `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` must be set to enable real email delivery. |
@@ -185,6 +194,13 @@ docker compose start backend
 
 Verify post-restore health by checking `docker compose logs backend`, listing `/admin/courses`, and playing back an uploaded video/PDF.
 
+### Backup & Restore Procedure (`STORAGE_DRIVER=s3`)
+
+When `STORAGE_DRIVER=s3`, MongoDB backups alone do **not** protect media objects. Enable **S3 Versioning** on the media bucket and perform coordinated backups/restores:
+
+1. **Backup:** Pause API writes, run `mongodump --db lms --archive --gzip > "$BACKUP_DIR/mongo-lms.archive.gz"`, and mirror the active prefix via `aws s3 sync "s3://<bucket>/<prefix>files/" "$BACKUP_DIR/s3-files/"`, then resume the backend.
+2. **Restore (keep `backend` stopped until verified):** Restore MongoDB with `mongorestore --drop --archive --gzip`, then restore matching S3 objects via `aws s3 sync "$BACKUP_DIR/s3-files/" "s3://<bucket>/<prefix>files/"` (or recover the matching object versions from S3 Versioning). Confirm every `FileAsset.storageKey` exists under the configured `files/` prefix **before** restarting `backend`, otherwise `mediaReaperService` will sweep aged S3 objects absent from the restored database.
+
 ---
 
 ## 5. Non-Root Container & `UPLOAD_ROOT` Layout
@@ -205,6 +221,18 @@ Directory contract inside `UPLOAD_ROOT` (managed by `backend/src/services/storag
 - `${UPLOAD_ROOT}/files/` — After magic-byte validation (`pdf`, `png`, `jpg`/`jpeg`, `webp`, `mp4`) and size checks against `PlatformSettings` (`maxVideoSizeMB` default `250`, max `2048`; `maxDocumentSizeMB` default `25`, max `250`; `maxImageSizeMB` default `10`, max `50`), files are atomically renamed (`fs.rename`) into `files/<uuid>.<ext>`.
 - **Disk headroom guard**: `uploadPrecheckMiddleware.js` rejects uploads with HTTP `503` if free space on `UPLOAD_ROOT` drops below `256 MB` (`MIN_FREE_DISK_BYTES`).
 - **Logs directory**: `/usr/src/app/logs` holds rotating Winston files (`error.log` and `combined.log`, `10 MB` max size, `5` tailable files each). If you bind-mount a host directory to `/usr/src/app/uploads` or `/usr/src/app/logs`, ensure UID/GID `1000:1000` (`node:node`) owns it and has write permissions.
+
+### Optional AWS S3 Storage (`STORAGE_DRIVER=s3`)
+
+When `STORAGE_DRIVER=s3`, the backend delegates uploads directly to a private S3 bucket and authenticates using the AWS SDK default credential chain (prefer an attached **IAM Role** on EC2/ECS/EKS instead of static access keys):
+
+- **Bucket hardening:** Enable **Block All Public Access** and default **SSE-S3 (`AES256`)** encryption.
+- **Key layout:** `staging/<uuid>.<ext>` (short-lived presigned browser `PUT` targets) and `files/<uuid>.<ext>` (promoted validated assets; optionally prefixed by `S3_KEY_PREFIX`).
+- **IAM Role policy (least privilege):** Allow `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` on `arn:aws:s3:::<bucket>/*` (or prefix-scoped: `arn:aws:s3:::<bucket>/staging/*` and `arn:aws:s3:::<bucket>/files/*` when `S3_KEY_PREFIX` is empty, or `arn:aws:s3:::<bucket>/lms/staging/*` and `arn:aws:s3:::<bucket>/lms/files/*` when `S3_KEY_PREFIX=lms`), plus `s3:ListBucket` on `arn:aws:s3:::<bucket>` (for `mediaReaperService` orphan scans).
+- **CORS policy:** Allow `PUT`, `GET`, `HEAD` from the frontend origin (`CLIENT_URL`), with `AllowedHeaders: ["Content-Type", "Range", "x-amz-server-side-encryption"]` and `ExposeHeaders: ["ETag", "Content-Range", "Accept-Ranges"]`.
+- **Lifecycle rules:** Expire objects under `staging/` (empty `S3_KEY_PREFIX`) or `<S3_KEY_PREFIX>/staging/` (e.g., `lms/staging/` when `S3_KEY_PREFIX=lms`) after `1 day`, and enable `AbortIncompleteMultipartUpload` after `1 day`.
+- **Rollout & migration prerequisite:** Deploy direct-upload-compatible clients (checking `GET /api/files/config`, then using `presign` → S3 `PUT` → `complete`) before switching `STORAGE_DRIVER=s3`; legacy multipart routes intentionally return `400` in S3 mode. On **populated** installations, quiesce writes, drain all local `PendingDeletion` records, copy every file from `${UPLOAD_ROOT}/files/<storageKey>` to `s3://<bucket>/<S3_KEY_PREFIX/>files/<storageKey>` preserving basename and `Content-Type`, and verify counts match `FileAsset` before enabling `STORAGE_DRIVER=s3` (otherwise restrict switching to empty installations).
+- **Media reaper behavior:** `mediaReaperService` skips local `tmp/` sweeping in S3 mode and reconciles `files/` orphans via paginated `ListObjectsV2`.
 
 ---
 
