@@ -154,13 +154,65 @@ const assertAllowedKind = (kind, allowedKinds) => {
  * @returns {Promise<{ kind: string, mimeType: string, ext: string, originalName: string }>} Canonical detected metadata.
  * @throws {AppError} 415 for empty/spoofed/disallowed files or extension mismatches, 413 when exceeding size cap.
  */
-const validateUploadedFile = async ({ tmpPath, originalName, size, settings, allowedKinds }) => {
+const EXT_METADATA_MAP = {
+    ".pdf": { kind: "document", mimeType: "application/pdf", canonicalExt: ".pdf" },
+    ".png": { kind: "image", mimeType: "image/png", canonicalExt: ".png" },
+    ".jpg": { kind: "image", mimeType: "image/jpeg", canonicalExt: ".jpg" },
+    ".jpeg": { kind: "image", mimeType: "image/jpeg", canonicalExt: ".jpg" },
+    ".webp": { kind: "image", mimeType: "image/webp", canonicalExt: ".webp" },
+    ".mp4": { kind: "video", mimeType: "video/mp4", canonicalExt: ".mp4" },
+};
+
+const assertNonEmptySize = (size) => {
     if (!Number.isFinite(size) || size <= 0) {
         throw new AppError("Uploaded file must not be empty.", 415);
     }
+};
+
+/**
+ * Validates pre-upload metadata (extension, allowed kind, size cap) before minting an S3 presigned URL.
+ * @param {Object} params - Declared upload metadata.
+ * @param {string} params.originalName - Client-supplied original filename.
+ * @param {number} params.size - Declared file size in bytes.
+ * @param {Object} [params.settings] - Platform settings document supplying per-kind MB caps.
+ * @param {Array<string>} [params.allowedKinds] - Optional allowlist of kinds (`video`, `document`, `image`).
+ * @returns {{ kind: string, mimeType: string, canonicalExt: string, originalName: string }} Canonical metadata.
+ * @throws {AppError} 415 for empty/unsupported/disallowed files, 413 when exceeding size cap.
+ */
+const resolvePreUploadFileMeta = ({ originalName, size, settings, allowedKinds }) => {
+    assertNonEmptySize(size);
+    const sanitizedName = sanitizeOriginalName(originalName);
+    const ext = path.extname(sanitizedName).toLowerCase();
+    const meta = EXT_METADATA_MAP[ext];
+    if (!meta) {
+        throw new AppError("Unsupported file extension.", 415);
+    }
+    assertAllowedKind(meta.kind, allowedKinds);
+    enforceKindSizeCap(meta.kind, size, settings);
+    return {
+        kind: meta.kind,
+        mimeType: meta.mimeType,
+        canonicalExt: meta.canonicalExt,
+        originalName: sanitizedName,
+    };
+};
+
+/**
+ * Validates an uploaded file's leading byte buffer, non-empty size, extension, and per-kind cap.
+ * @param {Object} params - Validation inputs.
+ * @param {Buffer} params.headBuffer - Leading bytes of the uploaded file (up to 512 bytes).
+ * @param {string} params.originalName - Client-supplied original filename.
+ * @param {number} params.size - Actual file size in bytes.
+ * @param {Object} [params.settings] - Platform settings document supplying per-kind MB caps.
+ * @param {Array<string>} [params.allowedKinds] - Optional allowlist of kinds (`video`, `document`, `image`).
+ * @returns {{ kind: string, mimeType: string, ext: string, originalName: string }} Canonical detected metadata.
+ * @throws {AppError} 415 for empty/spoofed/disallowed files or extension mismatches, 413 when exceeding size cap.
+ */
+const validateUploadedBuffer = ({ headBuffer, originalName, size, settings, allowedKinds }) => {
+    assertNonEmptySize(size);
 
     const sanitizedName = sanitizeOriginalName(originalName);
-    const head = await readHeadBytes(tmpPath);
+    const head = Buffer.isBuffer(headBuffer) ? headBuffer : Buffer.alloc(0);
     const detected = detectAllowedFileType(head);
     if (!detected) {
         throw new AppError("Unsupported or spoofed file content.", 415);
@@ -181,7 +233,15 @@ const validateUploadedFile = async ({ tmpPath, originalName, size, settings, all
     };
 };
 
+const validateUploadedFile = async ({ tmpPath, originalName, size, settings, allowedKinds }) => {
+    assertNonEmptySize(size);
+    const headBuffer = await readHeadBytes(tmpPath);
+    return validateUploadedBuffer({ headBuffer, originalName, size, settings, allowedKinds });
+};
+
 module.exports = {
     sanitizeOriginalName,
+    resolvePreUploadFileMeta,
+    validateUploadedBuffer,
     validateUploadedFile,
 };

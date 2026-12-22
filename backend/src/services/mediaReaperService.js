@@ -282,6 +282,43 @@ const sweepOrphanDiskFiles = async (orphanMaxAgeMs, counter) => {
     return swept;
 };
 
+const processOrphanS3Chunk = async (chunk, remaining, counter) => {
+    const protectedKeys = await fetchProtectedKeysChunk(chunk.map((item) => item.key));
+    let swept = 0;
+    for (const item of chunk) {
+        if (swept >= remaining) break;
+        if (protectedKeys.has(item.key)) continue;
+        try {
+            await storageService.deleteObject(item.key);
+            swept += 1;
+        } catch (err) {
+            recordSweepFailure("orphan_unlink", item.key, err, counter);
+        }
+    }
+    return swept;
+};
+
+/**
+ * Sweeps aged objects under the S3 `files/` prefix absent from both FileAsset and PendingDeletion.
+ *
+ * @param {number} orphanMaxAgeMs - Minimum object age before considering it orphaned.
+ * @param {{ failures: number }} counter - Mutable failure tally for the current cycle.
+ * @returns {Promise<number>} Count of orphaned S3 objects deleted.
+ */
+const sweepOrphanS3Objects = async (orphanMaxAgeMs, counter) => {
+    const objects = await storageService.listStoredObjects();
+    const cutoffMs = Date.now() - orphanMaxAgeMs;
+    const candidates = objects.filter((item) => item.lastModifiedMs <= cutoffMs);
+    let swept = 0;
+
+    for (let i = 0; i < candidates.length; i += ORPHAN_LOOKUP_CHUNK_SIZE) {
+        if (swept >= REAPER_BATCH_LIMIT) break;
+        const chunk = candidates.slice(i, i + ORPHAN_LOOKUP_CHUNK_SIZE);
+        swept += await processOrphanS3Chunk(chunk, REAPER_BATCH_LIMIT - swept, counter);
+    }
+    return swept;
+};
+
 const resolveMaxAgeOption = (value, fallback) =>
     value === undefined || value === null ? fallback : value;
 
@@ -306,12 +343,17 @@ const runReaperCycle = async (options = {}) => {
     const ages = resolveReaperMaxAges(options);
     const counter = { failures: 0 };
     try {
-        await storageService.ensureUploadDirs();
-        const tmpSwept = await sweepExpiredTempFiles(ages.tmpMaxAgeMs, counter);
+        const isS3 = storageService.isS3Driver();
+        if (!isS3) {
+            await storageService.ensureUploadDirs();
+        }
+        const tmpSwept = isS3 ? 0 : await sweepExpiredTempFiles(ages.tmpMaxAgeMs, counter);
         const pendingSwept = await sweepStalePendingAssets(ages.pendingMaxAgeMs, counter);
         await recoverUnqueuedDeletingAssets(ages.deletingMaxAgeMs, counter);
         const pendingRetried = await retryPendingDeletions(counter);
-        const orphanSwept = await sweepOrphanDiskFiles(ages.orphanMaxAgeMs, counter);
+        const orphanSwept = isS3
+            ? await sweepOrphanS3Objects(ages.orphanMaxAgeMs, counter)
+            : await sweepOrphanDiskFiles(ages.orphanMaxAgeMs, counter);
         return { skipped: false, tmpSwept, pendingSwept, pendingRetried, orphanSwept, failures: counter.failures };
     } finally {
         await releaseLeaseLock(REAPER_LOCK_KEY, ownerToken);

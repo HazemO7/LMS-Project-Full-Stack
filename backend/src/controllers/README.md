@@ -9,7 +9,7 @@ Implements Express HTTP request handlers for admin governance, assignments and g
 - `[authController.js:module.exports]` — Exports `register`, `login`, `logout`, `forgotPassword`, `resetPassword`, `changePassword`.
 - `[courseController.js:module.exports]` — Exports `createCourse`, `getCourses`, `getCourseById`, `getCourseByIdFull`, `updateCourse`, `deleteCourse`.
 - `[enrollmentController.js:module.exports]` — Exports `enrollCourse`, `getMyCourses`.
-- `[fileController.js:module.exports]` — Exports `uploadFile`, `uploadSubmissionFile`, `createMediaSession`, `getFile`, `deleteFile`.
+- `[fileController.js:module.exports]` — Exports `getUploadConfig`, `presignUpload`, `completeUpload`, `presignSubmissionUpload`, `completeSubmissionUpload`, `uploadFile`, `uploadSubmissionFile`, `createMediaSession`, `getFile`, `deleteFile`.
 - `[gradebookController.js:module.exports]` — Exports `getCourseGradebook`, `exportCourseGradebookCsv`.
 - `[instructorController.js:module.exports]` — Exports `getDashboard`, `getPendingSubmissions`.
 - `[lessonController.js:module.exports]` — Exports `createLesson`, `getLessons`, `getLessonById`, `updateLesson`, `deleteLesson`.

@@ -21,6 +21,7 @@ const storageService = require("../services/storageService");
 const fileValidationService = require("../services/fileValidationService");
 const mediaTokenService = require("../services/mediaTokenService");
 const fileDeliveryService = require("../services/fileDeliveryService");
+const directUploadService = require("../services/directUploadService");
 const { stageAssetsForDeletion } = require("../services/mediaCleanupService");
 const AppError = require("../utils/AppError");
 
@@ -249,12 +250,12 @@ const isCourseUploadOwnerOrAdmin = (course, user) => {
  * @param {string} storageKey
  * @returns {Promise<import("mongoose").Document>}
  */
-const persistValidatedAsset = (req, validated, storageKey) =>
+const persistCourseAssetRecord = ({ req, courseId, size, validated, storageKey }) =>
     withSuperAdminLock(async () => {
         const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
         if (actorError) throw new AppError(actorError.body.message, actorError.status);
 
-        const course = await Course.findById(req.uploadContext.course._id).select("_id instructor");
+        const course = await Course.findById(courseId).select("_id instructor");
         if (!course) throw new AppError("Course not found", 404);
         if (!isCourseUploadOwnerOrAdmin(course, actor)) {
             throw new AppError("Not authorized to upload media for this course", 403);
@@ -268,8 +269,17 @@ const persistValidatedAsset = (req, validated, storageKey) =>
             originalName: validated.originalName,
             storageKey,
             mimeType: validated.mimeType,
-            size: req.file.size,
+            size,
         });
+    });
+
+const persistValidatedAsset = (req, validated, storageKey) =>
+    persistCourseAssetRecord({
+        req,
+        courseId: req.uploadContext.course._id,
+        size: req.file.size,
+        validated,
+        storageKey,
     });
 
 const resolveActiveStudentForUpload = async (userId) => {
@@ -333,10 +343,10 @@ const verifyStandaloneSubmissionAsset = async (assetId, actorId, courseId) => {
     }
 };
 
-const persistSubmissionAsset = (req, validated, storageKey) =>
+const persistSubmissionAssetRecord = ({ req, courseId, size, validated, storageKey }) =>
     runOptionalTransaction(async (session) => {
         const actor = await resolveActiveStudentForUpload(req.user._id);
-        const course = await verifySubmissionEnrollment(actor._id, req.uploadContext.course._id);
+        const course = await verifySubmissionEnrollment(actor._id, courseId);
         const asset = await FileAsset.create({
             course: course._id,
             uploadedBy: actor._id,
@@ -346,12 +356,21 @@ const persistSubmissionAsset = (req, validated, storageKey) =>
             originalName: validated.originalName,
             storageKey,
             mimeType: validated.mimeType,
-            size: req.file.size,
+            size,
         });
         if (!session) {
             await verifyStandaloneSubmissionAsset(asset._id, actor._id, course._id);
         }
         return asset;
+    });
+
+const persistSubmissionAsset = (req, validated, storageKey) =>
+    persistSubmissionAssetRecord({
+        req,
+        courseId: req.uploadContext.course._id,
+        size: req.file.size,
+        validated,
+        storageKey,
     });
 
 /**
@@ -455,6 +474,64 @@ const uploadFile = (req, res, next) =>
 const uploadSubmissionFile = (req, res, next) =>
     handleSingleUpload({ req, res, next, persistFn: persistSubmissionAsset });
 
+/**
+ * Returns the active storage driver and whether direct-to-S3 uploads are enabled.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {import("express").Response}
+ */
+const getUploadConfig = (req, res) =>
+    res.status(200).json({
+        status: "success",
+        data: {
+            storageDriver: storageService.getStorageDriver(),
+            directUpload: storageService.isS3Driver(),
+        },
+    });
+
+const handlePresign = async ({ req, res, next, mode }) => {
+    try {
+        const data = await directUploadService.createPresignedUpload({ req, mode });
+        return res.status(200).json({ status: "success", data });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const handleComplete = async ({ req, res, next, mode, persistFn }) => {
+    try {
+        const asset = await directUploadService.completePresignedUpload({ req, mode, persistFn });
+        return res.status(201).json({ status: "success", data: buildPublicAssetResponse(asset) });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+/**
+ * Mints a presigned S3 PUT URL and upload ticket for staff course media uploads.
+ */
+const presignUpload = (req, res, next) =>
+    handlePresign({ req, res, next, mode: "course" });
+
+/**
+ * Validates and promotes a staged staff upload in S3 into a pending FileAsset.
+ */
+const completeUpload = (req, res, next) =>
+    handleComplete({ req, res, next, mode: "course", persistFn: persistCourseAssetRecord });
+
+/**
+ * Mints a presigned S3 PUT URL and upload ticket for enrolled student submissions.
+ */
+const presignSubmissionUpload = (req, res, next) =>
+    handlePresign({ req, res, next, mode: "submission" });
+
+/**
+ * Validates and promotes a staged student submission upload in S3 into a pending FileAsset.
+ */
+const completeSubmissionUpload = (req, res, next) =>
+    handleComplete({ req, res, next, mode: "submission", persistFn: persistSubmissionAssetRecord });
+
 const canCreateCourseMediaSession = async (user, course) => {
     if (isAdminRole(user.role)) return true;
     if (user.role === "instructor") {
@@ -522,7 +599,7 @@ const getFile = async (req, res, next) => {
         const authErr = await fileDeliveryService.authorizeFileAccess(req, asset, isPublic);
         if (authErr) return res.status(authErr.status).json({ status: "fail", message: authErr.message });
 
-        return fileDeliveryService.streamValidatedFile({ req, res, asset, isPublic });
+        return await fileDeliveryService.streamValidatedFile({ req, res, asset, isPublic });
     } catch (error) {
         return next(error);
     }
@@ -642,6 +719,11 @@ const deleteFile = async (req, res, next) => {
 };
 
 module.exports = {
+    getUploadConfig,
+    presignUpload,
+    completeUpload,
+    presignSubmissionUpload,
+    completeSubmissionUpload,
     uploadFile,
     uploadSubmissionFile,
     createMediaSession,
