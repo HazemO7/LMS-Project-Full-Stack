@@ -194,6 +194,13 @@ docker compose start backend
 
 Verify post-restore health by checking `docker compose logs backend`, listing `/admin/courses`, and playing back an uploaded video/PDF.
 
+### Backup & Restore Procedure (`STORAGE_DRIVER=s3`)
+
+When `STORAGE_DRIVER=s3`, MongoDB backups alone do **not** protect media objects. Enable **S3 Versioning** on the media bucket and perform coordinated backups/restores:
+
+1. **Backup:** Pause API writes, run `mongodump --db lms --archive --gzip > "$BACKUP_DIR/mongo-lms.archive.gz"`, and mirror the active prefix via `aws s3 sync "s3://<bucket>/<prefix>files/" "$BACKUP_DIR/s3-files/"`, then resume the backend.
+2. **Restore (keep `backend` stopped until verified):** Restore MongoDB with `mongorestore --drop --archive --gzip`, then restore matching S3 objects via `aws s3 sync "$BACKUP_DIR/s3-files/" "s3://<bucket>/<prefix>files/"` (or recover the matching object versions from S3 Versioning). Confirm every `FileAsset.storageKey` exists under the configured `files/` prefix **before** restarting `backend`, otherwise `mediaReaperService` will sweep aged S3 objects absent from the restored database.
+
 ---
 
 ## 5. Non-Root Container & `UPLOAD_ROOT` Layout
@@ -224,7 +231,7 @@ When `STORAGE_DRIVER=s3`, the backend delegates uploads directly to a private S3
 - **IAM Role policy (least privilege):** Allow `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` on `arn:aws:s3:::<bucket>/*` (or prefix-scoped: `arn:aws:s3:::<bucket>/staging/*` and `arn:aws:s3:::<bucket>/files/*` when `S3_KEY_PREFIX` is empty, or `arn:aws:s3:::<bucket>/lms/staging/*` and `arn:aws:s3:::<bucket>/lms/files/*` when `S3_KEY_PREFIX=lms`), plus `s3:ListBucket` on `arn:aws:s3:::<bucket>` (for `mediaReaperService` orphan scans).
 - **CORS policy:** Allow `PUT`, `GET`, `HEAD` from the frontend origin (`CLIENT_URL`), with `AllowedHeaders: ["Content-Type", "Range", "x-amz-server-side-encryption"]` and `ExposeHeaders: ["ETag", "Content-Range", "Accept-Ranges"]`.
 - **Lifecycle rules:** Expire objects under `staging/` (empty `S3_KEY_PREFIX`) or `<S3_KEY_PREFIX>/staging/` (e.g., `lms/staging/` when `S3_KEY_PREFIX=lms`) after `1 day`, and enable `AbortIncompleteMultipartUpload` after `1 day`.
-- **Rollout prerequisite:** Deploy direct-upload-compatible clients (checking `GET /api/files/config`, then using `presign` → S3 `PUT` → `complete`) before switching `STORAGE_DRIVER=s3`; legacy multipart routes intentionally return `400` in S3 mode.
+- **Rollout & migration prerequisite:** Deploy direct-upload-compatible clients (checking `GET /api/files/config`, then using `presign` → S3 `PUT` → `complete`) before switching `STORAGE_DRIVER=s3`; legacy multipart routes intentionally return `400` in S3 mode. On **populated** installations, quiesce writes, drain all local `PendingDeletion` records, copy every file from `${UPLOAD_ROOT}/files/<storageKey>` to `s3://<bucket>/<S3_KEY_PREFIX/>files/<storageKey>` preserving basename and `Content-Type`, and verify counts match `FileAsset` before enabling `STORAGE_DRIVER=s3` (otherwise restrict switching to empty installations).
 - **Media reaper behavior:** `mediaReaperService` skips local `tmp/` sweeping in S3 mode and reconciles `files/` orphans via paginated `ListObjectsV2`.
 
 ---

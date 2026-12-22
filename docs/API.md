@@ -1800,8 +1800,8 @@ Stream a `FileAsset` with HTTP `Range` prevalidation (`206 Partial Content` / `4
   - All responses emit `Accept-Ranges: bytes` and `X-Content-Type-Options: nosniff`.
 - **S3 Delivery Modes (`STORAGE_DRIVER=s3`):**
   - Assets with `visibility: "submission"` are **always proxied** through Express regardless of `S3_DELIVERY_MODE` to preserve zero-window live DB/enrollment revocation.
-  - `S3_DELIVERY_MODE=hybrid` *(default)*: returns `302` redirect to a short-lived presigned S3 `GET` URL for non-submission video/image assets, and proxies PDFs through Express with byte-range support and strict PDF CSP.
-  - `S3_DELIVERY_MODE=redirect`: returns `302` redirect to a presigned S3 `GET` URL for all non-submission assets.
+  - `S3_DELIVERY_MODE=hybrid` *(default)*: returns `302` redirect to a short-lived presigned S3 `GET` URL for non-submission video/image assets (public redirect `Cache-Control` is capped at `min(300, max(0, ttlSeconds - 15))`), and proxies PDFs through Express with byte-range support and strict PDF CSP.
+  - `S3_DELIVERY_MODE=redirect`: returns `302` redirect to a presigned S3 `GET` URL for all non-submission assets. **Note:** inline non-submission PDFs served directly from S3 do not carry Express's restrictive `Content-Security-Policy` header.
   - `S3_DELIVERY_MODE=proxy`: proxies all assets from S3 through Express with `206`/`416`, `nosniff`, and PDF CSP.
 - **Status codes:** `200` (full stream), `206` (partial byte range), `302` (S3 presigned redirect), `400` (`"Invalid file ID"`), `401` (`"Media session required"` or deleted submission user), `403` (missing grant / wrong role / unenrolled / pending), `404` (`"File not found"` or `deleting` / `ENOENT`), `416` (`"Range Not Satisfiable"`), `500`
 

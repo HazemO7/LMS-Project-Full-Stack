@@ -8,6 +8,7 @@ const path = require("path");
 const { Transform } = require("stream");
 const multer = require("multer");
 const Course = require("../models/Course");
+const ConsumedUploadTicket = require("../models/ConsumedUploadTicket");
 const Enrollment = require("../models/Enrollment");
 const FileAsset = require("../models/FileAsset");
 const User = require("../models/User");
@@ -250,7 +251,12 @@ const isCourseUploadOwnerOrAdmin = (course, user) => {
  * @param {string} storageKey
  * @returns {Promise<import("mongoose").Document>}
  */
-const persistCourseAssetRecord = ({ req, courseId, size, validated, storageKey }) =>
+const recordConsumedTicket = async (ticketId, ticketExpiresAt) => {
+    if (!ticketId || !ticketExpiresAt) return;
+    await ConsumedUploadTicket.create({ _id: ticketId, expiresAt: ticketExpiresAt });
+};
+
+const persistCourseAssetRecord = ({ req, courseId, size, validated, storageKey, ticketId, ticketExpiresAt }) =>
     withSuperAdminLock(async () => {
         const { actor, error: actorError } = await resolveCurriculumActor(req.user._id, true);
         if (actorError) throw new AppError(actorError.body.message, actorError.status);
@@ -260,7 +266,7 @@ const persistCourseAssetRecord = ({ req, courseId, size, validated, storageKey }
         if (!isCourseUploadOwnerOrAdmin(course, actor)) {
             throw new AppError("Not authorized to upload media for this course", 403);
         }
-        return FileAsset.create({
+        const asset = await FileAsset.create({
             course: course._id,
             uploadedBy: actor._id,
             status: "pending",
@@ -271,6 +277,8 @@ const persistCourseAssetRecord = ({ req, courseId, size, validated, storageKey }
             mimeType: validated.mimeType,
             size,
         });
+        await recordConsumedTicket(ticketId, ticketExpiresAt);
+        return asset;
     });
 
 const persistValidatedAsset = (req, validated, storageKey) =>
@@ -329,7 +337,7 @@ const verifySubmissionEnrollment = async (actorId, courseId) => {
  * @param {import("mongoose").Types.ObjectId|string} courseId
  * @returns {Promise<void>}
  */
-const verifyStandaloneSubmissionAsset = async (assetId, actorId, courseId) => {
+const verifyStandaloneSubmissionAsset = async (assetId, actorId, courseId, ticketId) => {
     try {
         await resolveActiveStudentForUpload(actorId);
         await loadPublishedUploadCourse(courseId);
@@ -339,11 +347,12 @@ const verifyStandaloneSubmissionAsset = async (assetId, actorId, courseId) => {
         }
     } catch (error) {
         await FileAsset.deleteOne({ _id: assetId }).catch(() => {});
+        if (ticketId) await ConsumedUploadTicket.deleteOne({ _id: ticketId }).catch(() => {});
         throw error;
     }
 };
 
-const persistSubmissionAssetRecord = ({ req, courseId, size, validated, storageKey }) =>
+const persistSubmissionAssetRecord = ({ req, courseId, size, validated, storageKey, ticketId, ticketExpiresAt }) =>
     runOptionalTransaction(async (session) => {
         const actor = await resolveActiveStudentForUpload(req.user._id);
         const course = await verifySubmissionEnrollment(actor._id, courseId);
@@ -358,8 +367,9 @@ const persistSubmissionAssetRecord = ({ req, courseId, size, validated, storageK
             mimeType: validated.mimeType,
             size,
         });
+        await recordConsumedTicket(ticketId, ticketExpiresAt);
         if (!session) {
-            await verifyStandaloneSubmissionAsset(asset._id, actor._id, course._id);
+            await verifyStandaloneSubmissionAsset(asset._id, actor._id, course._id, ticketId);
         }
         return asset;
     });

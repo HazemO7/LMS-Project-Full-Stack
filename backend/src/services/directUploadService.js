@@ -5,6 +5,7 @@
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const Course = require("../models/Course");
+const ConsumedUploadTicket = require("../models/ConsumedUploadTicket");
 const Enrollment = require("../models/Enrollment");
 const FileAsset = require("../models/FileAsset");
 const GovernanceLock = require("../models/GovernanceLock");
@@ -58,23 +59,20 @@ const signUploadTicket = (payload, ttlSeconds) => {
     );
 };
 
-const hasRequiredTicketStrings = (decoded) =>
-    typeof decoded.userId === "string"
-    && typeof decoded.mode === "string"
-    && typeof decoded.stagingKey === "string"
-    && typeof decoded.originalName === "string"
-    && decoded.originalName.length > 0;
+const isNonEmptyString = (val) => typeof val === "string" && val.length > 0;
 
-const isValidTicketClaims = (decoded) =>
-    Boolean(
-        decoded
-        && decoded.purpose === UPLOAD_TICKET_PURPOSE
-        && hasRequiredTicketStrings(decoded)
-        && typeof decoded.courseId === "string"
-        && OBJECT_ID_REGEX.test(decoded.courseId)
-        && typeof decoded.fileUuid === "string"
-        && SAFE_UUID_REGEX.test(decoded.fileUuid)
-    );
+const matchesPattern = (val, regex) => typeof val === "string" && regex.test(val);
+
+const hasRequiredTicketFields = (decoded) => {
+    if (!decoded || decoded.purpose !== UPLOAD_TICKET_PURPOSE) return false;
+    return [decoded.userId, decoded.mode, decoded.stagingKey, decoded.originalName].every(isNonEmptyString);
+};
+
+const isValidTicketClaims = (decoded) => {
+    if (!hasRequiredTicketFields(decoded)) return false;
+    return matchesPattern(decoded.courseId, OBJECT_ID_REGEX)
+        && matchesPattern(decoded.fileUuid, SAFE_UUID_REGEX);
+};
 
 const verifyTicketSignature = (token) => {
     assertJwtSecretConfigured();
@@ -113,21 +111,35 @@ const authorizeCoursePresign = async (userId, courseId) => {
     return course;
 };
 
-const authorizeSubmissionPresign = async (userId, courseId) => {
+const loadActiveSubmissionStudent = async (userId) => {
     const actor = await User.findById(userId).select("_id role isActive");
     if (!actor) throw new AppError("User no longer exists", 401);
     if (actor.isActive === false || actor.role !== "student") {
         throw new AppError("Not authorized to upload submission files", 403);
     }
+    return actor;
+};
+
+const loadPublishedSubmissionCourse = async (courseId) => {
     const course = await Course.findById(courseId).select("_id status");
     if (!course) throw new AppError("Course not found", 404);
     if (!isPublishedOrUnsetCourse(course)) {
         throw new AppError("Course is not currently available", 403);
     }
-    const enrolled = await Enrollment.exists({ user: actor._id, course: course._id });
+    return course;
+};
+
+const assertStudentEnrolled = async (actorId, courseId) => {
+    const enrolled = await Enrollment.exists({ user: actorId, course: courseId });
     if (!enrolled) {
         throw new AppError("You must be enrolled in this published course to upload submission files", 403);
     }
+};
+
+const authorizeSubmissionPresign = async (userId, courseId) => {
+    const actor = await loadActiveSubmissionStudent(userId);
+    const course = await loadPublishedSubmissionCourse(courseId);
+    await assertStudentEnrolled(actor._id, course._id);
     return course;
 };
 
@@ -194,6 +206,10 @@ const createPresignedUpload = async ({ req, mode }) => {
 };
 
 const assertTicketNotFinalized = async (fileUuid) => {
+    const consumed = await ConsumedUploadTicket.exists({ _id: fileUuid });
+    if (consumed) {
+        throw new AppError("Upload ticket has already been finalized", 409);
+    }
     const alreadyExists = await FileAsset.exists({ storageKey: new RegExp(`^${fileUuid}\\.`) });
     if (alreadyExists) {
         throw new AppError("Upload ticket has already been finalized", 409);
@@ -218,8 +234,8 @@ const ownsActiveCompletionLock = async (lockKey, ownerToken) => {
 
 const cleanupFailedCompletion = async ({ ticket, state, error, lockKey, ownerToken }) => {
     if (!state.promoted) {
-        // Leave newer overwritten objects intact when an ETag precondition race occurred.
         if (error?.statusCode === 409) return;
+        if (!(await ownsActiveCompletionLock(lockKey, ownerToken))) return;
         await storageService.deleteStagingObject(ticket.stagingKey).catch(() => {});
         return;
     }
@@ -229,12 +245,16 @@ const cleanupFailedCompletion = async ({ ticket, state, error, lockKey, ownerTok
     await cleanupPromotedIfUnpersisted(state.storageKey);
 };
 
-const mapCompletionError = (error) => {
-    if (error?.code === 11000 && String(error?.message || "").includes("storageKey")) {
-        return new AppError("Upload ticket has already been finalized", 409);
-    }
-    return error;
+const isDuplicateStorageKeyError = (error) => {
+    if (error?.code !== 11000) return false;
+    const msg = String(error.message || "");
+    return msg.includes("storageKey") || msg.includes("consumeduploadtickets");
 };
+
+const mapCompletionError = (error) =>
+    isDuplicateStorageKeyError(error)
+        ? new AppError("Upload ticket has already been finalized", 409)
+        : error;
 
 const validateAndPromoteStagedFile = async ({ ticket, head, mode, state }) => {
     const settings = await PlatformSettings.getSingleton();
@@ -278,12 +298,15 @@ const executeLockedCompletion = async ({ ticket, req, mode, persistFn, lockKey, 
             mode,
             state,
         });
+        const ticketExpiresAt = ticket.exp ? new Date(ticket.exp * 1000) : new Date(Date.now() + 600_000);
         return await persistFn({
             req,
             courseId: ticket.courseId,
             size: head.size,
             validated,
             storageKey,
+            ticketId: ticket.fileUuid,
+            ticketExpiresAt,
         });
     } catch (error) {
         await cleanupFailedCompletion({ ticket, state, error, lockKey, ownerToken });

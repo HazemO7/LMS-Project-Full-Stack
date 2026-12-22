@@ -261,17 +261,25 @@ const respondRangeUnsatisfiable = (res, cacheControl, contentRange) => {
     return res.status(416).json({ status: "fail", message: "Range Not Satisfiable" });
 };
 
+const resolveRedirectCacheControl = (isPublic, ttlSeconds) => {
+    if (!isPublic) return "private, no-store";
+    const maxAge = Math.min(300, Math.max(0, ttlSeconds - 15));
+    return maxAge > 0 ? `public, max-age=${maxAge}` : "private, no-store";
+};
+
 const redirectToPresignedS3 = async ({ req, res, asset, isPublic }) => {
-    const cacheControl = isPublic ? "public, max-age=300" : "private, no-store";
+    const ttlSeconds = resolveReadTtlSeconds();
+    const objectCacheControl = isPublic ? "public, max-age=300" : "private, no-store";
+    const redirectCacheControl = resolveRedirectCacheControl(isPublic, ttlSeconds);
     const contentDisposition = buildContentDisposition(asset.originalName, req.query.download === "1");
     const signedUrl = await storageService.getPresignedGetUrl({
         storageKey: asset.storageKey,
         contentType: asset.mimeType,
         contentDisposition,
-        cacheControl,
-        expiresIn: resolveReadTtlSeconds(),
+        cacheControl: objectCacheControl,
+        expiresIn: ttlSeconds,
     });
-    res.set("Cache-Control", cacheControl);
+    res.set("Cache-Control", redirectCacheControl);
     res.set("X-Content-Type-Options", "nosniff");
     return res.redirect(302, signedUrl);
 };

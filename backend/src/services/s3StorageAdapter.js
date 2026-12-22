@@ -275,24 +275,52 @@ const getPresignedGetUrl = async ({
 /**
  * Opens an S3 `GetObject` stream, forwarding an optional normalized HTTP `Range` header.
  */
+const parseIfRangeCondition = (rawIfRange) => {
+    const value = String(rawIfRange || "").trim();
+    if (!value) return { kind: "none" };
+    if (value.startsWith("W/")) return { kind: "full" };
+    if (value.startsWith('"')) return { kind: "match", condition: { IfMatch: value } };
+    const parsedMs = Date.parse(value);
+    if (!Number.isFinite(parsedMs)) return { kind: "full" };
+    return { kind: "match", condition: { IfUnmodifiedSince: new Date(parsedMs) } };
+};
+
+const formatStreamResponse = (res) => ({
+    body: res.Body,
+    contentLength: res.ContentLength,
+    contentRange: res.ContentRange,
+    etag: res.ETag,
+    lastModified: res.LastModified,
+});
+
+const sendConditionalRangeGet = async ({ client, bucket, key, range, condition }) => {
+    try {
+        return await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: range, ...condition }));
+    } catch (err) {
+        if (isPreconditionFailedError(err)) {
+            return client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        }
+        throw err;
+    }
+};
+
 const getObjectStream = async ({ storageKey, range, ifRange }) => {
     const config = assertS3Config();
     const client = getS3Client(config);
+    const key = toFilesKey(storageKey, config.keyPrefix);
+    const parsed = range ? parseIfRangeCondition(ifRange) : { kind: "none" };
+
+    if (parsed.kind === "full") {
+        return formatStreamResponse(await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key })));
+    }
+    if (parsed.kind === "match") {
+        const res = await sendConditionalRangeGet({ client, bucket: config.bucket, key, range, condition: parsed.condition });
+        return formatStreamResponse(res);
+    }
     const res = await client.send(
-        new GetObjectCommand({
-            Bucket: config.bucket,
-            Key: toFilesKey(storageKey, config.keyPrefix),
-            ...(range ? { Range: range } : {}),
-            ...(range && ifRange ? { IfRange: ifRange } : {}),
-        })
+        new GetObjectCommand({ Bucket: config.bucket, Key: key, ...(range ? { Range: range } : {}) })
     );
-    return {
-        body: res.Body,
-        contentLength: res.ContentLength,
-        contentRange: res.ContentRange,
-        etag: res.ETag,
-        lastModified: res.LastModified,
-    };
+    return formatStreamResponse(res);
 };
 
 const toListedFileEntry = (item, prefix) => {

@@ -35,13 +35,21 @@ const mockPreconditionFailedError = () => {
     return err;
 };
 
+const isInvalidMockRange = (start, end, totalLength) => {
+    if (totalLength === 0) return true;
+    return start >= totalLength || end < start;
+};
+
+const resolveMockRangeEnd = (rawEnd, totalLength) =>
+    rawEnd ? Math.min(Number(rawEnd), totalLength - 1) : totalLength - 1;
+
 const mockParseByteRange = (rangeHeader, totalLength) => {
     if (!rangeHeader) return { start: 0, end: totalLength - 1, isRange: false };
     const match = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
     if (!match) return null;
     const start = Number(match[1]);
-    const end = match[2] ? Math.min(Number(match[2]), totalLength - 1) : totalLength - 1;
-    if (totalLength === 0 || start >= totalLength || end < start) return null;
+    const end = resolveMockRangeEnd(match[2], totalLength);
+    if (isInvalidMockRange(start, end, totalLength)) return null;
     return { start, end, isRange: true };
 };
 
@@ -51,23 +59,30 @@ const mockHandleHeadObject = (input) => {
     return { ContentLength: item.body.length, ContentType: item.contentType, ETag: item.etag };
 };
 
+const assertMockGetEtag = (item, input) => {
+    if (input.IfMatch && input.IfMatch !== item.etag) throw mockPreconditionFailedError();
+    if (input.IfUnmodifiedSince && item.lastModified.getTime() > input.IfUnmodifiedSince.getTime()) {
+        throw mockPreconditionFailedError();
+    }
+};
+
+const resolveMockGetRange = (item, input) => {
+    const parsed = mockParseByteRange(input.Range, item.body.length);
+    if (!parsed) throw mockInvalidRangeError();
+    return parsed;
+};
+
+const sliceMockBody = (body, parsed) =>
+    body.length === 0 ? Buffer.alloc(0) : body.subarray(parsed.start, parsed.end + 1);
+
 const mockHandleGetObject = (input) => {
     const item = mockStore.get(input.Key);
     if (!item) throw mockNotFoundError();
-    if (input.IfMatch && input.IfMatch !== item.etag) throw mockPreconditionFailedError();
-    const shouldServeFull = input.IfRange && input.IfRange !== item.etag;
-    const parsed = shouldServeFull
-        ? { start: 0, end: item.body.length - 1, isRange: false }
-        : mockParseByteRange(input.Range, item.body.length);
-    if (!parsed) throw mockInvalidRangeError();
-    const slice = item.body.length === 0 ? Buffer.alloc(0) : item.body.subarray(parsed.start, parsed.end + 1);
-    return {
-        Body: Readable.from([slice]),
-        ContentLength: slice.length,
-        ContentRange: parsed.isRange ? `bytes ${parsed.start}-${parsed.end}/${item.body.length}` : undefined,
-        ETag: item.etag,
-        LastModified: item.lastModified,
-    };
+    assertMockGetEtag(item, input);
+    const parsed = resolveMockGetRange(item, input);
+    const slice = sliceMockBody(item.body, parsed);
+    const contentRange = parsed.isRange ? `bytes ${parsed.start}-${parsed.end}/${item.body.length}` : undefined;
+    return { Body: Readable.from([slice]), ContentLength: slice.length, ContentRange: contentRange, ETag: item.etag, LastModified: item.lastModified };
 };
 
 const mockHandleCopyObject = (input) => {
@@ -155,6 +170,7 @@ const {
 } = require("./helpers/phase2bTestHelpers");
 const app = require("../../app");
 const Course = require("../models/Course");
+const ConsumedUploadTicket = require("../models/ConsumedUploadTicket");
 const Enrollment = require("../models/Enrollment");
 const FileAsset = require("../models/FileAsset");
 const GovernanceLock = require("../models/GovernanceLock");
@@ -226,7 +242,7 @@ const completeDirectUpload = async ({ token, courseId, buffer, filename, submiss
 
 let savedEnv;
 
-beforeEach(() => {
+beforeEach(async () => {
     savedEnv = snapshotEnv();
     mockStore.clear();
     mockClientOptions.length = 0;
@@ -236,6 +252,7 @@ beforeEach(() => {
     mockSend.mockClear();
     mockGetSignedUrl.mockClear();
     storageService.resetClientCache();
+    await ConsumedUploadTicket.deleteMany({});
 });
 
 afterEach(() => {
@@ -437,6 +454,12 @@ describe("S3 Direct Upload: Staff Presign & Complete", () => {
         putMockStagingObject(presignRes.body.data, PNG_BYTES);
         expect((await request(app).post("/api/files/complete").set("Authorization", `Bearer ${token}`).send({ uploadTicket: ticket })).statusCode).toBe(201);
         expect((await request(app).post("/api/files/complete").set("Authorization", `Bearer ${token}`).send({ uploadTicket: ticket })).statusCode).toBe(409);
+
+        const created = await FileAsset.findOne({ course: course._id });
+        expect((await request(app).delete(`/api/files/${created._id}`).set("Authorization", `Bearer ${token}`)).statusCode).toBe(200);
+        putMockStagingObject(presignRes.body.data, PNG_BYTES);
+        expect((await request(app).post("/api/files/complete").set("Authorization", `Bearer ${token}`).send({ uploadTicket: ticket })).statusCode).toBe(409);
+        expect(await ConsumedUploadTicket.countDocuments({})).toBe(1);
     });
 
     it("deletes spoofed (415) or oversized actual HeadObject (413) staging uploads and rolls back promoted objects on DB auth failure", async () => {
@@ -557,6 +580,23 @@ describe("S3 Delivery Modes, Deletion & Reaper", () => {
         const staleIfRange = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "bytes=0-11").set("If-Range", '"stale-etag"');
         expect(staleIfRange.statusCode).toBe(200);
         expect(staleIfRange.headers["content-range"]).toBeUndefined();
+
+        const weakIfRange = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "bytes=0-11").set("If-Range", 'W/"weak"');
+        expect(weakIfRange.statusCode).toBe(200);
+        expect(weakIfRange.headers["content-range"]).toBeUndefined();
+
+        const oldDateIfRange = await request(app).get(`/api/files/${vidId}`).set("Cookie", stuSess).set("Range", "bytes=0-11").set("If-Range", "Wed, 01 Jan 2020 00:00:00 GMT");
+        expect(oldDateIfRange.statusCode).toBe(200);
+        expect(oldDateIfRange.headers["content-range"]).toBeUndefined();
+    });
+
+    it("caps public 302 redirect Cache-Control below the signed URL TTL", async () => {
+        enableS3Env({ S3_DELIVERY_MODE: "hybrid", S3_PRESIGN_READ_TTL_SECONDS: "60" });
+        const { thumbId } = await setupDeliveryAssets();
+
+        const thumbRes = await request(app).get(`/api/files/${thumbId}`);
+        expect(thumbRes.statusCode).toBe(302);
+        expect(thumbRes.headers["cache-control"]).toBe("public, max-age=45");
     });
 
     it("always proxies visibility=submission images even when S3_DELIVERY_MODE is redirect or hybrid", async () => {
@@ -638,5 +678,56 @@ describe("S3 Delivery Modes, Deletion & Reaper", () => {
         expect(mockStore.has("lms/files/fresh-orphan.png")).toBe(true);
         expect(mockStore.has("lms/files/orphan-a.png")).toBe(false);
         expect(mockStore.has("lms/files/orphan-b.png")).toBe(false);
+    });
+
+    it("covers validator 400, missing S3 config, 0-byte staging, S3 delivery 404/416, and staging cleanup warning", async () => {
+        enableS3Env();
+        const { user: inst, token } = await createUserWithToken({ role: "instructor" });
+        const course = await Course.create({ title: "Cov Course", description: "d", instructor: inst._id });
+        const badBody = await request(app).post("/api/files/presign").set("Authorization", `Bearer ${token}`).send({ courseId: "bad" });
+        expect(badBody.statusCode).toBe(400);
+
+        delete process.env.AWS_S3_BUCKET;
+        expect(() => storageService.assertS3Config()).toThrow(/S3 storage is not properly configured/);
+        enableS3Env({ S3_PRESIGN_UPLOAD_TTL_SECONDS: "99999", S3_PRESIGN_READ_TTL_SECONDS: "10" });
+
+        const zeroPresign = await request(app).post("/api/files/presign").set("Authorization", `Bearer ${token}`)
+            .send({ courseId: String(course._id), originalName: "zero.pdf", size: 10 });
+        putMockStagingObject(zeroPresign.body.data, Buffer.alloc(0));
+        expect((await request(app).post("/api/files/complete").set("Authorization", `Bearer ${token}`).send({ uploadTicket: zeroPresign.body.data.uploadTicket })).statusCode).toBe(415);
+
+        const origSend = mockSend.getMockImplementation();
+        mockSend.mockImplementationOnce(async () => ({})).mockImplementationOnce(async () => { throw new Error("del-err"); });
+        mockStore.set("lms/staging/s.png", { body: PNG_BYTES, contentType: "image/png", lastModified: new Date(), etag: '"e1"' });
+        await expect(storageService.promoteStagedObject({ stagingKey: "s.png", storageKey: "f.png", contentType: "image/png" })).resolves.toBe("lms/files/f.png");
+        mockSend.mockImplementation(origSend);
+
+        const asset = await FileAsset.create({ course: course._id, uploadedBy: inst._id, status: "attached", visibility: "enrolled", kind: "document", originalName: "m.pdf", storageKey: "missing.pdf", mimeType: "application/pdf", size: 100 });
+        const sess = await createSessionCookie(token, course._id);
+        expect((await request(app).get(`/api/files/${asset._id}`).set("Cookie", sess)).statusCode).toBe(404);
+
+        mockStore.set("lms/files/missing.pdf", { body: PDF_BYTES, contentType: "application/pdf", lastModified: new Date(), etag: '"p"' });
+        mockSend.mockImplementationOnce(async () => { throw mockInvalidRangeError(); });
+        expect((await request(app).get(`/api/files/${asset._id}`).set("Cookie", sess).set("Range", "bytes=0-1")).statusCode).toBe(416);
+    });
+
+    it("lists local stored objects, ignores missing directories, and tallies S3 reaper delete failures", async () => {
+        const fsPromises = require("fs/promises");
+        const path = require("path");
+        delete process.env.STORAGE_DRIVER;
+        await storageService.ensureUploadDirs();
+        await fsPromises.writeFile(path.join(storageService.getFilesDir(), "local-obj.png"), PNG_BYTES);
+        await fsPromises.mkdir(path.join(storageService.getFilesDir(), "subdir"), { recursive: true });
+        const listed = await storageService.listStoredObjects();
+        expect(listed.some((item) => item.key === "local-obj.png")).toBe(true);
+        expect(listed.some((item) => item.key === "subdir")).toBe(false);
+
+        enableS3Env();
+        const oldDate = new Date(Date.now() - 2 * 3600_000);
+        mockStore.set("lms/files/fail-del.png", { body: PNG_BYTES, contentType: "image/png", lastModified: oldDate, etag: '"f"' });
+        jest.spyOn(storageService, "deleteObject").mockRejectedValueOnce(new Error("boom"));
+        const res = await mediaReaperService.runReaperCycle();
+        expect(res).toMatchObject({ skipped: false, tmpSwept: 0, failures: 1 });
+        await expect(storageService.deleteObject("nonexistent-key.png")).resolves.toBeUndefined();
     });
 });
