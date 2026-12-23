@@ -126,6 +126,26 @@ export const MobileSyllabusBar = ({ mobileSyllabusOpen, onToggle, summaryLabel, 
   </div>
 );
 
+const RetryableWarningBanner = ({ error, onDismiss, message, onRetry, retryLabel }) => {
+  if (!error) return null;
+  return (
+    <AlertBanner variant="warning" className="mb-6" onDismiss={onDismiss}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span>{message}</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onRetry}
+          className="border-warning-border bg-surface text-warning hover:bg-warning-bg"
+        >
+          {retryLabel}
+        </Button>
+      </div>
+    </AlertBanner>
+  );
+};
+
 /**
  * Displays retryable warning banners if quizzes or assignments fail to load.
  * @param {Object} props
@@ -133,46 +153,20 @@ export const MobileSyllabusBar = ({ mobileSyllabusOpen, onToggle, summaryLabel, 
  */
 export const AssessmentLoadErrors = ({ data, t }) => (
   <>
-    {data.quizzesError && (
-      <AlertBanner
-        variant="warning"
-        className="mb-6"
-        onDismiss={() => data.setQuizzesError('')}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span>{t('quiz.loadError')}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={data.refreshQuizzes}
-            className="border-warning-border bg-surface text-warning hover:bg-warning-bg"
-          >
-            {t('common.retry')}
-          </Button>
-        </div>
-      </AlertBanner>
-    )}
-    {data.assignmentsError && (
-      <AlertBanner
-        variant="warning"
-        className="mb-6"
-        onDismiss={() => data.setAssignmentsError('')}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span>{t('assignment.loadError')}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={data.refreshAssignments}
-            className="border-warning-border bg-surface text-warning hover:bg-warning-bg"
-          >
-            {t('common.retry')}
-          </Button>
-        </div>
-      </AlertBanner>
-    )}
+    <RetryableWarningBanner
+      error={data.quizzesError}
+      onDismiss={() => data.setQuizzesError('')}
+      message={t('quiz.loadError')}
+      onRetry={data.refreshQuizzes}
+      retryLabel={t('common.retry')}
+    />
+    <RetryableWarningBanner
+      error={data.assignmentsError}
+      onDismiss={() => data.setAssignmentsError('')}
+      message={t('assignment.loadError')}
+      onRetry={data.refreshAssignments}
+      retryLabel={t('common.retry')}
+    />
   </>
 );
 
@@ -273,6 +267,20 @@ const renderGradebookWorkspace = ({
   </React.Suspense>
 );
 
+const AssessmentWorkspaceShell = ({ label, panelClass, t, children }) => (
+  <React.Suspense fallback={<WorkspaceSelectionLoading panelClass={panelClass} t={t} />}>
+    <section aria-label={label} className={panelClass}>
+      <div className="p-6 sm:p-8">{children}</div>
+    </section>
+  </React.Suspense>
+);
+
+const buildAssessmentNavigation = (nav) => ({
+  prevItem: nav.prevItem,
+  nextItem: nav.nextItem,
+  onSelectItem: nav.selectItem,
+});
+
 const AssignmentWorkspacePanel = ({
   courseId,
   canManage,
@@ -286,38 +294,34 @@ const AssignmentWorkspacePanel = ({
   formatCount,
   tServer,
 }) => (
-  <React.Suspense fallback={<WorkspaceSelectionLoading panelClass={panelClass} t={t} />}>
-    <section aria-label={t('assignment.activeAssignmentAria')} className={panelClass}>
-      <div className="p-6 sm:p-8">
-        <AssignmentWorkspace
-          key={`${courseId}-${nav.activeItem.id}`}
-          assignmentId={nav.activeItem.id}
-          courseId={courseId}
-          moduleTitle={nav.activeItem.moduleTitle}
-          canManage={canManage}
-          isStudent={isStudent}
-          mediaSession={mediaSession}
-          refreshVersion={assignmentProps.refreshVersion}
-          initialSubmissionId={nav.selectedSubmissionId || ''}
-          onInvalidSubmission={assignmentProps.onInvalidSubmission}
-          navigation={{
-            prevItem: nav.prevItem,
-            nextItem: nav.nextItem,
-            onSelectItem: nav.selectItem,
-          }}
-          actions={{
-            onAssignmentStateChanged: data.refreshAssignments,
-            onRefreshProgress: data.refreshProgress,
-            onEditAssignment: assignmentProps.onEditAssignment,
-            onDeleteAssignment: assignmentProps.onDeleteAssignment,
-          }}
-          t={t}
-          formatCount={formatCount}
-          tServer={tServer}
-        />
-      </div>
-    </section>
-  </React.Suspense>
+  <AssessmentWorkspaceShell
+    label={t('assignment.activeAssignmentAria')}
+    panelClass={panelClass}
+    t={t}
+  >
+    <AssignmentWorkspace
+      key={`${courseId}-${nav.activeItem.id}`}
+      assignmentId={nav.activeItem.id}
+      courseId={courseId}
+      moduleTitle={nav.activeItem.moduleTitle}
+      canManage={canManage}
+      isStudent={isStudent}
+      mediaSession={mediaSession}
+      refreshVersion={assignmentProps.refreshVersion}
+      initialSubmissionId={nav.selectedSubmissionId || ''}
+      onInvalidSubmission={assignmentProps.onInvalidSubmission}
+      navigation={buildAssessmentNavigation(nav)}
+      actions={{
+        onAssignmentStateChanged: data.refreshAssignments,
+        onRefreshProgress: data.refreshProgress,
+        onEditAssignment: assignmentProps.onEditAssignment,
+        onDeleteAssignment: assignmentProps.onDeleteAssignment,
+      }}
+      t={t}
+      formatCount={formatCount}
+      tServer={tServer}
+    />
+  </AssessmentWorkspaceShell>
 );
 
 const QuizWorkspacePanel = ({
@@ -332,34 +336,30 @@ const QuizWorkspacePanel = ({
   formatCount,
   tServer,
 }) => (
-  <React.Suspense fallback={<WorkspaceSelectionLoading panelClass={panelClass} t={t} />}>
-    <section aria-label={t('quiz.activeQuizAria')} className={panelClass}>
-      <div className="p-6 sm:p-8">
-        <QuizWorkspace
-          key={`${courseId}-${nav.activeItem.id}`}
-          quizId={nav.activeItem.id}
-          moduleTitle={nav.activeItem.moduleTitle}
-          canManage={canManage}
-          isStudent={isStudent}
-          refreshVersion={quizProps.refreshVersion}
-          navigation={{
-            prevItem: nav.prevItem,
-            nextItem: nav.nextItem,
-            onSelectItem: nav.selectItem,
-          }}
-          actions={{
-            onQuizStateChanged: data.refreshQuizzes,
-            onRefreshProgress: data.refreshProgress,
-            onEditQuiz: quizProps.onEditQuiz,
-            onDeleteQuiz: quizProps.onDeleteQuiz,
-          }}
-          t={t}
-          formatCount={formatCount}
-          tServer={tServer}
-        />
-      </div>
-    </section>
-  </React.Suspense>
+  <AssessmentWorkspaceShell
+    label={t('quiz.activeQuizAria')}
+    panelClass={panelClass}
+    t={t}
+  >
+    <QuizWorkspace
+      key={`${courseId}-${nav.activeItem.id}`}
+      quizId={nav.activeItem.id}
+      moduleTitle={nav.activeItem.moduleTitle}
+      canManage={canManage}
+      isStudent={isStudent}
+      refreshVersion={quizProps.refreshVersion}
+      navigation={buildAssessmentNavigation(nav)}
+      actions={{
+        onQuizStateChanged: data.refreshQuizzes,
+        onRefreshProgress: data.refreshProgress,
+        onEditQuiz: quizProps.onEditQuiz,
+        onDeleteQuiz: quizProps.onDeleteQuiz,
+      }}
+      t={t}
+      formatCount={formatCount}
+      tServer={tServer}
+    />
+  </AssessmentWorkspaceShell>
 );
 
 const renderActiveItemWorkspace = (props) => {

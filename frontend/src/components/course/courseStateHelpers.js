@@ -9,6 +9,11 @@ import {
   quizzesAPI,
 } from '../../services/api';
 
+const getEntityId = (entity) => entity._id || entity.id;
+
+const replaceEntityById = (items, targetId, updater) =>
+  (items || []).map((item) => (getEntityId(item) === targetId ? updater(item) : item));
+
 /**
  * Appends a newly created module to the course state snapshot.
  * @param {Object} course - Current course object.
@@ -29,11 +34,10 @@ export const appendModuleToCourse = (course, newModule) => ({
  */
 export const appendLessonToCourse = (course, moduleId, newLesson) => ({
   ...course,
-  modules: (course.modules || []).map((mod) =>
-    (mod._id || mod.id) === moduleId
-      ? { ...mod, lesson: [...(mod.lesson || []), newLesson] }
-      : mod
-  ),
+  modules: replaceEntityById(course.modules, moduleId, (mod) => ({
+    ...mod,
+    lesson: [...(mod.lesson || []), newLesson],
+  })),
 });
 
 /**
@@ -44,7 +48,7 @@ export const appendLessonToCourse = (course, moduleId, newLesson) => ({
  */
 export const removeModuleFromCourse = (course, targetId) => ({
   ...course,
-  modules: (course.modules || []).filter((m) => (m._id || m.id) !== targetId),
+  modules: (course.modules || []).filter((m) => getEntityId(m) !== targetId),
 });
 
 /**
@@ -56,10 +60,10 @@ export const removeModuleFromCourse = (course, targetId) => ({
  */
 export const removeLessonFromCourse = (course, moduleId, lessonId) => ({
   ...course,
-  modules: (course.modules || []).map((m) => {
-    if ((m._id || m.id) !== moduleId) return m;
-    return { ...m, lesson: (m.lesson || []).filter((l) => (l._id || l.id) !== lessonId) };
-  }),
+  modules: replaceEntityById(course.modules, moduleId, (m) => ({
+    ...m,
+    lesson: (m.lesson || []).filter((l) => getEntityId(l) !== lessonId),
+  })),
 });
 
 /**
@@ -70,9 +74,10 @@ export const removeLessonFromCourse = (course, moduleId, lessonId) => ({
  */
 export const updateModuleInCourse = (course, updatedMod) => ({
   ...course,
-  modules: (course.modules || []).map((m) =>
-    (m._id || m.id) === (updatedMod._id || updatedMod.id) ? { ...m, ...updatedMod } : m
-  ),
+  modules: replaceEntityById(course.modules, getEntityId(updatedMod), (m) => ({
+    ...m,
+    ...updatedMod,
+  })),
 });
 
 /**
@@ -81,19 +86,16 @@ export const updateModuleInCourse = (course, updatedMod) => ({
  * @param {Object} updatedLesson - Updated lesson record.
  * @returns {Object} Updated course object.
  */
-export const updateLessonInCourse = (course, updatedLesson) => ({
-  ...course,
-  modules: (course.modules || []).map((m) => ({
-    ...m,
-    lesson: m.lesson
-      ? m.lesson.map((l) =>
-          (l._id || l.id) === (updatedLesson._id || updatedLesson.id)
-            ? { ...l, ...updatedLesson }
-            : l
-        )
-      : [],
-  })),
-});
+export const updateLessonInCourse = (course, updatedLesson) => {
+  const targetId = getEntityId(updatedLesson);
+  return {
+    ...course,
+    modules: (course.modules || []).map((m) => ({
+      ...m,
+      lesson: replaceEntityById(m.lesson, targetId, (l) => ({ ...l, ...updatedLesson })),
+    })),
+  };
+};
 
 const DELETE_COPY_META = {
   module: {
@@ -147,6 +149,32 @@ export const buildMobileSummary = (nav, formatCount) => {
   return parts.join(' · ');
 };
 
+const buildSuccessToast = (addToast, t, key, title) =>
+  addToast(t(key, { title }), 'success');
+
+const DELETE_HANDLERS = {
+  module: async ({ deleteTarget, data }) => {
+    await modulesAPI.delete(deleteTarget.id);
+    data.setCourse((prev) => removeModuleFromCourse(prev, deleteTarget.id));
+    // Deleting a module cascades to its quizzes and assignments server-side, so refetch both lists.
+    await Promise.all([data.refreshQuizzes(), data.refreshAssignments()]);
+  },
+  quiz: async ({ deleteTarget, data, addToast, t }) => {
+    await quizzesAPI.delete(deleteTarget.id);
+    data.removeQuizById(deleteTarget.id);
+    buildSuccessToast(addToast, t, 'quiz.toastDeleted', deleteTarget.title);
+  },
+  assignment: async ({ deleteTarget, data, addToast, t }) => {
+    await assignmentsAPI.delete(deleteTarget.id);
+    data.removeAssignmentById(deleteTarget.id);
+    buildSuccessToast(addToast, t, 'assignment.toastDeleted', deleteTarget.title);
+  },
+  lesson: async ({ deleteTarget, data }) => {
+    await lessonsAPI.delete(deleteTarget.id);
+    data.setCourse((prev) => removeLessonFromCourse(prev, deleteTarget.moduleId, deleteTarget.id));
+  },
+};
+
 /**
  * Dispatches deletion to the matching API and updates local course or assessment state.
  * @param {Object} params
@@ -156,28 +184,9 @@ export const buildMobileSummary = (nav, formatCount) => {
  * @param {Function} params.t - Translation function.
  * @returns {Promise<void>}
  */
-export const executeTargetDelete = async ({ deleteTarget, data, addToast, t }) => {
-  if (deleteTarget.type === 'module') {
-    await modulesAPI.delete(deleteTarget.id);
-    data.setCourse((prev) => removeModuleFromCourse(prev, deleteTarget.id));
-    // Deleting a module cascades to its quizzes and assignments server-side, so refetch both lists.
-    await Promise.all([data.refreshQuizzes(), data.refreshAssignments()]);
-    return;
-  }
-  if (deleteTarget.type === 'quiz') {
-    await quizzesAPI.delete(deleteTarget.id);
-    data.removeQuizById(deleteTarget.id);
-    addToast(t('quiz.toastDeleted', { title: deleteTarget.title }), 'success');
-    return;
-  }
-  if (deleteTarget.type === 'assignment') {
-    await assignmentsAPI.delete(deleteTarget.id);
-    data.removeAssignmentById(deleteTarget.id);
-    addToast(t('assignment.toastDeleted', { title: deleteTarget.title }), 'success');
-    return;
-  }
-  await lessonsAPI.delete(deleteTarget.id);
-  data.setCourse((prev) => removeLessonFromCourse(prev, deleteTarget.moduleId, deleteTarget.id));
+export const executeTargetDelete = (params) => {
+  const handler = DELETE_HANDLERS[params.deleteTarget.type] || DELETE_HANDLERS.lesson;
+  return handler(params);
 };
 
 /**

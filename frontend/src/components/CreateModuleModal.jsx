@@ -22,6 +22,58 @@ import { useLanguage } from '../context/LanguageContext';
  * @param {(module: object) => void} props.onModuleCreated - Callback receiving the created module object.
  * @returns {React.ReactElement} Module creation modal.
  */
+const ModuleModalFields = ({ moduleData, onChange, t }) => (
+  <>
+    <div>
+      <Label htmlFor="create-module-title" className="mb-1.5">
+        {t('modal.moduleTitleLabel')}
+      </Label>
+      <Input
+        id="create-module-title"
+        type="text"
+        name="title"
+        dir={moduleData.title ? 'auto' : undefined}
+        required
+        value={moduleData.title}
+        onChange={onChange}
+        placeholder={t('modal.moduleTitlePh')}
+      />
+    </div>
+
+    <div>
+      <Label htmlFor="create-module-desc" className="mb-1.5">
+        {t('modal.moduleSummaryLabel')}
+      </Label>
+      <Input
+        id="create-module-desc"
+        type="text"
+        name="description"
+        dir={moduleData.description ? 'auto' : undefined}
+        required
+        value={moduleData.description}
+        onChange={onChange}
+        placeholder={t('modal.moduleSummaryPh')}
+      />
+    </div>
+
+    <div>
+      <Label htmlFor="create-module-content" className="mb-1.5">
+        {t('modal.moduleOverviewLabel')}
+      </Label>
+      <Textarea
+        id="create-module-content"
+        name="content"
+        dir={moduleData.content ? 'auto' : undefined}
+        rows={3}
+        required
+        value={moduleData.content}
+        onChange={onChange}
+        placeholder={t('modal.moduleOverviewPh')}
+      />
+    </div>
+  </>
+);
+
 export const CreateModuleModal = ({
   show,
   onHide,
@@ -71,68 +123,12 @@ export const CreateModuleModal = ({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <AlertBanner variant="error">{tServer(error)}</AlertBanner>}
-
-        <div>
-          <Label htmlFor="create-module-title" className="mb-1.5">
-            {t('modal.moduleTitleLabel')}
-          </Label>
-          <Input
-            id="create-module-title"
-            type="text"
-            name="title"
-            dir={moduleData.title ? 'auto' : undefined}
-            required
-            value={moduleData.title}
-            onChange={handleChange}
-            placeholder={t('modal.moduleTitlePh')}
-          />
-        </div>
-
-        <div>
-          <Label htmlFor="create-module-desc" className="mb-1.5">
-            {t('modal.moduleSummaryLabel')}
-          </Label>
-          <Input
-            id="create-module-desc"
-            type="text"
-            name="description"
-            dir={moduleData.description ? 'auto' : undefined}
-            required
-            value={moduleData.description}
-            onChange={handleChange}
-            placeholder={t('modal.moduleSummaryPh')}
-          />
-        </div>
-
-        <div>
-          <Label htmlFor="create-module-content" className="mb-1.5">
-            {t('modal.moduleOverviewLabel')}
-          </Label>
-          <Textarea
-            id="create-module-content"
-            name="content"
-            dir={moduleData.content ? 'auto' : undefined}
-            rows={3}
-            required
-            value={moduleData.content}
-            onChange={handleChange}
-            placeholder={t('modal.moduleOverviewPh')}
-          />
-        </div>
-
+        <ModuleModalFields moduleData={moduleData} onChange={handleChange} t={t} />
         <div className="flex flex-wrap justify-end gap-3 border-t border-mountain pt-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onHide}
-            disabled={loading}
-          >
+          <Button type="button" variant="outline" onClick={onHide} disabled={loading}>
             {t('common.cancel')}
           </Button>
-          <Button
-            type="submit"
-            disabled={loading}
-          >
+          <Button type="submit" disabled={loading}>
             {loading ? t('common.saving') : t('modal.saveModule')}
           </Button>
         </div>

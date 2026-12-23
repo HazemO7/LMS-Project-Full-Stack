@@ -218,18 +218,49 @@ const SyllabusModulesBody = ({ modules, populatedModules, formatCount, t }) => {
   );
 };
 
-const SyllabusOverviewDrawer = ({ course, open, onOpenChange, userToken, isRtl, formatCount, t }) => {
-  if (!course) return null;
+const getSyllabusOverviewMeta = (course, userToken, t) => {
   const id = course._id || course.id;
-  const title = course.title || t('home.untitledCourse');
   const modules = Array.isArray(course.modules) ? course.modules : [];
-  const instructorName = getInstructorName(course);
   const populatedModules = modules.filter(
     (mod) => typeof mod === 'object' && mod !== null && Boolean(mod.title)
   );
-  const ctaTo = userToken ? `/course/${id}` : '/login';
-  const ctaState = userToken ? undefined : { from: { pathname: `/course/${id}` } };
-  const ctaLabel = userToken ? t('home.openCourse') : t('home.signInToEnroll');
+  return {
+    title: course.title || t('home.untitledCourse'),
+    modules,
+    populatedModules,
+    instructorName: getInstructorName(course),
+    ctaTo: userToken ? `/course/${id}` : '/login',
+    ctaState: userToken ? undefined : { from: { pathname: `/course/${id}` } },
+    ctaLabel: userToken ? t('home.openCourse') : t('home.signInToEnroll'),
+  };
+};
+
+const SyllabusDrawerHeader = ({ meta, formatCount, t }) => (
+  <SheetHeader className="border-b border-mountain pb-4">
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge variant={meta.modules.length > 0 ? 'gold' : 'default'}>
+        <span className="tabular-nums">{formatCount(meta.modules.length, 'module')}</span>
+      </Badge>
+      {meta.instructorName && (
+        <span className="text-xs text-ink-muted">
+          {t('home.instructorLabel')}:{' '}
+          <span dir="auto" className="font-medium text-ink">
+            {meta.instructorName}
+          </span>
+        </span>
+      )}
+    </div>
+    <SheetTitle dir="auto" className="break-words pt-2 text-lg leading-snug ltr:text-left rtl:text-right">
+      {meta.title}
+    </SheetTitle>
+    <SheetDescription className="sr-only">{t('home.syllabusOverview')}</SheetDescription>
+  </SheetHeader>
+);
+
+const SyllabusOverviewDrawer = ({ course, open, onOpenChange, userToken, isRtl, formatCount, t }) => {
+  if (!course) return null;
+  const meta = getSyllabusOverviewMeta(course, userToken, t);
+  const closeDrawer = () => onOpenChange(false);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -239,37 +270,17 @@ const SyllabusOverviewDrawer = ({ course, open, onOpenChange, userToken, isRtl, 
         className="w-[min(30rem,94vw)] justify-between overflow-y-auto p-6"
       >
         <div className="space-y-5">
-          <SheetHeader className="border-b border-mountain pb-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={modules.length > 0 ? 'gold' : 'default'}>
-                <span className="tabular-nums">{formatCount(modules.length, 'module')}</span>
-              </Badge>
-              {instructorName && (
-                <span className="text-xs text-ink-muted">
-                  {t('home.instructorLabel')}:{' '}
-                  <span dir="auto" className="font-medium text-ink">
-                    {instructorName}
-                  </span>
-                </span>
-              )}
-            </div>
-            <SheetTitle dir="auto" className="break-words pt-2 text-lg leading-snug ltr:text-left rtl:text-right">
-              {title}
-            </SheetTitle>
-            <SheetDescription className="sr-only">{t('home.syllabusOverview')}</SheetDescription>
-          </SheetHeader>
-
+          <SyllabusDrawerHeader meta={meta} formatCount={formatCount} t={t} />
           {course.description && (
             <p dir="auto" className="break-words text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right">
               {course.description}
             </p>
           )}
-
           <div>
             <h3 className="text-xs font-semibold text-ink">{t('home.modulesIncluded')}</h3>
             <SyllabusModulesBody
-              modules={modules}
-              populatedModules={populatedModules}
+              modules={meta.modules}
+              populatedModules={meta.populatedModules}
               formatCount={formatCount}
               t={t}
             />
@@ -279,12 +290,12 @@ const SyllabusOverviewDrawer = ({ course, open, onOpenChange, userToken, isRtl, 
         <div className="border-t border-mountain pt-4">
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <Button asChild className="flex-1">
-              <Link to={ctaTo} state={ctaState} onClick={() => onOpenChange(false)}>
-                {ctaLabel}
+              <Link to={meta.ctaTo} state={meta.ctaState} onClick={closeDrawer}>
+                {meta.ctaLabel}
                 <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
               </Link>
             </Button>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={closeDrawer}>
               {t('home.closeOverview')}
             </Button>
           </div>

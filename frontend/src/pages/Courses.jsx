@@ -26,6 +26,79 @@ import {
 } from '../components/course/CoursesHeaderBar';
 import { CoursesGrid } from '../components/course/CoursesCatalogGrid';
 
+const getPanelLabelId = (isStudent, activeTab) => {
+  if (!isStudent) return undefined;
+  return activeTab === 'enrolled' ? 'tab-enrolled' : 'tab-all';
+};
+
+const CoursesBodyContent = ({
+  catalog,
+  data,
+  isStudent,
+  userToken,
+  currentUser,
+  summaryText,
+  emptyContent,
+  onDelete,
+  formatCount,
+  t,
+  tServer,
+}) => (
+  <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10 lg:px-8">
+    <CoursesTabsBar
+      isStudent={isStudent}
+      activeTab={catalog.activeTab}
+      enrolledCount={data.myCourses.length}
+      summaryText={summaryText}
+      onTabChange={catalog.handleTabChange}
+      t={t}
+    />
+
+    {catalog.activeTab === 'all' && (
+      <ActiveSearchChip searchQuery={catalog.searchQuery} onClear={catalog.clearSearch} t={t} />
+    )}
+
+    {data.error && (
+      <AlertBanner variant="error" className="mt-6" onDismiss={() => data.setError('')}>
+        {tServer(data.error)}
+      </AlertBanner>
+    )}
+
+    <div
+      id="courses-tabpanel"
+      role={isStudent ? 'tabpanel' : undefined}
+      aria-labelledby={getPanelLabelId(isStudent, catalog.activeTab)}
+    >
+      <CoursesGrid
+        loading={data.loading}
+        displayedCourses={catalog.activeTab === 'enrolled' ? data.myCourses : data.courses}
+        emptyContent={emptyContent}
+        userToken={userToken}
+        canManageFn={(course) => canManageCourse(currentUser, course)}
+        enrolledIds={data.enrolledIds}
+        onBrowseAll={() => catalog.handleTabChange('all')}
+        onClearSearch={catalog.clearSearch}
+        onDelete={onDelete}
+        formatCount={formatCount}
+        t={t}
+      />
+    </div>
+
+    {catalog.activeTab === 'all' && (
+      <Pagination
+        page={catalog.page}
+        totalPages={data.totalPages}
+        onPageChange={catalog.handlePageChange}
+        ariaLabel={t('courses.paginationAria')}
+        prevLabel={t('courses.prev')}
+        nextLabel={t('courses.next')}
+        pageOfLabel={t('courses.pageOf', { page: catalog.page, total: data.totalPages })}
+        className="mt-10"
+      />
+    )}
+  </div>
+);
+
 /**
  * Renders the course catalog with search, pagination, student tabs, and delete confirmation.
  * @returns {JSX.Element} Courses catalog page layout.
@@ -81,12 +154,6 @@ export const Courses = () => {
     canCreate,
     t,
   });
-  // Attach tabpanel labelling only for students because non-student roles do not render the tablist.
-  const panelLabelId = isStudent
-    ? catalog.activeTab === 'enrolled'
-      ? 'tab-enrolled'
-      : 'tab-all'
-    : undefined;
 
   return (
     <div>
@@ -102,66 +169,29 @@ export const Courses = () => {
         t={t}
       />
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10 lg:px-8">
-        <CoursesTabsBar
-          isStudent={isStudent}
-          activeTab={catalog.activeTab}
-          enrolledCount={data.myCourses.length}
-          summaryText={summaryText}
-          onTabChange={catalog.handleTabChange}
-          t={t}
-        />
+      <CoursesBodyContent
+        catalog={catalog}
+        data={data}
+        isStudent={isStudent}
+        userToken={userToken}
+        currentUser={currentUser}
+        summaryText={summaryText}
+        emptyContent={emptyContent}
+        onDelete={setCourseToDelete}
+        formatCount={formatCount}
+        t={t}
+        tServer={tServer}
+      />
 
-        {catalog.activeTab === 'all' && (
-          <ActiveSearchChip searchQuery={catalog.searchQuery} onClear={catalog.clearSearch} t={t} />
-        )}
-
-        {data.error && (
-          <AlertBanner variant="error" className="mt-6" onDismiss={() => data.setError('')}>
-            {tServer(data.error)}
-          </AlertBanner>
-        )}
-
-        <div id="courses-tabpanel" role={isStudent ? 'tabpanel' : undefined} aria-labelledby={panelLabelId}>
-          <CoursesGrid
-            loading={data.loading}
-            displayedCourses={displayedCourses}
-            emptyContent={emptyContent}
-            userToken={userToken}
-            canManageFn={(course) => canManageCourse(currentUser, course)}
-            enrolledIds={data.enrolledIds}
-            onBrowseAll={() => catalog.handleTabChange('all')}
-            onClearSearch={catalog.clearSearch}
-            onDelete={setCourseToDelete}
-            formatCount={formatCount}
-            t={t}
-          />
-        </div>
-
-        {catalog.activeTab === 'all' && (
-          <Pagination
-            page={catalog.page}
-            totalPages={data.totalPages}
-            onPageChange={catalog.handlePageChange}
-            ariaLabel={t('courses.paginationAria')}
-            prevLabel={t('courses.prev')}
-            nextLabel={t('courses.next')}
-            pageOfLabel={t('courses.pageOf', { page: catalog.page, total: data.totalPages })}
-            className="mt-10"
-          />
-        )}
-
-        <ConfirmDialog
-          open={Boolean(courseToDelete)}
-          // Prevent dismissing the dialog while deletion is in flight.
-          onClose={() => !deleting && setCourseToDelete(null)}
-          onConfirm={handleDeleteConfirm}
-          loading={deleting}
-          title={t('courses.deleteTitle')}
-          message={courseToDelete ? t('courses.deleteMsg', { title: courseToDelete.title }) : ''}
-          confirmLabel={t('courses.deleteConfirm')}
-        />
-      </div>
+      <ConfirmDialog
+        open={Boolean(courseToDelete)}
+        onClose={() => !deleting && setCourseToDelete(null)}
+        onConfirm={handleDeleteConfirm}
+        loading={deleting}
+        title={t('courses.deleteTitle')}
+        message={courseToDelete ? t('courses.deleteMsg', { title: courseToDelete.title }) : ''}
+        confirmLabel={t('courses.deleteConfirm')}
+      />
     </div>
   );
 };

@@ -50,9 +50,9 @@ import {
 const EMPTY_NAV_PERMISSIONS = { canCreateCourse: false, canAccessAdmin: false };
 
 const getNavPermissions = (userToken, currentUser) => {
-  if (!userToken || !currentUser || currentUser.mustChangePassword) {
-    return EMPTY_NAV_PERMISSIONS;
-  }
+  const isAuthenticatedActiveUser = Boolean(userToken) && Boolean(currentUser);
+  if (!isAuthenticatedActiveUser) return EMPTY_NAV_PERMISSIONS;
+  if (currentUser.mustChangePassword) return EMPTY_NAV_PERMISSIONS;
   return {
     canCreateCourse: canAuthorCourses(currentUser),
     canAccessAdmin: isAdminOrSuper(currentUser),
