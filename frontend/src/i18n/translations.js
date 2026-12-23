@@ -39,7 +39,7 @@ export const TRANSLATIONS = {
 
     // Footer
     'footer.tagline':
-      'Structured technical courses, module-based authoring, and verified lesson progress tracking in a vibrant study workspace.',
+      'Structured technical courses, module-based authoring, and verified lesson progress tracking in a calm study workspace.',
     'footer.platform': 'Platform',
     'footer.catalog': 'Course catalog',
     'footer.settings': 'Account settings',
@@ -76,9 +76,9 @@ export const TRANSLATIONS = {
     'notFound.homeCta': 'Back to home',
 
     // Home
-    'home.heroTitle': 'Structured technical courses built for uninterrupted study.',
+    'home.heroTitle': 'Structured technical courses built for focused study.',
     'home.heroBody':
-      'Foundry organizes lessons into clear modules, tracks every completed step, and gives instructors direct authoring tools without visual clutter.',
+      'Foundry organizes video lessons, PDFs, notes, quizzes, and assignments into ordered modules with synced progress and direct authoring tools.',
     'home.browseCourses': 'Browse courses',
     'home.viewAccount': 'View my account',
     'home.createStudent': 'Create student account',
@@ -87,15 +87,71 @@ export const TRANSLATIONS = {
     'home.specProgressLabel': 'Progress',
     'home.specProgressValue': 'Lesson-level sync',
     'home.specPermissionsLabel': 'Permissions',
-    'home.specPermissionsValue': 'Role-verified RBAC',
+    'home.specPermissionsValue': 'Role-based access',
     'home.publishedTitle': 'Published courses',
-    'home.publishedSubtitle': 'Open any syllabus to inspect its overview or enroll as a student.',
+    'home.publishedSubtitle': 'Preview any course syllabus structure here before signing in to enroll.',
     'home.viewFullCatalog': 'View full catalog',
     'home.openCourse': 'Open course',
-    'home.signInToView': 'Sign in to view',
-    'home.offlineNote':
-      'Browse the course catalog to view available courses once the API server is running.',
+    'home.signInToView': 'Sign in to enroll',
+    'home.previewSyllabus': 'Preview syllabus',
+    'home.syllabusOverview': 'Syllabus overview',
+    'home.modulesIncluded': 'Modules in this course',
+    'home.upcomingSyllabus': 'Syllabus in preparation',
+    'home.upcomingSyllabusNote':
+      'This published course does not have modules listed yet. Check back after the instructor publishes the curriculum.',
+    'home.instructorLabel': 'Instructor',
+    'home.signInToEnroll': 'Sign in to enroll',
+    'home.closeOverview': 'Close syllabus overview',
+    'home.untitledCourse': 'Untitled course',
+    'home.offlineNote': 'No published courses are available to display right now.',
+    'home.loadErrorTitle': 'Unable to load published courses',
+    'home.loadErrorBody':
+      'The catalog request could not be completed. Retry loading published courses or open the full catalog.',
+    'home.retryBtn': 'Retry loading courses',
     'home.openCatalog': 'Open catalog',
+    'home.rolesHeading': 'Built around two distinct workflows',
+    'home.rolesSubtitle':
+      'Switch between the learner study flow and the instructor authoring tools available inside Foundry.',
+    'home.roleLearnerTab': 'Learner flow',
+    'home.roleInstructorTab': 'Instructor studio',
+    'home.learner1Title': 'Multi-format lesson workspace',
+    'home.learner1Body':
+      'Study video lectures, PDFs, image galleries, Markdown notes, and downloadable attachments from one ordered syllabus.',
+    'home.learner2Title': 'Timed quizzes and file assignments',
+    'home.learner2Body':
+      'Answer timed assessments, submit coursework files directly, and review personal grade summaries once graded.',
+    'home.learner3Title': 'Persistent completion tracking',
+    'home.learner3Body':
+      'Mark completed lessons and keep your course progress synced directly to your signed-in account.',
+    'home.learnerCta': 'Browse published courses',
+    'home.instructor1Title': 'Structured curriculum authoring',
+    'home.instructor1Body':
+      'Create courses, reorder modules and lessons, and upload video, PDF, image, and attachment resources.',
+    'home.instructor2Title': 'Submission grading queue',
+    'home.instructor2Body':
+      'Review pending assignment submissions and record scores with feedback directly inside each course.',
+    'home.instructor3Title': 'Gradebook matrix and CSV export',
+    'home.instructor3Body':
+      'Monitor enrolled learner completion, quiz results, and assignment scores, then export the gradebook to CSV.',
+    'home.instructorCtaAuthed': 'Open instructor studio',
+    'home.instructorCtaGuest': 'Sign in as instructor',
+    'home.faqHeading': 'Questions about Foundry',
+    'home.faqSubtitle': 'Straight answers about how courses, roles, and reading settings work.',
+    'home.faq1Q': 'Can I preview a course before creating an account?',
+    'home.faq1A':
+      'Yes. You can browse the public catalog and open the syllabus overview drawer for any listed course. Signing in is required to enroll, watch lessons, or submit quizzes and assignments.',
+    'home.faq2Q': 'What lesson formats are supported inside a course?',
+    'home.faq2A':
+      'Courses support ordered modules containing video lectures, PDF documents, image galleries, Markdown notes, downloadable files, timed quizzes, and file-based assignments.',
+    'home.faq3Q': 'What tools do instructors receive?',
+    'home.faq3A':
+      'Instructors manage course creation, module and lesson editing, media uploads, pending assignment grading, and full course gradebooks with CSV export.',
+    'home.faq4Q': 'Does Foundry support Arabic RTL and Dark Study mode?',
+    'home.faq4A':
+      'Yes. Switch between Arabic (RTL) and English (LTR) and between Light Sheet and Dark Study modes from the header at any time; your choices persist in your browser.',
+    'home.closingTitle': 'Start with a clear syllabus.',
+    'home.closingBody':
+      'Explore published courses or create a student account to save progress across every module.',
     'home.howTitle': 'How Foundry works',
     'home.howSubtitle':
       'Every course follows a clear hierarchy from enrollment to verified lesson completion.',
@@ -109,20 +165,40 @@ export const TRANSLATIONS = {
     'home.step3Body':
       'Mark individual lessons complete and monitor verified course progress percentages tied directly to your account.',
 
-    // Hero Preview
-    'preview.aria': 'Interactive course workspace preview',
-    'preview.courseTitle': 'Complete Web Engineering',
-    'preview.progress': '{{done}}/{{total}} complete ({{pct}}%)',
-    'preview.syllabus': 'Interactive syllabus',
-    'preview.theater': 'Lesson theater',
-    'preview.hint': 'Click lessons or toggle status',
-    'preview.completed': 'Completed',
-    'preview.markComplete': 'Mark complete',
+    // Hero Ribbon Preview (Interactive Sample)
+    'preview.aria': 'Interactive student course preview',
+    'preview.sampleLabel': 'Try a live lesson preview',
+    'preview.courseTitle': 'Web Development Fundamentals',
+    'preview.progress': '{{done}} of {{total}} complete ({{pct}}%)',
+    'preview.syllabus': 'Course lessons',
+    'preview.hint': 'Switch lessons or try the quiz and assignment tabs',
+    'preview.completed': 'Lesson completed',
+    'preview.markComplete': 'Mark lesson complete',
+    'preview.tabLesson': 'Lesson',
+    'preview.tabQuiz': 'Quick quiz',
+    'preview.tabAssignment': 'Assignment',
+    'preview.moduleLessons': 'Module lessons',
+    'preview.interactiveLesson': 'Interactive lesson',
+    'preview.tryQuizCta': 'Try the quiz',
+    'preview.quizPrompt': 'Pick an answer for instant feedback.',
+    'preview.timerEnded': "Time's up — press Reset to try again.",
+    'ribbon.coverFacet': 'Course sheet',
+    'ribbon.lessonFacet': 'Active lesson',
+    'ribbon.quizFacet': 'Timed quiz',
+    'ribbon.tasksFacet': 'Practical assignment',
+    'ribbon.startTimer': 'Start timer',
+    'ribbon.pauseTimer': 'Pause timer',
+    'ribbon.resetTimer': 'Reset timer',
+    'ribbon.quizQuestion': 'Which CSS property defines the columns in a CSS Grid layout?',
+    'ribbon.quizCorrect': 'Correct! grid-template-columns sets the number and width of grid columns.',
+    'ribbon.quizWrong': 'Not quite — try grid-template-columns to control column tracks.',
+    'ribbon.tasksProgress': '{{done}} of {{total}} done',
+    'ribbon.tasksHint': 'Check off each task to see your course progress update immediately.',
 
     // About
     'about.title': 'Built for clear curricula and measurable learning.',
     'about.p1':
-      'Foundry is a full-stack learning management workspace designed around the actual study flow: discovering courses, enrolling securely, reading lesson notes alongside video lectures, and tracking completion step by step.',
+      'Foundry is a full-stack learning management workspace designed around the actual study flow: discovering courses, enrolling securely, studying video lessons, PDFs, notes, quizzes, and assignments, and tracking completion step by step.',
     'about.p2':
       'Instead of burying students inside nested accordions, the platform separates course discovery from a focused lesson player while giving instructors direct curriculum editing tools.',
     'about.browse': 'Browse courses',
@@ -138,7 +214,7 @@ export const TRANSLATIONS = {
     'about.guide4Body': 'Mark lessons complete and automatically pick up where you left off.',
     'about.f1Title': 'Hierarchical curriculum',
     'about.f1Body':
-      'Instructors organize courses into ordered modules and individual lessons with reading notes and embedded video lectures.',
+      'Instructors organize courses into ordered modules containing video lectures, PDFs, image galleries, Markdown notes, attachments, timed quizzes, and file assignments.',
     'about.f2Title': 'Dedicated roles & permissions',
     'about.f2Body':
       'Clear account separation ensures students, instructors, and admins only see the tools made for them.',
@@ -154,13 +230,14 @@ export const TRANSLATIONS = {
     'contact.supportBody':
       'For bug reports or setup questions, you can also open an issue on the project repository on GitHub.',
     'contact.sentSuccess':
-      'Submission simulated in this preview form; your message was not saved. Connect a mail or ticket endpoint when deploying to production.',
+      'Submission simulated in this preview form; your message was not saved. Connect a support inbox or mail service before deploying to production.',
     'contact.nameLabel': 'Full name',
     'contact.namePlaceholder': 'Alex Rivera',
     'contact.emailLabel': 'Email address',
     'contact.emailPlaceholder': 'alex@example.com',
     'contact.messageLabel': 'Message',
     'contact.messagePlaceholder': 'Share what you need help with...',
+    'contact.messageRequired': 'Please enter your message.',
     'contact.sendBtn': 'Send message',
     'contact.previewNotice':
       'Preview form: submission is simulated and messages are not saved in this demo environment.',
@@ -221,7 +298,7 @@ export const TRANSLATIONS = {
     'register.asideTitle': 'Start learning with a clear syllabus.',
     'register.asideBody':
       'Student accounts get instant access to course enrollment, lesson checklists, and progress tracking.',
-    'register.aside1': 'Enroll in published engineering and design courses',
+    'register.aside1': 'Enroll in published technical and engineering courses',
     'register.aside2': 'Save completion state across every module and lesson',
     'register.aside3': 'Strong password policy enforced automatically on signup',
     'register.nameLabel': 'Full name',
@@ -279,7 +356,9 @@ export const TRANSLATIONS = {
     'courses.catalogTitle': 'Course catalog',
     'courses.enrolledTitle': 'My enrolled courses',
     'courses.catalogSubtitle':
-      'Browse published curricula, review modules, and enroll to track progress.',
+      'Browse published courses, review module counts, and sign in to enroll and track progress.',
+    'courses.catalogSubtitleAuthed':
+      'Browse published courses, review module counts, and open any course to learn or manage content.',
     'courses.enrolledSubtitle': 'Resume lessons across courses you are enrolled in.',
     'courses.searchAria': 'Search courses',
     'courses.searchPlaceholder': 'Search courses by title...',
@@ -317,7 +396,7 @@ export const TRANSLATIONS = {
     'createCourse.back': 'Back to courses',
     'createCourse.title': 'Create a new course',
     'createCourse.subtitle':
-      'Start with the course title and syllabus overview. You can add modules and video lessons right after publishing.',
+      'Start with the course title and overview. Once saved, you can add modules, lessons, files, quizzes, and assignments.',
     'createCourse.nameLabel': 'Course title',
     'createCourse.namePlaceholder': 'e.g. Distributed Systems in Practice',
     'createCourse.descLabel': 'Course overview',
@@ -1077,7 +1156,7 @@ export const TRANSLATIONS = {
     // Home
     'home.heroTitle': 'مسارات تعليمية منظمة لتتعلم بتركيز ودون تشتيت.',
     'home.heroBody':
-      'تجمع Foundry دروسك في وحدات واضحة ومترابطة، وتحفظ كل خطوة تنجزها، وتمنح المدربين أدوات سريعة لترتيب المناهج وإدارتها.',
+      'تجمع Foundry دروس الفيديو وملفات PDF والملاحظات والاختبارات والواجبات داخل وحدات واضحة مع حفظ مستمر للتقدّم وأدوات إدارة للمدربين.',
     'home.browseCourses': 'تصفح الكورسات',
     'home.viewAccount': 'الانتقال لحسابي',
     'home.createStudent': 'أنشئ حساب طالب',
@@ -1086,14 +1165,71 @@ export const TRANSLATIONS = {
     'home.specProgressLabel': 'التقدّم',
     'home.specProgressValue': 'حفظ تلقائي لكل درس',
     'home.specPermissionsLabel': 'الصلاحيات',
-    'home.specPermissionsValue': 'تحقق كامل حسب الدور',
+    'home.specPermissionsValue': 'تحقق واضح حسب الدور',
     'home.publishedTitle': 'الكورسات المتاحة حالياً',
-    'home.publishedSubtitle': 'افتح أي كورس لقراءة منهجه أو التسجيل فيه كطالب.',
+    'home.publishedSubtitle': 'عاين ملخص المنهج لأي كورس هنا قبل تسجيل الدخول والاشتراك.',
     'home.viewFullCatalog': 'عرض كل الكورسات',
     'home.openCourse': 'افتح الكورس',
-    'home.signInToView': 'سجّل الدخول للعرض',
-    'home.offlineNote': 'يمكنك استعراض الكورسات بمجرد تشغيل خادم الـ API.',
+    'home.signInToView': 'سجّل الدخول للاشتراك',
+    'home.previewSyllabus': 'معاينة المنهج',
+    'home.syllabusOverview': 'نظرة عامة على المنهج',
+    'home.modulesIncluded': 'الوحدات داخل هذا الكورس',
+    'home.upcomingSyllabus': 'المنهج قيد الإعداد',
+    'home.upcomingSyllabusNote':
+      'لم تُنشر وحدات لهذا الكورس بعد. يمكنك العودة بعد أن يضيف المدرب محتوى المنهج.',
+    'home.instructorLabel': 'المدرب',
+    'home.signInToEnroll': 'سجّل الدخول للاشتراك',
+    'home.closeOverview': 'إغلاق معاينة المنهج',
+    'home.untitledCourse': 'كورس بدون عنوان',
+    'home.offlineNote': 'لا توجد كورسات منشورة متاحة للعرض حالياً.',
+    'home.loadErrorTitle': 'تعذّر تحميل الكورسات المنشورة',
+    'home.loadErrorBody':
+      'لم يكتمل طلب تحميل القائمة الآن. أعد المحاولة أو افتح كتالوج الكورسات الكامل.',
+    'home.retryBtn': 'إعادة تحميل الكورسات',
     'home.openCatalog': 'فتح الكتالوج',
+    'home.rolesHeading': 'مصممة حول مسارين واضحين للعمل',
+    'home.rolesSubtitle':
+      'بدّل بين تجربة دراسة الطالب وأدوات إدارة المناهج المتاحة للمدربين داخل Foundry.',
+    'home.roleLearnerTab': 'مسار المتعلّم',
+    'home.roleInstructorTab': 'استوديو المدرب',
+    'home.learner1Title': 'مساحة درس متعددة الوسائط',
+    'home.learner1Body':
+      'تابع فيديوهات الشرح وملفات PDF ومعارض الصور وملاحظات Markdown والمرفقات القابلة للتنزيل من منهج واحد مرتب.',
+    'home.learner2Title': 'اختبارات مؤقتة وواجبات عملية',
+    'home.learner2Body':
+      'أجب عن الاختبارات المحددة بوقت، سلّم ملفات الواجبات مباشرة، وراجع ملخص درجاتك بعد التقييم.',
+    'home.learner3Title': 'حفظ مستمر لنسبة الإنجاز',
+    'home.learner3Body':
+      'علّم على كل درس تنهيه لتُحفظ نسبة إتمامك مباشرة داخل حسابك وتواصل من حيث توقفت.',
+    'home.learnerCta': 'تصفح الكورسات المنشورة',
+    'home.instructor1Title': 'بناء منظم للمنهج والمحتوى',
+    'home.instructor1Body':
+      'أنشئ الكورسات، رتّب الوحدات والدروس، وارفع الفيديوهات وملفات PDF والصور والمرفقات.',
+    'home.instructor2Title': 'صف مراجعة وتسليم الواجبات',
+    'home.instructor2Body':
+      'راجع تسليمات الطلاب المنتظرة للتقييم، وأضف الدرجات والملاحظات مباشرة داخل الكورس.',
+    'home.instructor3Title': 'سجل درجات وتصدير CSV',
+    'home.instructor3Body':
+      'تابع نسب إنجاز المسجلين ونتائج الاختبارات والواجبات، ثم صدّر سجل الدرجات بصيغة CSV.',
+    'home.instructorCtaAuthed': 'افتح استوديو المدرب',
+    'home.instructorCtaGuest': 'تسجيل دخول كمدرب',
+    'home.faqHeading': 'أسئلة شائعة حول Foundry',
+    'home.faqSubtitle': 'إجابات مباشرة حول الكورسات والأدوار وإعدادات القراءة.',
+    'home.faq1Q': 'هل يمكنني معاينة الكورس قبل إنشاء حساب؟',
+    'home.faq1A':
+      'نعم. يمكنك تصفح الكتالوج العام وفتح معاينة المنهج لأي كورس معروض، أما التسجيل ومشاهدة الدروس وتسليم الاختبارات والواجبات فتتطلب تسجيل الدخول.',
+    'home.faq2Q': 'ما أنواع الدروس المدعومة داخل الكورس؟',
+    'home.faq2A':
+      'تدعم الكورسات وحدات مرتبة تضم فيديوهات تعليمية، ملفات PDF، معارض صور، ملاحظات Markdown، ملفات مرفقة للتنزيل، اختبارات مؤقتة، وواجبات.',
+    'home.faq3Q': 'ما الأدوات المتاحة للمدربين؟',
+    'home.faq3A':
+      'يستطيع المدرب إنشاء الكورسات وتحرير الوحدات والدروس ورفع الملفات ومراجعة تسليمات الواجبات ومتابعة سجل الدرجات وتصديره بصيغة CSV.',
+    'home.faq4Q': 'هل تدعم المنصة العربية RTL والوضع الداكن للدراسة؟',
+    'home.faq4A':
+      'نعم. يمكنك التبديل بين العربية (RTL) والإنجليزية (LTR) وبين الورقة الفاتحة والدراسة الداكنة من الشريط العلوي مع حفظ اختيارك في المتصفح.',
+    'home.closingTitle': 'ابدأ التعلّم بمنهج واضح.',
+    'home.closingBody':
+      'استعرض الكورسات المتاحة أو أنشئ حساب طالب لحفظ تقدّمك في كل وحدة ودرس.',
     'home.howTitle': 'كيف تسير رحلتك التعليمية هنا',
     'home.howSubtitle': 'خطوات واضحة من لحظة اختيار الكورس وحتى إنهاء آخر درس فيه.',
     'home.step1Title': 'اختر الكورس وسجّل بضغطة واحدة',
@@ -1106,20 +1242,40 @@ export const TRANSLATIONS = {
     'home.step3Body':
       'علّم على كل درس تنهيه لتتحدّث نسبة إتمامك وتُحفظ مباشرة في حسابك.',
 
-    // Hero Preview
-    'preview.aria': 'معاينة تفاعلية لمساحة الدرس',
-    'preview.courseTitle': 'هندسة الويب الشاملة',
+    // Hero Ribbon Preview (Interactive Sample)
+    'preview.aria': 'معاينة تفاعلية لتجربة الطالب داخل الكورس',
+    'preview.sampleLabel': 'جرّب مساحة الدراسة الآن',
+    'preview.courseTitle': 'أساسيات تطوير الويب',
     'preview.progress': 'أنجزت {{done}} من {{total}} ({{pct}}%)',
-    'preview.syllabus': 'المنهج التفاعلي',
-    'preview.theater': 'شاشة الدرس',
-    'preview.hint': 'جرّب التنقل بين الدروس أو تغيير الحالة',
-    'preview.completed': 'مكتمل',
-    'preview.markComplete': 'تحديد كمكتمل',
+    'preview.syllabus': 'دروس الكورس',
+    'preview.hint': 'تنقّل بين الدروس أو جرّب الاختبار والواجب العملي',
+    'preview.completed': 'تم إكمال الدرس',
+    'preview.markComplete': 'تحديد الدرس كمكتمل',
+    'preview.tabLesson': 'الدرس',
+    'preview.tabQuiz': 'اختبار قصير',
+    'preview.tabAssignment': 'واجب عملي',
+    'preview.moduleLessons': 'دروس الوحدة',
+    'preview.interactiveLesson': 'درس تفاعلي',
+    'preview.tryQuizCta': 'جرّب الاختبار',
+    'preview.quizPrompt': 'اختر إجابة للتحقق الفوري.',
+    'preview.timerEnded': 'انتهى الوقت — اضغط إعادة الضبط للمحاولة مجدداً.',
+    'ribbon.coverFacet': 'غلاف الكورس',
+    'ribbon.lessonFacet': 'الدرس النشط',
+    'ribbon.quizFacet': 'اختبار مؤقت',
+    'ribbon.tasksFacet': 'واجب عملي',
+    'ribbon.startTimer': 'بدء المؤقت',
+    'ribbon.pauseTimer': 'إيقاف المؤقت',
+    'ribbon.resetTimer': 'إعادة الضبط',
+    'ribbon.quizQuestion': 'أي خاصية في CSS تحدّد عدد وعرض الأعمدة داخل شبكة Grid؟',
+    'ribbon.quizCorrect': 'إجابة صحيحة! الخاصية grid-template-columns تضبط عدد وعرض أعمدة الشبكة.',
+    'ribbon.quizWrong': 'ليست الدقيقة — جرّب grid-template-columns للتحكم في أعمدة الشبكة.',
+    'ribbon.tasksProgress': 'مكتمل {{done}} من {{total}}',
+    'ribbon.tasksHint': 'علّم كل مهمة لتشاهد نسبة إنجازك في الكورس تتحدّث فوراً.',
 
     // About
     'about.title': 'منصة بُنيت لوضوح المناهج وقياس التعلّم الحقيقي.',
     'about.p1':
-      'Foundry مساحة تعلّم عملية صُممت لتخدم رحلة الطالب الفعلية: استكشاف الكورسات، التسجيل الآمن، قراءة الشرح مع متابعة الفيديو، وحساب نسبة الإنجاز بدقة.',
+      'Foundry مساحة تعلّم عملية صُممت لتخدم رحلة المتعلّم الفعلية: استكشاف الكورسات، التسجيل الآمن، متابعة الفيديوهات وملفات PDF والملاحظات والاختبارات والواجبات، وحساب نسبة الإنجاز بدقة.',
     'about.p2':
       'بدلاً من تكديس الدروس داخل قوائم متداخلة مربكة، تفصل المنصة بين تصفح الكورسات ومشغل الدروس الهادئ، مع إتاحة تحرير الوحدات والدروس للمدربين مباشرة.',
     'about.browse': 'تصفح الكورسات',
@@ -1135,7 +1291,7 @@ export const TRANSLATIONS = {
     'about.guide4Body': 'علّم الدروس المكتملة لتستكمل دائماً من آخر نقطة توقفت عندها.',
     'about.f1Title': 'منهج متدرج وواضح',
     'about.f1Body':
-      'يرتب المدربون الكورس إلى وحدات متسلسلة ودروس تضم محتوى مكتوباً وفيديوهات تعليمية.',
+      'يرتب المدربون الكورس إلى وحدات متسلسلة تضم فيديوهات تعليمية وملفات PDF ومعارض صور وملاحظات Markdown ومرفقات واختبارات مؤقتة وواجبات.',
     'about.f2Title': 'صلاحيات مخصصة لكل دور',
     'about.f2Body':
       'فصل واضح بين تجربة الطالب ومساحة عمل المدرب وإدارة المنصة لحماية بيانات الجميع.',
@@ -1151,13 +1307,14 @@ export const TRANSLATIONS = {
     'contact.supportBody':
       'للبلاغات التقنية أو أسئلة الإعداد، يمكنك أيضاً فتح Issue على مستودع المشروع في GitHub.',
     'contact.sentSuccess':
-      'تمت محاكاة الإرسال في نموذج المعاينة هذا ولم يتم حفظ رسالتك. اربط النموذج بخدمة بريد أو Endpoint خاص عند النشر الفعلي.',
+      'تمت محاكاة الإرسال في نموذج المعاينة هذا ولم تُحفظ رسالتك. اربط النموذج بخدمة بريد أو تذاكر دعم قبل النشر الفعلي.',
     'contact.nameLabel': 'الاسم الكامل',
     'contact.namePlaceholder': 'أحمد محمود',
     'contact.emailLabel': 'البريد الإلكتروني',
     'contact.emailPlaceholder': 'ahmed@example.com',
     'contact.messageLabel': 'رسالتك',
     'contact.messagePlaceholder': 'اكتب تفاصيل سؤالك أو ملاحظتك هنا...',
+    'contact.messageRequired': 'يرجى كتابة رسالتك.',
     'contact.sendBtn': 'إرسال الرسالة',
     'contact.previewNotice':
       'نموذج معاينة: الإرسال هنا محاكى فقط ولا يتم حفظ الرسائل في نسخة العرض الحالية.',
@@ -1218,7 +1375,7 @@ export const TRANSLATIONS = {
     'register.asideTitle': 'ابدأ التعلّم بمنهج واضح.',
     'register.asideBody':
       'يحصل حساب الطالب فوراً على إمكانية الاشتراك في الكورسات ومتابعة إنجاز الدروس.',
-    'register.aside1': 'الاشتراك في الكورسات التقنية والتصميمية المنشورة',
+    'register.aside1': 'الاشتراك في الكورسات التقنية والهندسية المنشورة',
     'register.aside2': 'حفظ حالة الإتمام لكل وحدة ولكل درس',
     'register.aside3': 'تطبيق سياسة كلمة المرور القوية مباشرة عند التسجيل',
     'register.nameLabel': 'الاسم الكامل',
@@ -1276,7 +1433,9 @@ export const TRANSLATIONS = {
     'courses.catalogTitle': 'كتالوج الكورسات',
     'courses.enrolledTitle': 'كورساتي المسجلة',
     'courses.catalogSubtitle':
-      'استعرض المناهج المتاحة، وتصفح الوحدات، وسجّل لمتابعة تقدمك.',
+      'استعرض الكورسات المنشورة، وراجع عدد الوحدات، وسجّل الدخول للاشتراك ومتابعة تقدّمك.',
+    'courses.catalogSubtitleAuthed':
+      'استعرض الكورسات المنشورة، وراجع عدد الوحدات، وافتح أي كورس للتعلّم أو إدارة المحتوى.',
     'courses.enrolledSubtitle': 'أكمل الدروس في الكورسات التي اشتركت بها.',
     'courses.searchAria': 'البحث في الكورسات',
     'courses.searchPlaceholder': 'ابحث باسم الكورس...',
@@ -1314,7 +1473,7 @@ export const TRANSLATIONS = {
     'createCourse.back': 'العودة إلى الكورسات',
     'createCourse.title': 'إنشاء كورس جديد',
     'createCourse.subtitle':
-      'ابدأ بكتابة عنوان الكورس وملخصه العام، وبعد النشر يمكنك إضافة الوحدات والدروس مباشرة.',
+      'ابدأ بكتابة عنوان الكورس وملخصه العام، وبعد الحفظ يمكنك إضافة الوحدات والدروس والملفات والاختبارات والتكليفات.',
     'createCourse.nameLabel': 'عنوان الكورس',
     'createCourse.namePlaceholder': 'مثال: أساسيات الأنظمة الموزعة',
     'createCourse.descLabel': 'وصف الكورس',

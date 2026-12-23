@@ -6,6 +6,8 @@
 import React from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 import { InstructorGradebookTable } from './InstructorGradebookTable';
 import { StudentGradesSummary } from './StudentGradesSummary';
 import { useCourseGradebook } from './useCourseGradebook';
@@ -32,26 +34,22 @@ const getHeaderMeta = (canManage, isStudent, t) => {
 const GradebookViewHeader = ({ courseTitle, canManage, isStudent, onBackToCurriculum, t }) => {
   const { title, subtitle } = getHeaderMeta(canManage, isStudent, t);
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#CCFBF1] pb-5">
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-mountain pb-5">
       <div className="min-w-0 flex-1 text-start">
         {courseTitle && (
-          <span className="inline-block rounded-md bg-[#CCFBF1] px-2.5 py-0.5 text-xs font-semibold text-[#0F766E]">
-            <bdi>{courseTitle}</bdi>
-          </span>
+          <Badge variant="valley" dir="auto">
+            {courseTitle}
+          </Badge>
         )}
-        <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#0D2E2F]">
+        <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink">
           {title}
         </h2>
-        {subtitle && <p className="mt-1 text-sm text-[#335C5D]">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-sm text-ink-secondary">{subtitle}</p>}
       </div>
-      <button
-        type="button"
-        onClick={onBackToCurriculum}
-        className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0D2E2F] transition-colors hover:bg-[#CCFBF1]"
-      >
+      <Button type="button" variant="outline" onClick={onBackToCurriculum} className="shrink-0">
         <ArrowLeft size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
         <span>{t('gradebook.backToCurriculum')}</span>
-      </button>
+      </Button>
     </div>
   );
 };

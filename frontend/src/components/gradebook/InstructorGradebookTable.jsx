@@ -15,7 +15,13 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
 import { Pagination } from '../ui/Pagination';
+import { Progress } from '../ui/progress';
+import { Skeleton } from '../ui/skeleton';
 import {
   GRADEBOOK_SORT_OPTIONS,
   GRADEBOOK_TONE_CLASSES,
@@ -41,30 +47,30 @@ const getStudentName = (student, t) =>
 
 const SearchControl = ({ searchInput, onSearchChange, onClearSearch, t }) => (
   <div className="min-w-[220px] flex-1 sm:max-w-sm">
-    <label htmlFor="gradebook-search-input" className="mb-1 block text-start text-xs font-semibold text-[#335C5D]">
+    <Label htmlFor="gradebook-search-input" className="mb-1 text-start text-xs font-semibold text-ink-secondary">
       {t('gradebook.searchLabel')}
-    </label>
+    </Label>
     <div className="relative">
       <MagnifyingGlass
         size={15}
         aria-hidden="true"
-        className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[#4A6F70]"
+        className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-muted"
       />
-      <input
+      <Input
         id="gradebook-search-input"
         type="text"
         role="searchbox"
         value={searchInput}
         onChange={(e) => onSearchChange(e.target.value)}
         placeholder={t('gradebook.searchPlaceholder')}
-        className="min-h-[42px] w-full rounded-lg border border-[#99F6E4] bg-white py-2 ps-9 pe-9 text-sm text-[#0D2E2F] placeholder:text-[#4A6F70] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/25"
+        className="ps-9 pe-10"
       />
       {searchInput && (
         <button
           type="button"
           onClick={onClearSearch}
           aria-label={t('gradebook.clearSearch')}
-          className="absolute end-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-[#4A6F70] transition-colors hover:bg-[#CCFBF1] hover:text-[#0D2E2F]"
+          className="absolute end-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
         >
           <X size={14} aria-hidden="true" />
         </button>
@@ -75,14 +81,14 @@ const SearchControl = ({ searchInput, onSearchChange, onClearSearch, t }) => (
 
 const SortControl = ({ sort, onSortChange, t }) => (
   <div>
-    <label htmlFor="gradebook-sort-select" className="mb-1 block text-start text-xs font-semibold text-[#335C5D]">
+    <Label htmlFor="gradebook-sort-select" className="mb-1 text-start text-xs font-semibold text-ink-secondary">
       {t('gradebook.sortLabel')}
-    </label>
+    </Label>
     <select
       id="gradebook-sort-select"
       value={sort}
       onChange={(e) => onSortChange(e.target.value)}
-      className="min-h-[42px] rounded-lg border border-[#99F6E4] bg-white py-2 ps-3 pe-8 text-xs font-semibold text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/25"
+      className="min-h-11 rounded-sm border border-strong bg-surface py-2 ps-3 pe-8 text-xs font-semibold text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25"
     >
       {GRADEBOOK_SORT_OPTIONS.map((option) => (
         <option key={option} value={option}>
@@ -103,11 +109,12 @@ const GradebookToolbar = ({ gradebook, courseTitle, t }) => (
     />
     <div className="flex flex-wrap items-end gap-2">
       <SortControl sort={gradebook.sort} onSortChange={gradebook.setSort} t={t} />
-      <button
+      <Button
         type="button"
+        variant="outline"
         onClick={gradebook.retry}
         disabled={gradebook.loading}
-        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3.5 py-2 text-xs font-semibold text-[#0D2E2F] transition-colors hover:bg-[#CCFBF1] disabled:cursor-not-allowed disabled:opacity-60"
+        className="text-xs font-semibold"
       >
         <ArrowsClockwise
           size={15}
@@ -115,28 +122,29 @@ const GradebookToolbar = ({ gradebook, courseTitle, t }) => (
           className={gradebook.loading ? 'animate-spin' : ''}
         />
         <span>{t('gradebook.refreshBtn')}</span>
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
+        variant="default"
         onClick={() => gradebook.exportCsv(courseTitle)}
         disabled={gradebook.exporting}
-        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#115E59] disabled:cursor-not-allowed disabled:opacity-60"
+        className="text-xs font-semibold"
       >
         <DownloadSimple size={15} weight="bold" aria-hidden="true" />
         <span>{gradebook.exporting ? t('gradebook.exportingCsv') : t('gradebook.exportCsvBtn')}</span>
-      </button>
+      </Button>
     </div>
   </div>
 );
 
 const SummaryMetricCard = ({ label, value, icon, iconBoxClass }) => (
-  <div className="flex items-center gap-3 rounded-xl border border-[#CCFBF1] bg-[#F0FDFA] px-4 py-3">
-    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconBoxClass}`}>
+  <div className="flex items-center gap-3 bg-surface px-4 py-3.5">
+    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border ${iconBoxClass}`}>
       {icon}
     </span>
     <div className="min-w-0 text-start">
-      <p className="text-xs font-medium text-[#4A6F70]">{label}</p>
-      <p dir="ltr" className="w-fit font-mono-tabular text-xl font-bold text-[#0D2E2F]">
+      <p className="text-xs font-medium text-ink-muted">{label}</p>
+      <p dir="ltr" className="w-fit font-mono-tabular text-xl font-bold text-ink">
         {value}
       </p>
     </div>
@@ -148,24 +156,24 @@ const GradebookSummaryStrip = ({ data, t }) => {
   const quizCount = data.assessments.quizzes.length;
   const assignmentCount = data.assessments.assignments.length;
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-px overflow-hidden rounded-sm border border-mountain bg-mountain sm:grid-cols-3">
       <SummaryMetricCard
         label={t('gradebook.summaryStudents')}
         value={data.pagination.total}
         icon={<UsersThree size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="bg-[#CCFBF1] text-[#0F766E]"
+        iconBoxClass="border-valley-line bg-valley text-valley-ink"
       />
       <SummaryMetricCard
         label={t('gradebook.summaryAssessments')}
         value={quizCount + assignmentCount}
         icon={<ListChecks size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="bg-[#E6F7F5] text-[#0F766E]"
+        iconBoxClass="border-mountain bg-recessed text-ink-secondary"
       />
       <SummaryMetricCard
         label={t('gradebook.summaryPossiblePoints')}
         value={formatPointsValue(data.assessments.totalPossiblePoints)}
         icon={<ClipboardText size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="bg-[#FEF3C7] text-[#92400E]"
+        iconBoxClass="border-gold/50 bg-gold-soft text-gold-ink"
       />
     </div>
   );
@@ -176,16 +184,16 @@ const GradebookSkeleton = ({ t }) => (
     role="status"
     aria-busy="true"
     aria-label={t('common.loading')}
-    className="overflow-hidden rounded-xl border border-[#99F6E4] bg-white"
+    className="overflow-hidden rounded-sm border border-mountain bg-surface"
   >
-    <div className="h-12 border-b border-[#CCFBF1] bg-[#F0FDFA]" />
-    <div className="divide-y divide-[#CCFBF1] p-4">
+    <div className="h-12 border-b border-mountain bg-recessed" />
+    <div className="divide-y divide-mountain p-4">
       {[1, 2, 3, 4, 5].map((row) => (
-        <div key={row} className="flex animate-pulse items-center gap-4 py-3">
-          <div className="h-4 w-40 rounded bg-[#CCFBF1]" />
-          <div className="h-4 w-24 rounded bg-[#E6F7F5]" />
-          <div className="h-4 flex-1 rounded bg-[#E6F7F5]" />
-          <div className="h-4 w-16 rounded bg-[#CCFBF1]" />
+        <div key={row} className="flex items-center gap-4 py-3">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-4 flex-1" />
+          <Skeleton className="h-4 w-16" />
         </div>
       ))}
     </div>
@@ -195,40 +203,40 @@ const GradebookSkeleton = ({ t }) => (
 const GradebookEmptyState = ({ committedSearch, onClearSearch, t }) => {
   const isSearchEmpty = Boolean(committedSearch);
   return (
-    <div className="rounded-xl border border-[#99F6E4] bg-white p-10 text-center shadow-xs">
-      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#CCFBF1] text-[#0D9488]">
+    <div className="rounded-sm border border-mountain bg-surface p-10 text-center shadow-[var(--shadow-sheet-sm)]">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-valley-line bg-valley text-valley-ink">
         <Table size={24} weight="duotone" aria-hidden="true" />
       </div>
-      <h3 className="mt-4 font-display text-lg font-semibold text-[#0D2E2F]">
+      <h3 className="mt-4 font-display text-lg font-semibold text-ink">
         {isSearchEmpty ? t('gradebook.searchEmptyTitle') : t('gradebook.emptyRosterTitle')}
       </h3>
-      <p className="mx-auto mt-1.5 max-w-md text-sm text-[#335C5D]">
+      <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-secondary">
         {isSearchEmpty
           ? t('gradebook.searchEmptyBody', { query: committedSearch })
           : t('gradebook.emptyRosterBody')}
       </p>
       {isSearchEmpty && (
-        <button
-          type="button"
-          onClick={onClearSearch}
-          className="mt-5 inline-flex min-h-[42px] items-center rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0D2E2F] hover:bg-[#CCFBF1]"
-        >
+        <Button type="button" variant="outline" onClick={onClearSearch} className="mt-5">
           {t('gradebook.clearSearch')}
-        </button>
+        </Button>
       )}
     </div>
   );
 };
 
-const AssessmentColumnHeader = ({ item, typeLabel, typeClass, maxPoints }) => (
+const AssessmentColumnHeader = ({ item, typeLabel, typeVariant, maxPoints }) => (
   <th className="min-w-[144px] max-w-[184px] px-3 py-3 text-start align-bottom">
-    <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${typeClass}`}>
+    <Badge variant={typeVariant} className="px-1.5 py-0.5">
       {typeLabel}
+    </Badge>
+    <span
+      dir="auto"
+      className="mt-1 block truncate text-xs font-semibold text-ink ltr:text-left rtl:text-right"
+      title={item.title}
+    >
+      {item.title}
     </span>
-    <span className="mt-1 block truncate text-xs font-semibold text-[#0D2E2F]" title={item.title}>
-      <bdi>{item.title}</bdi>
-    </span>
-    <span dir="ltr" className="mt-0.5 block w-fit font-mono-tabular text-[11px] font-medium text-[#4A6F70]">
+    <span dir="ltr" className="mt-0.5 block w-fit font-mono-tabular text-xs font-medium text-ink-muted">
       /{formatPointsValue(maxPoints)}
     </span>
   </th>
@@ -238,26 +246,27 @@ const AssessmentColumnHeader = ({ item, typeLabel, typeClass, maxPoints }) => (
 const StudentStickyCell = ({ student, t }) => {
   const studentName = getStudentName(student, t);
   return (
-    <td className="sticky start-0 z-10 min-w-[220px] max-w-[260px] border-e border-[#CCFBF1] bg-white px-4 py-3 text-start align-top">
+    <td className="sticky start-0 z-10 min-w-[220px] max-w-[260px] border-e border-mountain bg-surface px-4 py-3 text-start align-top transition-colors group-hover:bg-elevated">
       <div className="max-w-[228px]">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
-            className="min-w-0 max-w-full truncate font-semibold text-[#0D2E2F]"
+            dir="auto"
+            className="min-w-0 max-w-full truncate font-semibold text-ink ltr:text-left rtl:text-right"
             title={studentName}
           >
-            <bdi>{studentName}</bdi>
+            {studentName}
           </span>
           {student?.isActive === false && (
-            <span className="shrink-0 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[11px] font-semibold text-[#991B1B] ring-1 ring-[#FECACA]">
+            <Badge variant="destructive" className="shrink-0 px-1.5 py-0.5">
               {t('grading.suspendedBadge')}
-            </span>
+            </Badge>
           )}
         </div>
         {student?.email && (
-          <p className="mt-0.5 truncate text-xs text-[#4A6F70]" title={student.email}>
-            <bdi dir="ltr" className="font-mono-tabular">
+          <p className="mt-0.5 truncate text-xs text-ink-muted" title={student.email}>
+            <span dir="ltr" className="font-mono-tabular">
               {student.email}
-            </bdi>
+            </span>
           </p>
         )}
       </div>
@@ -270,22 +279,10 @@ const RowProgressCell = ({ value }) => {
   const width = clampProgressWidth(value);
   return (
     <td className="whitespace-nowrap px-3 py-3 text-start align-top">
-      <span dir="ltr" className="inline-block font-mono-tabular text-xs font-semibold text-[#0F766E]">
+      <span dir="ltr" className="inline-block font-mono-tabular text-xs font-semibold text-ink">
         {pctLabel}
       </span>
-      <div
-        role="progressbar"
-        aria-valuenow={width}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={pctLabel}
-        className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-[#CCFBF1]"
-      >
-        <div
-          className="h-full rounded-full bg-[#0D9488] transition-all duration-300"
-          style={{ width: `${width}%` }}
-        />
-      </div>
+      <Progress value={width} aria-label={pctLabel} className="mt-1.5 w-24" />
     </td>
   );
 };
@@ -294,11 +291,11 @@ const QuizMatrixCell = ({ cell, totalPoints, t }) => {
   const display = getQuizCellDisplay(cell, totalPoints);
   return (
     <td className="px-3 py-3 text-start align-top">
-      <span dir="ltr" className="block w-fit font-mono-tabular text-xs font-semibold text-[#0D2E2F]">
+      <span dir="ltr" className="block w-fit font-mono-tabular text-xs font-semibold text-ink">
         {display.scoreText}
       </span>
       <span
-        className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold ${GRADEBOOK_TONE_CLASSES[display.tone]}`}
+        className={`mt-1 inline-block rounded-xs px-1.5 py-0.5 text-xs font-semibold ${GRADEBOOK_TONE_CLASSES[display.tone]}`}
       >
         {t(display.badgeKey)}
       </span>
@@ -310,18 +307,18 @@ const AssignmentMatrixCell = ({ cell, maxPoints, t }) => {
   const display = getAssignmentCellDisplay(cell, maxPoints);
   return (
     <td className="px-3 py-3 text-start align-top">
-      <span dir="ltr" className="block w-fit font-mono-tabular text-xs font-semibold text-[#0D2E2F]">
+      <span dir="ltr" className="block w-fit font-mono-tabular text-xs font-semibold text-ink">
         {display.scoreText}
       </span>
       <div className="mt-1 flex flex-wrap items-center gap-1">
         <span
-          className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold ${GRADEBOOK_TONE_CLASSES[display.tone]}`}
+          className={`inline-block rounded-xs px-1.5 py-0.5 text-xs font-semibold ${GRADEBOOK_TONE_CLASSES[display.tone]}`}
         >
           {t(display.badgeKey)}
         </span>
         {display.isLate && (
           <span
-            className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold ${GRADEBOOK_TONE_CLASSES.warning} ring-1 ring-[#FDE68A]`}
+            className={`inline-block rounded-xs px-1.5 py-0.5 text-xs font-semibold ${GRADEBOOK_TONE_CLASSES.warning}`}
           >
             {t('submission.lateBadge')}
           </span>
@@ -338,10 +335,10 @@ const GradebookMatrixRow = ({ row, quizzes, assignments, totalPossiblePoints, la
   const possible = row.totalPossiblePoints ?? totalPossiblePoints;
 
   return (
-    <tr>
+    <tr className="group transition-colors hover:bg-elevated/70">
       <StudentStickyCell student={row.student} t={t} />
       <td className="whitespace-nowrap px-3 py-3 text-start align-top">
-        <span dir="ltr" className="inline-block font-mono-tabular text-xs text-[#335C5D]">
+        <span className="inline-block text-xs tabular-nums text-ink-secondary">
           {formatGradebookDate(row.enrolledAt, lang)}
         </span>
       </td>
@@ -369,12 +366,12 @@ const GradebookMatrixRow = ({ row, quizzes, assignments, totalPossiblePoints, la
         );
       })}
       <td className="whitespace-nowrap px-3 py-3 text-start align-top">
-        <span dir="ltr" className="inline-block font-mono-tabular text-xs font-semibold text-[#0D2E2F]">
+        <span dir="ltr" className="inline-block font-mono-tabular text-xs font-semibold text-ink">
           {formatPointsValue(row.earnedPoints)} / {formatPointsValue(possible)}
         </span>
       </td>
       <td className="whitespace-nowrap py-3 ps-3 pe-4 text-start align-top">
-        <span dir="ltr" className="inline-block font-mono-tabular text-sm font-bold text-[#0F766E]">
+        <span dir="ltr" className="inline-block font-mono-tabular text-sm font-bold text-valley-ink">
           {formatGradePercentage(row.overallGradePercentage)}
         </span>
       </td>
@@ -389,12 +386,12 @@ const GradebookMatrixTable = ({ data, lang, t }) => {
       role="region"
       aria-label={t('gradebook.tableRegionAria')}
       tabIndex={0}
-      className="overflow-x-auto rounded-xl border border-[#99F6E4] bg-white shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+      className="overflow-x-auto rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink"
     >
-      <table className="w-full min-w-max border-collapse text-start text-sm">
-        <thead className="border-b border-[#CCFBF1] bg-[#F0FDFA] text-xs font-semibold text-[#0F766E]">
+      <table className="w-full min-w-max border-collapse text-start text-sm text-ink">
+        <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
           <tr>
-            <th className="sticky start-0 z-10 min-w-[220px] max-w-[260px] border-e border-[#CCFBF1] bg-[#F0FDFA] px-4 py-3 text-start align-bottom">
+            <th className="sticky start-0 z-20 min-w-[220px] max-w-[260px] border-e border-mountain bg-recessed px-4 py-3 text-start align-bottom">
               {t('gradebook.colStudent')}
             </th>
             <th className="whitespace-nowrap px-3 py-3 text-start align-bottom">
@@ -408,7 +405,7 @@ const GradebookMatrixTable = ({ data, lang, t }) => {
                 key={getEntityId(quiz)}
                 item={quiz}
                 typeLabel={t('gradebook.colTypeQuiz')}
-                typeClass="bg-[#CCFBF1] text-[#0F766E]"
+                typeVariant="valley"
                 maxPoints={quiz.totalPoints}
               />
             ))}
@@ -417,7 +414,7 @@ const GradebookMatrixTable = ({ data, lang, t }) => {
                 key={getEntityId(assignment)}
                 item={assignment}
                 typeLabel={t('gradebook.colTypeAssignment')}
-                typeClass="bg-[#FEF3C7] text-[#92400E]"
+                typeVariant="gold"
                 maxPoints={assignment.maxPoints}
               />
             ))}
@@ -429,7 +426,7 @@ const GradebookMatrixTable = ({ data, lang, t }) => {
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#CCFBF1]">
+        <tbody className="divide-y divide-mountain/70">
           {data.students.map((row, index) => (
             <GradebookMatrixRow
               key={getEntityId(row.student) || `${row.enrolledAt || 'row'}-${index}`}
@@ -453,13 +450,15 @@ const GradebookBody = ({ gradebook, lang, t, tServer }) => {
       <AlertBanner variant="error">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span>{tServer(gradebook.error)}</span>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={gradebook.retry}
-            className="inline-flex min-h-[36px] items-center rounded-lg border border-[#FECACA] bg-white px-3 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2]"
+            className="border-danger-border bg-surface text-danger hover:bg-danger-bg"
           >
             {t('common.retry')}
-          </button>
+          </Button>
         </div>
       </AlertBanner>
     );

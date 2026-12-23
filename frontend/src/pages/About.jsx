@@ -1,117 +1,112 @@
 /**
- * @file About page for route `/about` (public access).
- * Presents platform architecture highlights and a 4-step getting-started guide.
+ * @file About page for route `/about` (public access, Read mode monograph).
+ * Presents Foundry's learning model, getting-started sequence, and platform architecture ledger.
  */
-
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Books, LockKey, Path } from '@phosphor-icons/react';
-import { useLanguage } from '../context/LanguageContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { Button } from '@/components/ui/button';
 
-/**
- * Renders the public About page with platform overview and onboarding steps.
- * @returns {JSX.Element} About page layout.
- */
 export const About = () => {
   const { t } = useLanguage();
 
   const architectureItems = [
     {
       icon: Books,
-      iconWrap: 'bg-[#CCFBF1] text-[#0F766E]',
-      borderAccent: 'border-t-[#0D9488]',
       title: t('about.f1Title'),
       description: t('about.f1Body'),
     },
     {
       icon: LockKey,
-      iconWrap: 'bg-[#FEF3C7] text-[#B45309]',
-      borderAccent: 'border-t-[#D97706]',
       title: t('about.f2Title'),
       description: t('about.f2Body'),
     },
     {
       icon: Path,
-      iconWrap: 'bg-[#D1FAE5] text-[#065F46]',
-      borderAccent: 'border-t-[#059669]',
       title: t('about.f3Title'),
       description: t('about.f3Body'),
     },
   ];
 
   return (
-    <div>
-      <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-16 lg:px-8">
+    <div className="bg-canvas text-ink">
+      {/* Calm Read-mode monograph header + Getting Started Ledger */}
+      <section className="border-b border-mountain">
+        <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-16">
           <div className="lg:col-span-7">
-            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <h1 className="font-display text-3xl font-bold text-ink text-balance sm:text-4xl ltr:tracking-[-0.02em] ltr:leading-[1.12] rtl:leading-[1.3]">
               {t('about.title')}
             </h1>
-            <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-[#CCFBF1]/90">
+            <p className="mt-5 max-w-[65ch] text-base leading-relaxed text-ink-secondary">
               {t('about.p1')}
             </p>
-            <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-[#99F6E4]/80">
+            <p className="mt-4 max-w-[65ch] text-base leading-relaxed text-ink-secondary">
               {t('about.p2')}
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                to="/courses"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#F59E0B] px-5 py-2.5 text-sm font-bold text-[#0B3B3C] transition-colors hover:bg-[#FBBF24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24]"
-              >
-                {t('about.browse')}
-                <ArrowRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
-              </Link>
-              <Link
-                to="/contact"
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#2DD4BF]/50 bg-[#114B4D] px-5 py-2.5 text-sm font-semibold text-[#CCFBF1] transition-colors hover:bg-[#155E61] hover:text-white"
-              >
-                {t('about.contact')}
-              </Link>
+              <Button asChild size="lg" className="border-0 chamfer-cta">
+                <Link to="/courses">
+                  {t('about.browse')}
+                  <ArrowRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="lg">
+                <Link to="/contact">{t('about.contact')}</Link>
+              </Button>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#1E6466] bg-[#114B4D] p-6 sm:p-8 lg:col-span-5">
-            <h2 className="font-display text-lg font-semibold text-[#FBBF24]">
+          <aside className="rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-5">
+            <h2 className="font-display text-lg font-bold text-ink">
               {t('about.guideTitle')}
             </h2>
-            <ol className="mt-5 space-y-4">
+            <ol className="mt-5 divide-y divide-mountain">
               {[1, 2, 3, 4].map((step) => (
-                <li key={step} className="flex items-start gap-3">
-                  <span className="font-mono-tabular mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0D9488] text-xs font-bold text-white">
+                <li key={step} className="flex items-start gap-3.5 py-3.5 first:pt-0 last:pb-0">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-xs border border-gold/60 bg-gold-soft font-mono-tabular text-xs font-bold text-gold-ink">
                     {step}
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold text-ink">
                       {t(`about.guide${step}Title`)}
                     </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[#CCFBF1]/80">
+                    <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
                       {t(`about.guide${step}Body`)}
                     </p>
                   </div>
                 </li>
               ))}
             </ol>
-          </div>
+          </aside>
         </div>
       </section>
 
+      {/* Horizontal Platform Architecture Specification Ledger */}
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="divide-y divide-mountain border-y border-mountain">
           {architectureItems.map((item) => {
             const ItemIcon = item.icon;
             return (
               <div
                 key={item.title}
-                className={`rounded-xl border border-[#99F6E4] border-t-4 ${item.borderAccent} bg-white p-6 shadow-xs`}
+                className="grid items-start gap-4 py-7 lg:grid-cols-12 lg:gap-8"
               >
-                <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${item.iconWrap}`}>
-                  <ItemIcon size={20} weight="duotone" aria-hidden="true" />
+                <div className="flex items-center gap-3 lg:col-span-4">
+                  <ItemIcon
+                    size={22}
+                    weight="duotone"
+                    aria-hidden="true"
+                    className="shrink-0 text-valley-ink"
+                  />
+                  <h2 className="font-display text-lg font-bold text-ink">
+                    {item.title}
+                  </h2>
                 </div>
-                <h3 className="mt-4 font-display text-lg font-semibold text-[#0D2E2F]">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#335C5D]">{item.description}</p>
+                <p className="max-w-[65ch] text-sm leading-relaxed text-ink-secondary sm:text-base lg:col-span-8">
+                  {item.description}
+                </p>
               </div>
             );
           })}

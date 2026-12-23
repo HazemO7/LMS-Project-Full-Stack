@@ -7,12 +7,13 @@ import React from 'react';
 import { Clock } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { Textarea } from '../ui/textarea';
 import { FileUploader } from '../media/FileUploader';
 import { useStudentSubmission } from './useStudentSubmission';
 import { MAX_SUBMISSION_FILES, SUBMISSION_FILE_ACCEPT } from './assignmentHelpers';
-
-const INPUT_CLASS =
-  'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
 
 // Resubmissions requested by an instructor are exempt from late-submission warnings/blocking.
 const shouldShowLateWarning = (assignment, lockState) => {
@@ -49,29 +50,28 @@ const SubmissionTextUrlFields = ({
 }) => (
   <>
     <div>
-      <label htmlFor="submission-text" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="submission-text" className="mb-1.5">
         {t('submission.textResponseLabel')}{' '}
-        <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
-      </label>
-      <textarea
+        <span className="text-xs font-normal text-ink-muted">{t('modal.optional')}</span>
+      </Label>
+      <Textarea
         id="submission-text"
         rows={4}
-        dir="auto"
+        dir={text ? 'auto' : undefined}
         maxLength={20000}
         disabled={submitting}
         value={text}
         onChange={(e) => onTextChange(e.target.value)}
         placeholder={t('submission.textResponsePlaceholder')}
-        className={INPUT_CLASS}
       />
     </div>
 
     <div>
-      <label htmlFor="submission-url" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="submission-url" className="mb-1.5">
         {t('submission.externalUrlLabel')}{' '}
-        <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
-      </label>
-      <input
+        <span className="text-xs font-normal text-ink-muted">{t('modal.optional')}</span>
+      </Label>
+      <Input
         id="submission-url"
         type="url"
         dir="ltr"
@@ -80,7 +80,6 @@ const SubmissionTextUrlFields = ({
         value={externalUrl}
         onChange={(e) => onUrlChange(e.target.value)}
         placeholder="https://..."
-        className={`min-h-[44px] ${INPUT_CLASS}`}
       />
     </div>
   </>
@@ -136,7 +135,7 @@ export const StudentSubmissionForm = ({
         t={t}
       />
 
-      <div className="rounded-xl border border-[#CCFBF1] bg-[#F0FDFA]/40 p-4">
+      <div className="rounded-sm border border-mountain bg-recessed p-4">
         <FileUploader
           courseId={courseId}
           uploadFn={filesAPI.uploadSubmission}
@@ -154,10 +153,11 @@ export const StudentSubmissionForm = ({
       </div>
 
       <div className="flex justify-end">
-        <button
+        <Button
           type="submit"
+          variant="default"
           disabled={state.submitting || state.isUploading}
-          className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] disabled:opacity-60"
+          className="px-5"
         >
           {getSubmitButtonLabel({
             submitting: state.submitting,
@@ -165,7 +165,7 @@ export const StudentSubmissionForm = ({
             hasSubmission: Boolean(submission),
             t,
           })}
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -8,6 +8,10 @@ import { filesAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 import { useMediaSession } from '../../hooks/useMediaSession';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Label } from '../ui/label';
+import { Progress } from '../ui/progress';
 import {
   getDropZoneBorderClass,
   isPreviewableImage,
@@ -18,11 +22,7 @@ import { useFileUploader } from './useFileUploader';
 
 const UploaderLabel = ({ htmlFor, label }) => {
   if (!label) return null;
-  return (
-    <label htmlFor={htmlFor} className="block text-sm font-medium text-[#0D2E2F]">
-      {label}
-    </label>
-  );
+  return <Label htmlFor={htmlFor}>{label}</Label>;
 };
 
 const UploaderError = ({ error, onDismiss, tServer }) => {
@@ -37,38 +37,33 @@ const UploaderError = ({ error, onDismiss, tServer }) => {
 const UploadProgressBar = ({ fileName, progress, onCancel, t }) => {
   if (!fileName) return null;
   return (
-    <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-3" aria-live="polite">
-      <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#0D2E2F]">
-        <span className="truncate">
-          <bdi>{fileName}</bdi>
+    <div className="rounded-sm border border-mountain bg-recessed p-3" aria-live="polite">
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink">
+        <span dir="auto" className="truncate">
+          {fileName}
         </span>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="font-mono-tabular text-[#0F766E]">
+          <span className="font-semibold tabular-nums text-gold-ink">
             {t('media.uploadingPct', { pct: progress })}
           </span>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onCancel}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-[#FECACA] bg-white px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
+            className="min-h-9 border-danger-border bg-surface text-danger hover:bg-danger-bg"
           >
             <X size={12} aria-hidden="true" />
             {t('media.cancelUpload')}
-          </button>
+          </Button>
         </div>
       </div>
-      <div
-        role="progressbar"
-        aria-valuenow={progress}
-        aria-valuemin={0}
-        aria-valuemax={100}
+      <Progress
+        value={progress}
         aria-label={t('media.uploadProgressAria', { name: fileName })}
-        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#CCFBF1]"
-      >
-        <div
-          className="h-full rounded-full bg-[#0D9488] transition-all duration-150"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
+        className="mt-2 h-2 bg-surface"
+        indicatorClassName="bg-gold"
+      />
     </div>
   );
 };
@@ -76,7 +71,7 @@ const UploadProgressBar = ({ fileName, progress, onCancel, t }) => {
 const AssetIconBox = ({ kind }) => {
   const Icon = kind === 'video' ? FilmSlate : FileIcon;
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#CCFBF1] text-[#0F766E]">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink-secondary">
       <Icon size={18} aria-hidden="true" />
     </div>
   );
@@ -88,32 +83,30 @@ const AssetRowThumbnail = ({ asset, sessionReady }) => {
     <img
       src={filesAPI.getFileUrl(getAssetId(asset))}
       alt={asset.originalName || 'Preview'}
-      className="h-10 w-10 shrink-0 rounded-lg border border-[#99F6E4] object-cover"
+      className="h-10 w-10 shrink-0 rounded-sm border border-mountain object-cover"
     />
   );
 };
 
 const PendingBadge = ({ status, t }) => {
   if (status !== 'pending') return null;
-  return (
-    <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 font-semibold text-[#92400E]">
-      {t('media.pendingBadge')}
-    </span>
-  );
+  return <Badge variant="warning">{t('media.pendingBadge')}</Badge>;
 };
 
 const RemoveAssetButton = ({ asset, displayName, disabled, isRemoving, onRemoveClick, t }) => {
   if (!onRemoveClick) return null;
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="icon"
       disabled={disabled || isRemoving}
       onClick={() => onRemoveClick(asset)}
       aria-label={t('media.removeFileNamed', { name: displayName })}
-      className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg p-2 text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-50"
+      className="text-danger hover:bg-danger-bg hover:text-danger"
     >
       <Trash size={16} aria-hidden="true" />
-    </button>
+    </Button>
   );
 };
 
@@ -128,14 +121,14 @@ const UploadedAssetRow = ({
   const assetId = getAssetId(asset);
   const displayName = asset.originalName || assetId;
   return (
-    <li className="flex items-center justify-between gap-3 rounded-lg border border-[#99F6E4] bg-white px-3 py-2">
+    <li className="flex items-center justify-between gap-3 rounded-sm border border-mountain bg-surface px-3 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <AssetRowThumbnail asset={asset} sessionReady={sessionReady} />
         <div className="min-w-0 text-start">
-          <p className="truncate text-xs font-semibold text-[#0D2E2F]">
-            <bdi>{displayName}</bdi>
+          <p dir="auto" className="truncate text-xs font-semibold text-ink ltr:text-left rtl:text-right">
+            {displayName}
           </p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#4A6F70]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
             <span className="font-mono-tabular">{formatFileSize(asset.size)}</span>
             <PendingBadge status={asset.status} t={t} />
           </div>
@@ -156,7 +149,7 @@ const UploadedAssetRow = ({
 
 const HelperCaption = ({ text }) => {
   if (!text) return null;
-  return <p className="mt-1 text-[11px] text-[#4A6F70]">{text}</p>;
+  return <p className="mt-1 text-xs text-ink-muted">{text}</p>;
 };
 
 const extractDroppedFiles = (event) => (event.dataTransfer ? event.dataTransfer.files : null);
@@ -189,7 +182,7 @@ const UploadDropZone = ({
       onDragOver={handleDragOver}
       onDragLeave={() => onDragChange(false)}
       onDrop={handleDrop}
-      className={`rounded-xl border-2 border-dashed p-4 text-center transition-colors ${getDropZoneBorderClass(dragActive, disabled)}`}
+      className={`rounded-sm border-2 border-dashed p-4 text-center transition-colors ${getDropZoneBorderClass(dragActive, disabled)}`}
     >
       <input
         ref={fileInputRef}
@@ -201,17 +194,24 @@ const UploadDropZone = ({
         onChange={(e) => onFilesSelected(e.target.files)}
         className="sr-only"
       />
-      <CloudArrowUp size={26} weight="duotone" aria-hidden="true" className="mx-auto text-[#0F766E]" />
-      <p className="mt-1.5 text-xs font-medium text-[#0D2E2F]">{t('media.dropOrChoose')}</p>
+      <CloudArrowUp
+        size={26}
+        weight="duotone"
+        aria-hidden="true"
+        className={`mx-auto ${dragActive ? 'text-valley-ink' : 'text-ink-muted'}`}
+      />
+      <p className="mt-1.5 text-xs font-medium text-ink">{t('media.dropOrChoose')}</p>
       <HelperCaption text={helperText} />
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="sm"
         disabled={disabled}
         onClick={() => triggerFilePicker(fileInputRef)}
-        className="mt-3 inline-flex min-h-[40px] items-center rounded-lg border border-[#99F6E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/60 disabled:opacity-50"
+        className="mt-3 min-h-11 sm:min-h-9"
       >
         {multiple ? t('media.chooseFiles') : t('media.chooseFile')}
-      </button>
+      </Button>
     </div>
   );
 };

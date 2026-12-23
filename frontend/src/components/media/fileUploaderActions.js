@@ -49,11 +49,11 @@ const hasExceededMaxFiles = (existingCount, batchLength, maxFiles) =>
  */
 export const getDropZoneBorderClass = (dragActive, disabled = false) => {
   if (disabled) {
-    return 'border-[#CCFBF1] bg-[#F0FDFA]/40 opacity-60 cursor-not-allowed';
+    return 'border-mountain bg-recessed/60 opacity-60 cursor-not-allowed';
   }
   return dragActive
-    ? 'border-[#0D9488] bg-[#CCFBF1]/40'
-    : 'border-[#99F6E4] bg-[#F0FDFA]/50 hover:border-[#0D9488]';
+    ? 'border-valley-ink bg-valley'
+    : 'border-strong bg-recessed hover:border-valley-ink';
 };
 
 /**

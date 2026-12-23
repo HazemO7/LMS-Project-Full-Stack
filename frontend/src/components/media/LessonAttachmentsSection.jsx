@@ -6,6 +6,7 @@ import React from 'react';
 import { ArrowSquareOut, DownloadSimple, File as FileIcon, Link as LinkIcon } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
+import { Button } from '../ui/button';
 import { formatFileSize, getAssetId, isSafeExternalUrl } from './mediaFormatters';
 import { PdfViewerCard } from './PdfViewerCard';
 import { ImageLightboxGallery } from './ImageLightboxGallery';
@@ -33,24 +34,19 @@ const partitionAttachments = (attachments) => {
 const DownloadFileAction = ({ fileId, canAccess, t }) => {
   if (!canAccess) {
     return (
-      <button
-        type="button"
-        disabled
-        className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-      >
+      <Button type="button" variant="ink" size="sm" disabled className="min-h-11 sm:min-h-9">
         <DownloadSimple size={14} aria-hidden="true" />
         {t('media.downloadFile')}
-      </button>
+      </Button>
     );
   }
   return (
-    <a
-      href={filesAPI.getFileUrl(fileId, { download: true })}
-      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#115E59]"
-    >
-      <DownloadSimple size={14} aria-hidden="true" />
-      {t('media.downloadFile')}
-    </a>
+    <Button asChild variant="ink" size="sm" className="min-h-11 sm:min-h-9">
+      <a href={filesAPI.getFileUrl(fileId, { download: true })}>
+        <DownloadSimple size={14} aria-hidden="true" />
+        {t('media.downloadFile')}
+      </a>
+    </Button>
   );
 };
 
@@ -58,16 +54,16 @@ const DownloadableFileCard = ({ file, canAccess, t }) => {
   const fileId = getAssetId(file);
   if (!fileId) return null;
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] px-4 py-3">
+    <div className="flex items-center justify-between gap-3 rounded-sm border border-mountain bg-recessed/60 px-4 py-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#CCFBF1] text-[#0F766E]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-mountain bg-surface text-ink-secondary">
           <FileIcon size={18} aria-hidden="true" />
         </div>
         <div className="min-w-0 text-start">
-          <p className="truncate text-sm font-semibold text-[#0D2E2F]">
-            <bdi>{file.originalName || fileId}</bdi>
+          <p dir="auto" className="truncate text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+            {file.originalName || fileId}
           </p>
-          <p className="font-mono-tabular text-xs text-[#4A6F70]">{formatFileSize(file.size)}</p>
+          <p className="font-mono-tabular text-xs text-ink-muted">{formatFileSize(file.size)}</p>
         </div>
       </div>
       <DownloadFileAction fileId={fileId} canAccess={canAccess} t={t} />
@@ -93,7 +89,7 @@ const ExternalLinksList = ({ links, t }) => {
 
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A6F70]">
+      <h3 className="text-xs font-semibold text-ink-muted">
         {t('media.externalLinksHeading')}
       </h3>
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -103,12 +99,12 @@ const ExternalLinksList = ({ links, t }) => {
               href={link.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] px-3.5 py-2.5 text-start text-sm font-medium text-[#0F766E] transition-colors hover:border-[#0D9488] hover:bg-[#CCFBF1]/50"
+              className="flex min-h-11 items-center justify-between gap-2 rounded-sm border border-mountain bg-surface px-3.5 py-2.5 text-start text-sm font-medium text-valley-ink transition-colors hover:border-strong hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <LinkIcon size={16} aria-hidden="true" className="shrink-0" />
-                <span className="truncate">
-                  <bdi>{link.title}</bdi>
+                <span dir="auto" className="truncate ltr:text-left rtl:text-right">
+                  {link.title}
                 </span>
               </span>
               <ArrowSquareOut size={15} aria-hidden="true" className="shrink-0" />
@@ -126,7 +122,7 @@ const AttachmentsListPanel = ({ pdfDocs, images, otherFiles, sessionReady, media
   const canDownload = Boolean(sessionReady && !mediaError);
   return (
     <div className="space-y-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A6F70]">
+      <h3 className="text-xs font-semibold text-ink-muted">
         {t('media.attachmentsHeading')}
       </h3>
       {pdfDocs.map((doc, idx) => (
@@ -179,7 +175,7 @@ export const LessonAttachmentsSection = ({
   if (!hasAttachments && validLinks.length === 0) return null;
 
   return (
-    <div className="mt-8 space-y-6 border-t border-[#CCFBF1] pt-6">
+    <div className="mt-8 space-y-6 border-t border-mountain pt-6">
       <AttachmentsListPanel
         pdfDocs={partition.pdfDocs}
         images={partition.images}

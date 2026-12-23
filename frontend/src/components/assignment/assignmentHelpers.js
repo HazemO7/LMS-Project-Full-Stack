@@ -14,19 +14,19 @@ export const SUBMISSION_FILTER_KEYS = ['all', 'submitted', 'resubmit_requested',
 const SUBMISSION_STATUS_META = {
   submitted: {
     key: 'submission.statusSubmitted',
-    badgeClass: 'bg-[#CCFBF1] text-[#0F766E]',
+    badgeClass: 'border border-valley-line bg-valley text-valley-ink',
   },
   resubmit_requested: {
     key: 'submission.statusResubmitRequested',
-    badgeClass: 'bg-[#FEF3C7] text-[#92400E]',
+    badgeClass: 'border border-warning-border bg-warning-bg text-warning',
   },
   graded: {
     key: 'submission.statusGraded',
-    badgeClass: 'bg-[#D1FAE5] text-[#065F46]',
+    badgeClass: 'border border-success-border bg-success-bg text-success',
   },
   not_submitted: {
     key: 'submission.statusNotSubmitted',
-    badgeClass: 'bg-[#E6F7F5] text-[#335C5D]',
+    badgeClass: 'border border-mountain bg-recessed text-ink-secondary',
   },
 };
 

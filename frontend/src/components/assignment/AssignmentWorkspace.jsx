@@ -13,6 +13,9 @@ import {
 } from '@phosphor-icons/react';
 import { useLanguage } from '../../context/LanguageContext';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Skeleton } from '../ui/skeleton';
 import { MarkdownRenderer } from '../media/MarkdownRenderer';
 import { LessonAttachmentsSection } from '../media/LessonAttachmentsSection';
 import { StudentSubmissionPanel } from './StudentSubmissionPanel';
@@ -23,66 +26,56 @@ import { formatAssignmentDate, isPastDueDate } from './assignmentHelpers';
 const AssignmentLoading = ({ t }) => (
   <div className="space-y-4 py-8" role="status" aria-busy="true">
     <span className="sr-only">{t('common.loading')}</span>
-    <div className="h-8 w-56 animate-pulse rounded-lg bg-[#E6F7F5]" />
-    <div className="h-36 animate-pulse rounded-xl bg-[#F0FDFA]" />
+    <Skeleton className="h-8 w-56" />
+    <Skeleton className="h-36 w-full" />
   </div>
 );
 
 const AssignmentLoadError = ({ message, onRetry, t, tServer }) => (
   <div className="space-y-4">
     <AlertBanner variant="error">{tServer(message)}</AlertBanner>
-    <button
-      type="button"
-      onClick={onRetry}
-      className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]"
-    >
+    <Button type="button" variant="outline" onClick={onRetry}>
       {t('common.retry')}
-    </button>
+    </Button>
   </div>
 );
 
 const AssignmentHeader = ({ assignment, moduleTitle, canManage, onEdit, onDelete, t }) => (
-  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#CCFBF1] pb-5">
+  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-mountain pb-5">
     <div className="min-w-0 flex-1 text-start">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-block rounded-md bg-[#CCFBF1] px-2.5 py-0.5 text-xs font-semibold text-[#0F766E]">
-          <bdi>{moduleTitle || t('quiz.courseFinalTitle')}</bdi>
-        </span>
+        <Badge variant="valley" dir="auto">
+          {moduleTitle || t('quiz.courseFinalTitle')}
+        </Badge>
         {canManage && (
-          <span
-            className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${
-              assignment.isPublished
-                ? 'bg-[#D1FAE5] text-[#065F46]'
-                : 'bg-[#FEF3C7] text-[#92400E]'
-            }`}
-          >
+          <Badge variant={assignment.isPublished ? 'success' : 'warning'}>
             {assignment.isPublished ? t('courseStatus.published') : t('courseStatus.draft')}
-          </span>
+          </Badge>
         )}
       </div>
-      <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#0D2E2F]">
-        <bdi>{assignment.title}</bdi>
+      <h2
+        dir="auto"
+        className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right"
+      >
+        {assignment.title}
       </h2>
     </div>
 
     {canManage && (
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onEdit(assignment)}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3.5 py-2 text-xs font-medium text-[#0D2E2F] hover:bg-[#CCFBF1]"
-        >
-          <PencilSimple size={14} aria-hidden="true" />
+        <Button type="button" variant="outline" onClick={() => onEdit(assignment)}>
+          <PencilSimple size={15} aria-hidden="true" />
           {t('assignment.editBtn')}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
           onClick={() => onDelete(assignment)}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2 text-xs font-medium text-[#DC2626] hover:bg-[#FEE2E2]"
+          className="border-danger-border bg-danger-bg text-danger hover:bg-danger-bg/80"
         >
-          <Trash size={14} aria-hidden="true" />
+          <Trash size={15} aria-hidden="true" />
           {t('common.delete')}
-        </button>
+        </Button>
       </div>
     )}
   </div>
@@ -94,17 +87,17 @@ const DueDateMetadataPills = ({ assignment, lang, t }) => {
 
   return (
     <>
-      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0D2E2F]">
-        <CalendarBlank size={14} aria-hidden="true" className="text-[#0F766E]" />
+      <span className="inline-flex items-center gap-1.5 rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium tabular-nums text-ink-secondary">
+        <CalendarBlank size={14} aria-hidden="true" className="text-valley-ink" />
         {dueDateText ? t('assignment.dueLabel', { date: dueDateText }) : t('assignment.noDueDate')}
       </span>
       {pastDue && (
-        <span className="rounded-lg bg-[#FEF2F2] px-3 py-1.5 font-semibold text-[#DC2626]">
+        <Badge variant="destructive" className="px-3 py-1.5">
           {t('assignment.pastDueBadge')}
-        </span>
+        </Badge>
       )}
       {assignment.dueDate && (
-        <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#335C5D]">
+        <span className="rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium text-ink-secondary">
           {assignment.allowLateSubmission
             ? t('assignment.lateAllowedBadge')
             : t('assignment.lateBlockedBadge')}
@@ -116,12 +109,12 @@ const DueDateMetadataPills = ({ assignment, lang, t }) => {
 
 const AssignmentMetadataStrip = ({ assignment, canManage, formatCount, lang, t }) => (
   <div className="flex flex-wrap gap-2 text-xs">
-    <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0D2E2F]">
+    <span className="rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium tabular-nums text-ink-secondary">
       {formatCount(assignment.maxPoints ?? 100, 'point')}
     </span>
     <DueDateMetadataPills assignment={assignment} lang={lang} t={t} />
     {canManage && (
-      <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0F766E]">
+      <span className="rounded-xs border border-valley-line bg-valley px-3 py-1.5 font-medium tabular-nums text-valley-ink">
         {t('assignment.staffCountsBadge', {
           total: assignment.submissionCount ?? 0,
           pending: assignment.pendingGradingCount ?? 0,
@@ -174,26 +167,26 @@ const AssignmentRolePanel = ({
 };
 
 const AssignmentNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) => (
-  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#CCFBF1] pt-6">
+  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-mountain pt-6">
     <div className="flex items-center gap-2">
-      <button
+      <Button
         type="button"
+        variant="outline"
         disabled={!prevItem}
         onClick={() => prevItem && onSelectItem(prevItem.type, prevItem.id, true)}
-        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#CCFBF1] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
         {t('player.prevLesson')}
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
+        variant="outline"
         disabled={!nextItem}
         onClick={() => nextItem && onSelectItem(nextItem.type, nextItem.id, true)}
-        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#CCFBF1] disabled:cursor-not-allowed disabled:opacity-40"
       >
         {t('player.nextLesson')}
         <ArrowRight size={15} aria-hidden="true" className="rtl:rotate-180" />
-      </button>
+      </Button>
     </div>
   </div>
 );
@@ -238,7 +231,7 @@ const AssignmentContentBody = ({
       />
 
       <div className="space-y-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A6F70]">
+        <h3 className="text-xs font-semibold text-ink-muted">
           {t('assignment.instructionsHeading')}
         </h3>
         <MarkdownRenderer content={assignment.instructions} sessionReady={sessionReady} />

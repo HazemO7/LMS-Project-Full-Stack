@@ -5,14 +5,15 @@
 
 import React from 'react';
 import { User } from '@phosphor-icons/react';
+import { Badge } from '../ui/badge';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { Textarea } from '../ui/textarea';
 import {
   formatAssignmentDate,
   getGraderDisplayName,
   getSubmissionStatusMeta,
 } from './assignmentHelpers';
-
-const INPUT_CLASS =
-  'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
 
 const GRADING_DECISIONS = ['graded', 'resubmit_requested'];
 
@@ -25,8 +26,12 @@ const resolveNextDecision = (key, current) => {
 };
 
 const getRadioButtonClass = (option, active) => {
-  if (!active) return 'border border-[#99F6E4] bg-white text-[#335C5D] hover:bg-[#F0FDFA]';
-  return option === 'graded' ? 'bg-[#0F766E] text-white' : 'bg-[#D97706] text-white';
+  if (!active) {
+    return 'border border-strong bg-surface text-ink-secondary hover:bg-recessed hover:text-ink';
+  }
+  return option === 'graded'
+    ? 'border border-success-border bg-success-bg text-success ring-1 ring-success-border'
+    : 'border border-warning-border bg-warning-bg text-warning ring-1 ring-warning-border';
 };
 
 const DecisionRadioGroup = ({ decision, saving, onDecisionChange, t }) => {
@@ -58,7 +63,7 @@ const DecisionRadioGroup = ({ decision, saving, onDecisionChange, t }) => {
             tabIndex={active ? 0 : -1}
             disabled={saving}
             onClick={() => onDecisionChange(option)}
-            className={`min-h-[40px] rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${getRadioButtonClass(option, active)}`}
+            className={`min-h-11 rounded-xs px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink disabled:opacity-50 ${getRadioButtonClass(option, active)}`}
           >
             {t(labelKey)}
           </button>
@@ -70,10 +75,10 @@ const DecisionRadioGroup = ({ decision, saving, onDecisionChange, t }) => {
 
 const ScoreField = ({ maxPoints, saving, scoreInput, onScoreChange, t }) => (
   <div>
-    <label htmlFor="grading-score" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+    <Label htmlFor="grading-score" className="mb-1.5">
       {t('grading.scoreLabel', { max: maxPoints })}
-    </label>
-    <input
+    </Label>
+    <Input
       id="grading-score"
       type="number"
       min="0"
@@ -84,25 +89,25 @@ const ScoreField = ({ maxPoints, saving, scoreInput, onScoreChange, t }) => (
       disabled={saving}
       value={scoreInput}
       onChange={(e) => onScoreChange(e.target.value)}
-      className={`min-h-[44px] max-w-[180px] bg-white font-mono-tabular ${INPUT_CLASS}`}
+      className="max-w-[180px] font-mono-tabular"
     />
   </div>
 );
 
 const FeedbackField = ({ isResubmit, saving, feedback, onFeedbackChange, t }) => (
   <div>
-    <label htmlFor="grading-feedback" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+    <Label htmlFor="grading-feedback" className="mb-1.5">
       {t('grading.feedbackLabel')}{' '}
       {isResubmit ? (
-        <span className="text-xs font-semibold text-[#DC2626]">({t('grading.requiredTag')})</span>
+        <span className="text-xs font-semibold text-danger">({t('grading.requiredTag')})</span>
       ) : (
-        <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
+        <span className="text-xs font-normal text-ink-muted">{t('modal.optional')}</span>
       )}
-    </label>
-    <textarea
+    </Label>
+    <Textarea
       id="grading-feedback"
       rows={3}
-      dir="auto"
+      dir={feedback ? 'auto' : undefined}
       maxLength={5000}
       required={isResubmit}
       disabled={saving}
@@ -111,7 +116,6 @@ const FeedbackField = ({ isResubmit, saving, feedback, onFeedbackChange, t }) =>
       placeholder={
         isResubmit ? t('grading.feedbackResubmitPlaceholder') : t('grading.feedbackPlaceholder')
       }
-      className={`bg-white ${INPUT_CLASS}`}
     />
   </div>
 );
@@ -153,7 +157,7 @@ export const GradingDecisionFields = ({
       />
 
       {isResubmit ? (
-        <p className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]">
+        <p className="rounded-sm border border-warning-border bg-warning-bg px-3 py-2 text-xs text-warning">
           {t('grading.resubmitClearsScoreHint')}
         </p>
       ) : (
@@ -182,7 +186,7 @@ const GradedByLine = ({ submission, lang, t }) => {
   const gradedByName = getGraderDisplayName(submission.gradedBy, t);
   const gradedAtText = submission.gradedAt ? formatAssignmentDate(submission.gradedAt, lang) : '';
   return (
-    <p className="mt-1 text-xs text-[#047857]">
+    <p className="mt-1 text-xs tabular-nums text-success">
       {t('grading.gradedByLabel', { name: gradedByName })}
       {gradedAtText ? ` · ${gradedAtText}` : ''}
     </p>
@@ -191,23 +195,17 @@ const GradedByLine = ({ submission, lang, t }) => {
 
 const StudentHeaderBadges = ({ submission, statusMeta, t }) => (
   <div className="flex flex-wrap items-center gap-2">
-    <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
+    <span className={`inline-flex items-center rounded-xs px-2 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
       {t(statusMeta.key)}
     </span>
     {submission.isLate && (
-      <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 text-xs font-semibold text-[#DC2626]">
-        {t('submission.lateBadge')}
-      </span>
+      <Badge variant="destructive">{t('submission.lateBadge')}</Badge>
     )}
     {submission.isEnrolled === false && (
-      <span className="rounded-md bg-[#F1F5F9] px-2 py-0.5 text-xs font-semibold text-[#334155] ring-1 ring-[#CBD5E1]">
-        {t('grading.unenrolledBadge')}
-      </span>
+      <Badge variant="default">{t('grading.unenrolledBadge')}</Badge>
     )}
     {submission.student?.isActive === false && (
-      <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 text-xs font-semibold text-[#991B1B] ring-1 ring-[#FECACA]">
-        {t('grading.suspendedBadge')}
-      </span>
+      <Badge variant="destructive">{t('grading.suspendedBadge')}</Badge>
     )}
   </div>
 );
@@ -225,17 +223,17 @@ export const SelectedStudentHeader = ({ submission, lang, t }) => {
   const studentName = submission.student?.name || t('grading.unknownStudent');
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#CCFBF1] pb-4">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-mountain pb-4">
       <div className="flex items-start gap-2.5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#CCFBF1] text-[#0F766E]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border border-valley-line bg-valley text-valley-ink">
           <User size={18} aria-hidden="true" />
         </div>
         <div className="text-start">
-          <h4 className="font-display text-base font-semibold text-[#0D2E2F]">
-            <bdi>{studentName}</bdi>
+          <h4 dir="auto" className="font-display text-base font-semibold text-ink ltr:text-left rtl:text-right">
+            {studentName}
           </h4>
           {submission.student?.email && (
-            <p dir="ltr" className="text-xs text-[#4A6F70]">
+            <p dir="ltr" className="text-xs text-ink-muted">
               {submission.student.email}
             </p>
           )}

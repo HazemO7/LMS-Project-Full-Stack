@@ -7,9 +7,9 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
 const AccessLoadingSpinner = ({ label }) => (
-  <div className="flex min-h-[60vh] items-center justify-center">
+  <div className="flex min-h-screen items-center justify-center">
     <div
-      className="h-7 w-7 animate-spin rounded-full border-2 border-[#99F6E4] border-t-[#0D9488]"
+      className="h-7 w-7 animate-spin rounded-full border-2 border-mountain border-t-gold-deep"
       role="status"
       aria-label={label}
     />

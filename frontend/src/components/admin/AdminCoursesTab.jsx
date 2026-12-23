@@ -4,55 +4,74 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowsLeftRight, MagnifyingGlass, UsersThree, X } from '@phosphor-icons/react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { AdminPaginationBar } from './AdminPaginationBar';
 
 const CourseActionButtons = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, mobile = false, t }) => {
-  const heightClass = mobile ? 'min-h-[44px] flex-1 justify-center px-3 py-2' : 'min-h-[36px] px-3 py-1.5';
+  const size = mobile ? 'default' : 'sm';
+  const flexClass = mobile ? 'flex-1 justify-center' : '';
   return (
     <div className={`flex flex-wrap items-center gap-2 ${mobile ? 'w-full' : 'justify-end'}`}>
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size={size}
         onClick={() => onOpenEnrollments(course)}
-        className={`inline-flex items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${heightClass}`}
+        className={flexClass}
       >
         <UsersThree size={15} aria-hidden="true" />
         {t('admin.enrollmentsBtn')}
-      </button>
+      </Button>
       {isSuperAdmin && (
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size={size}
           onClick={() => onOpenTransfer(course)}
-          className={`inline-flex items-center gap-1.5 rounded-lg border border-[#FDE68A] bg-[#FEF3C7] text-xs font-semibold text-[#92400E] hover:bg-[#FDE68A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${heightClass}`}
+          className={`border-warning-border bg-warning-bg text-warning hover:brightness-95 dark:hover:brightness-110 ${flexClass}`}
         >
           <ArrowsLeftRight size={15} aria-hidden="true" />
           {t('admin.transferBtn')}
-        </button>
+        </Button>
       )}
     </div>
   );
 };
 
-const CourseRow = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, t }) => (
-  <tr className="hover:bg-[#F0FDFA]/50">
+const CourseMetrics = ({ course, formatCount }) => (
+  <span className="tabular-nums text-xs text-ink-secondary">
+    {formatCount(course.moduleCount ?? 0, 'module')} ·{' '}
+    {formatCount(course.enrollmentCount ?? 0, 'student')}
+  </span>
+);
+
+const CourseRow = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, formatCount, t }) => (
+  <tr className="transition-colors hover:bg-elevated/65">
     <td className="px-4 py-3 text-start">
-      <Link to={`/course/${course._id}`} className="font-semibold text-[#0D2E2F] hover:text-[#0F766E]">
-        <bdi>{course.title}</bdi>
+      <Link
+        to={`/course/${course._id}`}
+        dir="auto"
+        className="font-semibold text-ink transition-colors hover:text-valley-ink ltr:text-left rtl:text-right"
+      >
+        {course.title}
       </Link>
     </td>
     <td className="px-4 py-3 text-start">
       {course.instructor ? (
         <div>
-          <p className="font-medium text-[#0D2E2F]">{course.instructor.name}</p>
-          <p className="text-xs text-[#4A6F70]">
-            <bdi dir="ltr">{course.instructor.email}</bdi>
+          <p dir="auto" className="font-medium text-ink ltr:text-left rtl:text-right">{course.instructor.name}</p>
+          <p className="text-xs text-ink-muted">
+            <bdi dir="ltr" className="font-mono-tabular">{course.instructor.email}</bdi>
           </p>
         </div>
       ) : (
-        <span className="text-xs text-[#4A6F70]">—</span>
+        <span className="text-xs text-ink-muted">—</span>
       )}
     </td>
-    <td className="px-4 py-3 font-mono-tabular text-xs text-[#335C5D]">
-      {course.moduleCount ?? 0} {t('admin.modulesShort')} · {course.enrollmentCount ?? 0} {t('admin.studentsShort')}
+    <td className="px-4 py-3">
+      <CourseMetrics course={course} formatCount={formatCount} />
     </td>
     <td className="px-4 py-3 text-end">
       <CourseActionButtons
@@ -66,19 +85,23 @@ const CourseRow = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, t 
   </tr>
 );
 
-const CourseCard = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, t }) => (
+const CourseCard = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, formatCount, t }) => (
   <li className="space-y-3 p-4">
     <div className="text-start">
-      <Link to={`/course/${course._id}`} className="font-semibold text-[#0D2E2F] hover:text-[#0F766E]">
-        <bdi>{course.title}</bdi>
+      <Link
+        to={`/course/${course._id}`}
+        dir="auto"
+        className="font-semibold text-ink transition-colors hover:text-valley-ink ltr:text-left rtl:text-right"
+      >
+        {course.title}
       </Link>
       {course.instructor && (
-        <p className="mt-1 text-xs text-[#4A6F70]">
-          {course.instructor.name} · <bdi dir="ltr">{course.instructor.email}</bdi>
+        <p className="mt-1 text-xs text-ink-muted">
+          <bdi>{course.instructor.name}</bdi> · <bdi dir="ltr" className="font-mono-tabular">{course.instructor.email}</bdi>
         </p>
       )}
-      <p className="mt-1.5 font-mono-tabular text-xs font-medium text-[#0F766E]">
-        {course.moduleCount ?? 0} {t('admin.modulesShort')} · {course.enrollmentCount ?? 0} {t('admin.studentsShort')}
+      <p className="mt-1.5">
+        <CourseMetrics course={course} formatCount={formatCount} />
       </p>
     </div>
     <CourseActionButtons
@@ -94,23 +117,23 @@ const CourseCard = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, t
 
 const CoursesTableSkeleton = () =>
   [1, 2, 3, 4, 5].map((i) => (
-    <tr key={i} className="animate-pulse">
-      <td className="px-4 py-3.5"><div className="h-4 w-48 rounded bg-[#CCFBF1]" /></td>
+    <tr key={i}>
+      <td className="px-4 py-3.5"><Skeleton className="h-4 w-48" /></td>
       <td className="px-4 py-3.5">
-        <div className="h-4 w-28 rounded bg-[#CCFBF1]" />
-        <div className="mt-1.5 h-3 w-36 rounded bg-[#E6F7F5]" />
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="mt-1.5 h-3 w-36" />
       </td>
-      <td className="px-4 py-3.5"><div className="h-4 w-24 rounded bg-[#CCFBF1]" /></td>
-      <td className="px-4 py-3.5 text-end"><div className="ms-auto h-8 w-32 rounded-lg bg-[#CCFBF1]" /></td>
+      <td className="px-4 py-3.5"><Skeleton className="h-4 w-24" /></td>
+      <td className="px-4 py-3.5 text-end"><Skeleton className="ms-auto h-8 w-32" /></td>
     </tr>
   ));
 
-const CoursesTableBody = ({ courses, loading, isSuperAdmin, onOpenEnrollments, onOpenTransfer, t }) => {
+const CoursesTableBody = ({ courses, loading, isSuperAdmin, onOpenEnrollments, onOpenTransfer, formatCount, t }) => {
   if (loading) return <CoursesTableSkeleton />;
   if (courses.length === 0) {
     return (
       <tr>
-        <td colSpan={4} className="px-4 py-8 text-center text-[#4A6F70]">{t('courses.emptyAllTitle')}</td>
+        <td colSpan={4} className="px-4 py-8 text-center text-ink-muted">{t('courses.emptyAllTitle')}</td>
       </tr>
     );
   }
@@ -121,6 +144,7 @@ const CoursesTableBody = ({ courses, loading, isSuperAdmin, onOpenEnrollments, o
       isSuperAdmin={isSuperAdmin}
       onOpenEnrollments={onOpenEnrollments}
       onOpenTransfer={onOpenTransfer}
+      formatCount={formatCount}
       t={t}
     />
   ));
@@ -161,62 +185,57 @@ export const AdminCoursesTab = ({
   onPageChange,
   onOpenEnrollments,
   onOpenTransfer,
+  formatCount,
   t,
 }) => (
   <div className="space-y-4">
-    <div className="rounded-xl border border-[#99F6E4] bg-white p-4 shadow-xs">
+    <div className="rounded-sm border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <form onSubmit={onSearchSubmit} className="flex flex-1 flex-wrap items-center gap-2">
           <div className="relative min-w-[200px] max-w-md flex-1">
             <MagnifyingGlass
               size={16}
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-[#4A6F70]"
+              className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-ink-muted"
             />
-            <input
+            <Input
               type="text"
               aria-label={t('admin.searchCoursesAria')}
               value={searchInput}
               onChange={(e) => onSearchInputChange(e.target.value)}
               placeholder={t('courses.searchPlaceholder')}
-              className="min-h-[44px] w-full rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/50 py-2.5 ps-9 pe-3 text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 focus:border-[#0D9488] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D9488]/25"
+              className="ps-9"
             />
           </div>
-          <button
-            type="submit"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-          >
+          <Button type="submit" variant="secondary">
             {t('courses.searchBtn')}
-          </button>
+          </Button>
         </form>
 
-        <Link
-          to="/course/new"
-          className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#0B3B3C] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#114B4D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-        >
-          {t('nav.createCourse')}
-        </Link>
+        <Button asChild variant="ink">
+          <Link to="/course/new">{t('nav.createCourse')}</Link>
+        </Button>
       </div>
 
       {activeSearch && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#CCFBF1] pt-3">
-          <span className="text-xs font-medium text-[#4A6F70]">{t('admin.activeFiltersLabel')}</span>
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-mountain pt-3">
+          <span className="text-xs font-medium text-ink-muted">{t('admin.activeFiltersLabel')}</span>
           <button
             type="button"
             onClick={onClearSearch}
-            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xs border border-valley-line bg-valley px-2.5 py-1 text-xs font-semibold text-valley-ink transition-colors hover:brightness-95 dark:hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink"
           >
-            <span>{t('common.activeSearch', { query: activeSearch })}</span>
+            <span dir="auto">{t('common.activeSearch', { query: activeSearch })}</span>
             <X size={12} weight="bold" aria-hidden="true" />
           </button>
         </div>
       )}
     </div>
 
-    <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs">
+    <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <div className="hidden overflow-x-auto md:block" aria-busy={loading}>
         <table className="w-full border-collapse text-start text-sm">
-          <thead className="border-b border-[#CCFBF1] bg-[#F0FDFA] text-xs font-semibold text-[#0F766E]">
+          <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
             <tr>
               <th className="px-4 py-3 text-start">{t('admin.colCourse')}</th>
               <th className="px-4 py-3 text-start">{t('admin.colInstructor')}</th>
@@ -224,13 +243,14 @@ export const AdminCoursesTab = ({
               <th className="px-4 py-3 text-end">{t('admin.colActions')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#CCFBF1]">
+          <tbody className="divide-y divide-mountain">
             <CoursesTableBody
               courses={courses}
               loading={loading}
               isSuperAdmin={isSuperAdmin}
               onOpenEnrollments={onOpenEnrollments}
               onOpenTransfer={onOpenTransfer}
+              formatCount={formatCount}
               t={t}
             />
           </tbody>
@@ -238,19 +258,19 @@ export const AdminCoursesTab = ({
       </div>
 
       {loading ? (
-        <ul role="status" aria-busy="true" aria-label={t('common.loading')} className="divide-y divide-[#CCFBF1] md:hidden">
+        <ul role="status" aria-busy="true" aria-label={t('common.loading')} className="divide-y divide-mountain md:hidden">
           {[1, 2, 3].map((i) => (
-            <li key={i} className="animate-pulse space-y-3 p-4">
-              <div className="h-4 w-48 rounded bg-[#CCFBF1]" />
-              <div className="h-3 w-36 rounded bg-[#E6F7F5]" />
-              <div className="h-10 w-full rounded-lg bg-[#CCFBF1]" />
+            <li key={i} className="space-y-3 p-4">
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-3 w-36" />
+              <Skeleton className="h-11 w-full" />
             </li>
           ))}
         </ul>
       ) : courses.length === 0 ? (
-        <p className="px-4 py-8 text-center text-sm text-[#4A6F70] md:hidden">{t('courses.emptyAllTitle')}</p>
+        <p className="px-4 py-8 text-center text-sm text-ink-muted md:hidden">{t('courses.emptyAllTitle')}</p>
       ) : (
-        <ul className="divide-y divide-[#CCFBF1] md:hidden">
+        <ul className="divide-y divide-mountain md:hidden">
           {courses.map((c) => (
             <CourseCard
               key={c._id}
@@ -258,6 +278,7 @@ export const AdminCoursesTab = ({
               isSuperAdmin={isSuperAdmin}
               onOpenEnrollments={onOpenEnrollments}
               onOpenTransfer={onOpenTransfer}
+              formatCount={formatCount}
               t={t}
             />
           ))}

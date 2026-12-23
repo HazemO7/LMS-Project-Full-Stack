@@ -1,29 +1,22 @@
 /**
- * @file Visual password strength meter and requirement checklist synced with shared password rules.
+ * @file Visual password strength meter and requirement checklist using Folded Sheet tokens.
  */
 import React from 'react';
 import { CheckCircle, Circle } from '@phosphor-icons/react';
-import { useLanguage } from '../../context/LanguageContext';
-import { getPasswordChecks } from '../../utils/passwordRules';
+import { useLanguage } from '@/context/LanguageContext';
+import { getPasswordChecks } from '@/utils/passwordRules';
+import { cn } from '@/lib/utils';
 
-/**
- * Renders a five-segment strength bar and optional rule checklist for a candidate password.
- *
- * @param {object} props - Component props.
- * @param {string} [props.password=''] - Current password input value.
- * @param {boolean} [props.showChecklist=true] - Whether to display the individual requirement list.
- * @returns {React.ReactElement} Password strength indicator and checklist.
- */
 export const PasswordStrengthMeter = ({ password = '', showChecklist = true }) => {
   const { t } = useLanguage();
   const checks = getPasswordChecks(password, t);
   const score = checks.filter((c) => c.check).length;
 
   const getStrengthMeta = () => {
-    if (score <= 2) return { color: 'bg-[#DC2626]', text: 'text-[#DC2626]', label: t('pw.weak') };
-    if (score === 3) return { color: 'bg-[#D97706]', text: 'text-[#B45309]', label: t('pw.fair') };
-    if (score === 4) return { color: 'bg-[#0D9488]', text: 'text-[#0F766E]', label: t('pw.good') };
-    return { color: 'bg-[#059669]', text: 'text-[#059669]', label: t('pw.strong') };
+    if (score <= 2) return { bar: 'bg-danger', text: 'text-danger', label: t('pw.weak') };
+    if (score === 3) return { bar: 'bg-warning', text: 'text-warning', label: t('pw.fair') };
+    if (score === 4) return { bar: 'bg-valley-ink', text: 'text-valley-ink', label: t('pw.good') };
+    return { bar: 'bg-success', text: 'text-success', label: t('pw.strong') };
   };
 
   const strength = getStrengthMeta();
@@ -33,12 +26,8 @@ export const PasswordStrengthMeter = ({ password = '', showChecklist = true }) =
       {password.length > 0 && (
         <div>
           <div className="mb-1.5 flex items-center justify-between text-xs font-medium">
-            <span className="text-[#335C5D]">{t('pw.strength')}</span>
-            <span
-              // Announce strength tier changes politely without interrupting typing.
-              aria-live="polite"
-              className={strength.text}
-            >
+            <span className="text-ink-secondary">{t('pw.strength')}</span>
+            <span aria-live="polite" className={cn('font-semibold', strength.text)}>
               {strength.label}
             </span>
           </div>
@@ -46,9 +35,10 @@ export const PasswordStrengthMeter = ({ password = '', showChecklist = true }) =
             {[1, 2, 3, 4, 5].map((step) => (
               <div
                 key={step}
-                className={`h-1.5 rounded-full transition-colors ${
-                  step <= score ? strength.color : 'bg-[#CCFBF1]'
-                }`}
+                className={cn(
+                  'h-1.5 rounded-xs transition-colors',
+                  step <= score ? strength.bar : 'bg-recessed'
+                )}
               />
             ))}
           </div>
@@ -56,10 +46,8 @@ export const PasswordStrengthMeter = ({ password = '', showChecklist = true }) =
       )}
 
       {showChecklist && (
-        <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-3">
-          <p className="mb-2 text-xs font-semibold text-[#0D2E2F]">
-            {t('pw.reqsTitle')}
-          </p>
+        <div className="rounded-sm border border-mountain bg-recessed/60 p-3.5">
+          <p className="mb-2 text-xs font-semibold text-ink">{t('pw.reqsTitle')}</p>
           <ul className="space-y-1.5">
             {checks.map(({ key, check, label }) => (
               <li key={key} className="flex items-center gap-2 text-xs">
@@ -68,16 +56,16 @@ export const PasswordStrengthMeter = ({ password = '', showChecklist = true }) =
                     size={15}
                     weight="fill"
                     aria-hidden="true"
-                    className="shrink-0 text-[#059669]"
+                    className="shrink-0 text-success"
                   />
                 ) : (
                   <Circle
                     size={15}
                     aria-hidden="true"
-                    className="shrink-0 text-[#5EEAD4]"
+                    className="shrink-0 text-strong"
                   />
                 )}
-                <span className={check ? 'font-medium text-[#065F46]' : 'text-[#335C5D]'}>
+                <span className={check ? 'font-medium text-success' : 'text-ink-secondary'}>
                   {label}
                 </span>
               </li>

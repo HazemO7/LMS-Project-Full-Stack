@@ -15,6 +15,10 @@ import {
   Table,
   UsersThree,
 } from '@phosphor-icons/react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Pagination } from '../ui/Pagination';
@@ -25,6 +29,12 @@ import {
   formatStudioDate,
 } from './instructorHelpers';
 import { useProtectedCoverUrl } from './useProtectedCoverUrl';
+
+const STATUS_BADGE_VARIANTS = {
+  draft: 'warning',
+  published: 'success',
+  archived: 'default',
+};
 
 const STATUS_TAB_LABEL_KEYS = {
   all: 'instructor.filterAll',
@@ -75,17 +85,17 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
     <div
       role="tablist"
       aria-label={t('instructor.filterStatusAria')}
-      className="flex flex-wrap gap-1.5 rounded-xl border border-[#99F6E4] bg-white p-1.5 shadow-xs"
+      className="flex flex-wrap gap-1 rounded-sm border border-mountain bg-recessed p-1"
     >
       {COURSE_STATUS_FILTERS.map((status, idx) => {
         const active = statusFilter === status;
         const count = getStatusCount(status, kpis);
         const btnClass = active
-          ? 'bg-[#0F766E] text-white'
-          : 'text-[#335C5D] hover:bg-[#0D9488]/10 hover:text-[#0B3B3C]';
+          ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
+          : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
         const pillClass = active
-          ? 'bg-white/20 text-white'
-          : 'bg-[#E6F7F5] text-[#0F766E]';
+          ? 'bg-valley text-valley-ink'
+          : 'bg-surface text-ink-muted';
         return (
           <button
             key={status}
@@ -97,11 +107,11 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
             tabIndex={active ? 0 : -1}
             onClick={() => onStatusChange(status)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${btnClass}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-xs px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9 ${btnClass}`}
           >
             <span>{t(STATUS_TAB_LABEL_KEYS[status])}</span>
             {count !== null && (
-              <span dir="ltr" className={`rounded px-1.5 py-0.5 font-mono-tabular text-[11px] ${pillClass}`}>
+              <span dir="ltr" className={`rounded-xs px-1.5 py-0.5 font-mono-tabular text-xs ${pillClass}`}>
                 {count}
               </span>
             )}
@@ -113,7 +123,7 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
 };
 
 const CourseThumbnailPlaceholder = () => (
-  <div className="flex h-32 w-full items-center justify-center border-b border-[#CCFBF1] bg-[#E6F7F5] text-[#0F766E]">
+  <div className="flex h-32 w-full items-center justify-center border-b border-mountain bg-recessed text-ink-muted">
     <BookOpen size={28} weight="duotone" aria-hidden="true" />
   </div>
 );
@@ -127,7 +137,7 @@ const CourseThumbnail = ({ courseId, title, thumbId, isProtected, failedThumbId,
     return <CourseThumbnailPlaceholder />;
   }
   return (
-    <div className="h-32 w-full overflow-hidden border-b border-[#CCFBF1] bg-[#E6F7F5]">
+    <div className="h-32 w-full overflow-hidden border-b border-mountain bg-recessed">
       <img
         src={src}
         alt={title}
@@ -158,44 +168,37 @@ const CourseProgressSection = ({ value, t }) => {
   return (
     <div className="mt-4">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-[#4A6F70]">{t('instructor.courseAvgProgress')}</span>
-        <span dir="ltr" className="font-mono-tabular font-semibold text-[#0F766E]">
+        <span className="font-medium text-ink-secondary">{t('instructor.courseAvgProgress')}</span>
+        <span dir="ltr" className="font-mono-tabular font-semibold text-ink">
           {pctLabel}
         </span>
       </div>
       {hasValue ? (
-        <div
-          role="progressbar"
-          aria-valuenow={width}
-          aria-valuemin={0}
-          aria-valuemax={100}
+        <Progress
+          value={width}
           aria-label={t('instructor.progressBarAria', { pct: pctLabel })}
-          className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#CCFBF1]"
-        >
-          <div
-            className="h-full rounded-full bg-[#0D9488] transition-all duration-300"
-            style={{ width: `${width}%` }}
-          />
-        </div>
+          indicatorClassName="bg-valley-ink"
+          className="mt-1.5"
+        />
       ) : (
-        <div aria-hidden="true" className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#CCFBF1]" />
+        <div aria-hidden="true" className="mt-1.5 h-2 w-full rounded-xs border border-mountain bg-recessed" />
       )}
     </div>
   );
 };
 
 const CourseMetricsRow = ({ course, formatCount }) => (
-  <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-[#335C5D]">
-    <span className="inline-flex items-center gap-1">
-      <UsersThree size={14} weight="duotone" aria-hidden="true" className="text-[#0D9488]" />
+  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-secondary">
+    <span className="inline-flex items-center gap-1.5 tabular-nums">
+      <UsersThree size={14} weight="duotone" aria-hidden="true" className="text-ink-muted" />
       <span>{formatCount(course.enrolledCount ?? 0, 'student')}</span>
     </span>
-    <span className="inline-flex items-center gap-1">
-      <ListChecks size={14} weight="duotone" aria-hidden="true" className="text-[#0D9488]" />
+    <span className="inline-flex items-center gap-1.5 tabular-nums">
+      <ListChecks size={14} weight="duotone" aria-hidden="true" className="text-ink-muted" />
       <span>{formatCount(course.publishedQuizCount ?? 0, 'quiz')}</span>
     </span>
-    <span className="inline-flex items-center gap-1">
-      <ClipboardText size={14} weight="duotone" aria-hidden="true" className="text-[#0D9488]" />
+    <span className="inline-flex items-center gap-1.5 tabular-nums">
+      <ClipboardText size={14} weight="duotone" aria-hidden="true" className="text-ink-muted" />
       <span>{formatCount(course.publishedAssignmentCount ?? 0, 'assignment')}</span>
     </span>
   </div>
@@ -205,6 +208,7 @@ const getCourseCardMeta = (course) => ({
   id: course._id || course.id,
   thumbId: getAssetId(course.thumbnail),
   statusMeta: getCourseStatusMeta(course.status),
+  statusVariant: STATUS_BADGE_VARIANTS[course.status] || 'success',
   pendingCount: course.pendingGradingCount ?? 0,
 });
 
@@ -222,7 +226,7 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
   const isProtectedThumb = Boolean(course.status && course.status !== 'published');
 
   return (
-    <article className="flex flex-col justify-between overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#0D9488] hover:shadow-md">
+    <article className="flex flex-col justify-between overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] transition-colors hover:border-strong">
       <div>
         <CourseThumbnail
           courseId={meta.id}
@@ -234,27 +238,30 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
         />
         <div className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${meta.statusMeta.badgeClass}`}>
+            <Badge variant={meta.statusVariant}>
               {t(meta.statusMeta.key)}
-            </span>
+            </Badge>
             {meta.pendingCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E] ring-1 ring-[#FDE68A]">
+              <Badge variant="warning">
                 <ClockCountdown size={12} weight="fill" aria-hidden="true" />
                 <span>
                   <TokenizedText template={t('instructor.coursePendingBadge', { count: TOKEN_SENTINEL })}>
                     <span dir="ltr" className="font-mono-tabular">{meta.pendingCount}</span>
                   </TokenizedText>
                 </span>
-              </span>
+              </Badge>
             )}
           </div>
 
-          <h3 className="mt-3 line-clamp-2 text-start font-display text-base font-semibold leading-snug text-[#0D2E2F]">
-            <bdi>{course.title}</bdi>
+          <h3
+            dir="auto"
+            className="mt-3 line-clamp-2 text-start font-display text-base font-semibold leading-snug text-ink ltr:text-left rtl:text-right"
+          >
+            {course.title}
           </h3>
 
           {showInstructor && (
-            <p className="mt-1 text-start text-xs font-medium text-[#0F766E]">
+            <p className="mt-1 text-start text-xs font-medium text-valley-ink">
               <TokenizedText template={t('instructor.courseInstructor', { name: TOKEN_SENTINEL })}>
                 <bdi>{course.instructor.name}</bdi>
               </TokenizedText>
@@ -264,29 +271,28 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
           <CourseMetricsRow course={course} formatCount={formatCount} />
           <CourseProgressSection value={course.averageProgressPercentage} t={t} />
 
-          <p className="mt-3 text-start text-xs text-[#4A6F70]">
+          <p className="mt-3 text-start text-xs text-ink-muted">
             <TokenizedText template={t('instructor.courseUpdated', { date: TOKEN_SENTINEL })}>
-              <span dir="ltr" className="font-mono-tabular">{updatedStr}</span>
+              <bdi className="tabular-nums">{updatedStr}</bdi>
             </TokenizedText>
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#CCFBF1] bg-[#F0FDFA]/55 px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-5 py-3">
         <Link
           to={`/course/${encodeURIComponent(meta.id)}`}
-          className="inline-flex min-h-[40px] items-center gap-1.5 py-1 text-sm font-semibold text-[#0F766E] transition-colors hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+          className="inline-flex min-h-11 items-center gap-1.5 py-1 text-sm font-semibold text-valley-ink transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9"
         >
           {t('instructor.openCourseCta')}
           <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
         </Link>
-        <Link
-          to={`/course/${encodeURIComponent(meta.id)}?view=gradebook`}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] transition-colors hover:border-[#0D9488] hover:bg-[#0D9488]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-        >
-          <Table size={14} weight="duotone" aria-hidden="true" />
-          {t('instructor.gradebookCta')}
-        </Link>
+        <Button asChild variant="outline" size="sm" className="min-h-11 sm:min-h-9">
+          <Link to={`/course/${encodeURIComponent(meta.id)}?view=gradebook`}>
+            <Table size={14} weight="duotone" aria-hidden="true" />
+            {t('instructor.gradebookCta')}
+          </Link>
+        </Button>
       </div>
     </article>
   );
@@ -299,43 +305,43 @@ const CoursesSkeletonGrid = ({ t }) => (
     aria-label={t('common.loading')}
     className="grid gap-5 md:grid-cols-2 lg:grid-cols-3"
   >
-    {[1, 2, 3, 4, 5, 6].map((item) => (
-      <div
-        key={item}
-        className="h-72 animate-pulse rounded-xl border border-[#99F6E4] bg-white"
-      />
+    {[1, 2, 3].map((item) => (
+      <div key={item} className="min-h-[300px] overflow-hidden rounded-sm border border-mountain bg-surface">
+        <Skeleton className="h-32 w-full rounded-none" />
+        <div className="space-y-3 p-5">
+          <Skeleton className="h-5 w-20" />
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-3.5 w-1/2" />
+          <Skeleton className="h-2 w-full" />
+        </div>
+      </div>
     ))}
   </div>
 );
 
 const CoursesEmptyState = ({ isFiltered, onResetFilter, t }) => (
-  <div className="rounded-2xl border border-[#99F6E4] bg-white p-10 text-center shadow-xs">
-    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#CCFBF1] text-[#0D9488]">
+  <div className="flex min-h-[300px] flex-col items-center justify-center rounded-sm border border-mountain bg-surface p-10 text-center shadow-[var(--shadow-sheet-sm)]">
+    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink-secondary">
       <BookOpen size={24} weight="duotone" aria-hidden="true" />
     </div>
-    <h3 className="mt-4 font-display text-lg font-semibold text-[#0D2E2F]">
+    <h3 className="mt-4 font-display text-lg font-semibold text-ink">
       {isFiltered ? t('instructor.coursesFilteredEmptyTitle') : t('instructor.coursesEmptyTitle')}
     </h3>
-    <p className="mx-auto mt-1.5 max-w-md text-sm text-[#335C5D]">
+    <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-secondary">
       {isFiltered ? t('instructor.coursesFilteredEmptyBody') : t('instructor.coursesEmptyBody')}
     </p>
     <div className="mt-5 flex justify-center">
       {isFiltered ? (
-        <button
-          type="button"
-          onClick={onResetFilter}
-          className="inline-flex min-h-[44px] items-center rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-sm font-semibold text-[#0D2E2F] hover:bg-[#0D9488]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-        >
+        <Button type="button" variant="outline" onClick={onResetFilter}>
           {t('instructor.showAllCoursesBtn')}
-        </button>
+        </Button>
       ) : (
-        <Link
-          to="/course/new"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-        >
-          <Plus size={15} weight="bold" aria-hidden="true" />
-          {t('nav.createCourse')}
-        </Link>
+        <Button asChild>
+          <Link to="/course/new">
+            <Plus size={15} weight="bold" aria-hidden="true" />
+            {t('nav.createCourse')}
+          </Link>
+        </Button>
       )}
     </div>
   </div>
@@ -347,13 +353,9 @@ const CoursesPanelBody = ({ loading, error, courses, statusFilter, scope, lang, 
       <AlertBanner variant="error">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span>{tServer(error)}</span>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="inline-flex min-h-[36px] items-center rounded-lg border border-[#FECACA] bg-white px-3 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]"
-          >
+          <Button type="button" variant="outline" size="sm" onClick={onRetry} className="border-danger-border text-danger hover:bg-danger-bg">
             {t('common.retry')}
-          </button>
+          </Button>
         </div>
       </AlertBanner>
     );
@@ -429,10 +431,10 @@ export const InstructorCoursesPanel = ({
     <section aria-labelledby="studio-courses-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="text-start">
-          <h2 id="studio-courses-heading" className="font-display text-xl font-bold text-[#0D2E2F]">
+          <h2 id="studio-courses-heading" className="font-display text-xl font-bold text-ink">
             {t('instructor.coursesHeading')}
           </h2>
-          <p className="mt-0.5 text-sm text-[#335C5D]">{getCoursesSubtitle(scope, t)}</p>
+          <p className="mt-0.5 text-sm text-ink-secondary">{getCoursesSubtitle(scope, t)}</p>
         </div>
         <StatusFilterTabs
           statusFilter={statusFilter}

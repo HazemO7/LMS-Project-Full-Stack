@@ -4,6 +4,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { FileUploader } from './media/FileUploader';
 import { getAssetId } from './media/mediaFormatters';
 import { coursesAPI, filesAPI } from '../services/api';
@@ -34,44 +38,42 @@ const cleanupPendingAssets = (pendingIds, keepId = '') => {
 const EditCourseFormFields = ({ formData, onChange, t }) => (
   <>
     <div>
-      <label htmlFor="edit-course-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="edit-course-title" className="mb-1.5">
         {t('modal.courseTitleLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="edit-course-title"
         type="text"
-        dir="auto"
+        dir={formData.title ? 'auto' : undefined}
         required
         value={formData.title}
         onChange={(e) => onChange('title', e.target.value)}
-        className="min-h-[44px] w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
       />
     </div>
 
     <div>
-      <label htmlFor="edit-course-desc" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="edit-course-desc" className="mb-1.5">
         {t('modal.courseDescLabel')}
-      </label>
-      <textarea
+      </Label>
+      <Textarea
         id="edit-course-desc"
         rows={4}
-        dir="auto"
+        dir={formData.description ? 'auto' : undefined}
         required
         value={formData.description}
         onChange={(e) => onChange('description', e.target.value)}
-        className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
       />
     </div>
 
     <div>
-      <label htmlFor="edit-course-status" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="edit-course-status" className="mb-1.5">
         {t('modal.courseStatusLabel')}
-      </label>
+      </Label>
       <select
         id="edit-course-status"
         value={formData.status}
         onChange={(e) => onChange('status', e.target.value)}
-        className="min-h-[44px] w-full rounded-lg border border-[#99F6E4] bg-white px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
+        className="min-h-11 w-full rounded-sm border border-strong bg-surface px-3.5 py-2 text-start text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25"
       >
         <option value="draft">{t('courseStatus.draft')}</option>
         <option value="published">{t('courseStatus.published')}</option>
@@ -82,22 +84,21 @@ const EditCourseFormFields = ({ formData, onChange, t }) => (
 );
 
 const ModalFormFooter = ({ onHide, loading, disabled = false, submitLabel, t }) => (
-  <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-    <button
+  <div className="flex flex-wrap justify-end gap-3 border-t border-mountain pt-4">
+    <Button
       type="button"
+      variant="outline"
       onClick={onHide}
       disabled={loading || disabled}
-      className="inline-flex min-h-[44px] items-center rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA] disabled:opacity-60"
     >
       {t('common.cancel')}
-    </button>
-    <button
+    </Button>
+    <Button
       type="submit"
       disabled={loading || disabled}
-      className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
     >
       {loading ? t('common.saving') : submitLabel}
-    </button>
+    </Button>
   </div>
 );
 

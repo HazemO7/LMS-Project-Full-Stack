@@ -4,13 +4,15 @@
 
 import React from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
+import { Button } from '../ui/button';
+import { Label } from '../ui/label';
 import { FileUploader } from './FileUploader';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { createExternalLinkRow } from './lessonFormHelpers';
 import { getAssetId } from './mediaFormatters';
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
+  'w-full rounded-sm border border-strong bg-surface px-3.5 py-2 text-start text-sm text-ink placeholder:text-ink-muted focus:border-valley-ink focus:outline-none focus:ring-2 focus:ring-valley-ink/25 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60';
 
 const resolveNotesTabKey = (key, current) => {
   if (key === 'Home') return 'write';
@@ -30,8 +32,10 @@ const MarkdownTabButton = ({ tabId, panelId, active, label, onSelect }) => (
     aria-selected={active}
     aria-controls={panelId}
     onClick={onSelect}
-    className={`min-h-[34px] rounded-md px-3 py-1 font-semibold transition-colors ${
-      active ? 'bg-[#0F766E] text-white' : 'text-[#335C5D] hover:bg-[#CCFBF1]/60'
+    className={`min-h-9 rounded-xs px-3 py-1 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-valley-ink ${
+      active
+        ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
+        : 'text-ink-secondary hover:text-ink'
     }`}
   >
     {label}
@@ -39,11 +43,11 @@ const MarkdownTabButton = ({ tabId, panelId, active, label, onSelect }) => (
 );
 
 const MarkdownPreviewBox = ({ value, t }) => (
-  <div className="min-h-[132px] rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/40 p-3.5">
+  <div className="min-h-[132px] rounded-sm border border-mountain bg-recessed/50 p-3.5">
     {value.trim() ? (
       <MarkdownRenderer content={value} />
     ) : (
-      <p className="text-xs text-[#4A6F70]">{t('modal.notesPreviewEmpty')}</p>
+      <p className="text-xs text-ink-muted">{t('modal.notesPreviewEmpty')}</p>
     )}
   </div>
 );
@@ -94,16 +98,14 @@ export const MarkdownNotesField = ({
     <div>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <label htmlFor={id} className="block text-sm font-medium text-[#0D2E2F]">
-            {resolvedLabel}
-          </label>
-          <p className="text-[11px] text-[#4A6F70]">{t('modal.markdownHint')}</p>
+          <Label htmlFor={id}>{resolvedLabel}</Label>
+          <p className="mt-1 text-xs text-ink-muted">{t('modal.markdownHint')}</p>
         </div>
         <div
           role="tablist"
           aria-label={resolvedLabel}
           onKeyDown={handleTabKeyDown}
-          className="inline-flex rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-1 text-xs"
+          className="inline-flex rounded-sm border border-mountain bg-recessed p-1 text-xs"
         >
           <MarkdownTabButton
             tabId={writeTabId}
@@ -132,7 +134,7 @@ export const MarkdownNotesField = ({
             id={id}
             name={name}
             rows={5}
-            dir="auto"
+            dir={value ? 'auto' : undefined}
             required
             disabled={disabled}
             value={value}
@@ -161,17 +163,17 @@ const VideoSourceSection = ({
   disabled,
   t,
 }) => (
-  <div className="space-y-3 rounded-xl border border-[#CCFBF1] bg-[#F0FDFA]/40 p-4">
+  <div className="space-y-3 rounded-sm border border-mountain bg-recessed/50 p-4">
     <div>
-      <label htmlFor="lesson-video-source-type" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="lesson-video-source-type" className="mb-1.5">
         {t('modal.videoSourceLabel')}
-      </label>
+      </Label>
       <select
         id="lesson-video-source-type"
         value={videoSourceType}
         disabled={disabled}
         onChange={(e) => onSourceTypeChange(e.target.value)}
-        className={`min-h-[44px] bg-white ${INPUT_CLASS}`}
+        className={`min-h-11 ${INPUT_CLASS}`}
       >
         <option value="none">{t('modal.videoSourceNone')}</option>
         <option value="external_url">{t('modal.videoSourceYoutube')}</option>
@@ -181,10 +183,10 @@ const VideoSourceSection = ({
 
     {videoSourceType === 'external_url' && (
       <div>
-        <label htmlFor="lesson-video-url" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        <Label htmlFor="lesson-video-url" className="mb-1.5">
           {t('modal.lessonVideoLabel')}{' '}
-          <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
-        </label>
+          <span className="font-normal text-ink-muted">{t('modal.optional')}</span>
+        </Label>
         <input
           id="lesson-video-url"
           type="url"
@@ -193,7 +195,7 @@ const VideoSourceSection = ({
           value={videoUrl}
           onChange={(e) => onVideoUrlChange(e.target.value)}
           placeholder="https://www.youtube.com/watch?v=..."
-          className={`min-h-[44px] bg-white ${INPUT_CLASS}`}
+          className={`min-h-11 ${INPUT_CLASS}`}
         />
       </div>
     )}
@@ -219,13 +221,13 @@ const ExternalLinkRow = ({ link, idx, disabled, onChange, onRemove, t }) => (
   <div className="grid gap-2 sm:grid-cols-12 sm:items-center">
     <input
       type="text"
-      dir="auto"
+      dir={link.title ? 'auto' : undefined}
       disabled={disabled}
       value={link.title}
       onChange={(e) => onChange(idx, 'title', e.target.value)}
       placeholder={t('modal.linkTitlePh')}
       aria-label={t('modal.linkTitleAria', { num: idx + 1 })}
-      className={`min-h-[44px] bg-white sm:col-span-5 ${INPUT_CLASS}`}
+      className={`min-h-11 sm:col-span-5 ${INPUT_CLASS}`}
     />
     <input
       type="url"
@@ -235,14 +237,14 @@ const ExternalLinkRow = ({ link, idx, disabled, onChange, onRemove, t }) => (
       onChange={(e) => onChange(idx, 'url', e.target.value)}
       placeholder="https://..."
       aria-label={t('modal.linkUrlAria', { num: idx + 1 })}
-      className={`min-h-[44px] bg-white sm:col-span-6 ${INPUT_CLASS}`}
+      className={`min-h-11 sm:col-span-6 ${INPUT_CLASS}`}
     />
     <button
       type="button"
       disabled={disabled}
       onClick={() => onRemove(idx)}
       aria-label={t('modal.removeLinkAria', { num: idx + 1 })}
-      className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[#DC2626] hover:bg-[#FEE2E2] sm:col-span-1"
+      className="inline-flex min-h-11 items-center justify-center rounded-sm border border-danger-border bg-danger-bg px-2.5 text-danger transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-danger disabled:opacity-50 sm:col-span-1"
     >
       <Trash size={16} aria-hidden="true" />
     </button>
@@ -316,7 +318,7 @@ export const LessonResourcesEditor = ({
         t={t}
       />
 
-      <div className="rounded-xl border border-[#CCFBF1] bg-[#F0FDFA]/40 p-4">
+      <div className="rounded-sm border border-mountain bg-recessed/50 p-4">
         <FileUploader
           courseId={courseId}
           accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
@@ -339,18 +341,20 @@ export const LessonResourcesEditor = ({
         />
       </div>
 
-      <div className="space-y-2 rounded-xl border border-[#CCFBF1] bg-[#F0FDFA]/40 p-4">
+      <div className="space-y-2 rounded-sm border border-mountain bg-recessed/50 p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium text-[#0D2E2F]">{t('modal.externalLinksLabel')}</span>
-          <button
+          <span className="text-sm font-medium text-ink">{t('modal.externalLinksLabel')}</span>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={disabled}
             onClick={handleAddLink}
-            className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#99F6E4] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/60"
+            className="min-h-11 sm:min-h-9"
           >
             <Plus size={13} weight="bold" aria-hidden="true" />
             {t('modal.addExternalLink')}
-          </button>
+          </Button>
         </div>
         {externalLinks.length > 0 && (
           <div className="space-y-2 pt-1">

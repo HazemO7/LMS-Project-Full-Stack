@@ -6,14 +6,10 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, CheckCircle, Plus, Trash } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Skeleton } from '../ui/skeleton';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
-
-const CARD_ACCENTS = [
-  { topBar: 'bg-[#0D9488]', pill: 'bg-[#CCFBF1] text-[#0F766E]' },
-  { topBar: 'bg-[#D97706]', pill: 'bg-[#FEF3C7] text-[#92400E]' },
-  { topBar: 'bg-[#0284C7]', pill: 'bg-[#E0F2FE] text-[#0369A1]' },
-  { topBar: 'bg-[#059669]', pill: 'bg-[#D1FAE5] text-[#065F46]' },
-];
 
 const getCourseCtaLabel = ({ userToken, isEnrolled, manageable, t }) => {
   if (!userToken) return t('home.signInToView');
@@ -25,7 +21,7 @@ const getCourseCtaLabel = ({ userToken, isEnrolled, manageable, t }) => {
 const InstructorCredit = ({ instructor, t }) => {
   if (!instructor?.name) return null;
   return (
-    <p className="mt-1 text-xs font-medium text-[#0F766E]">
+    <p className="mt-1 text-xs font-medium text-valley-ink">
       {t('courses.byInstructor', { name: instructor.name })}
     </p>
   );
@@ -34,49 +30,40 @@ const InstructorCredit = ({ instructor, t }) => {
 const EmptyStateAction = ({ actionType, onBrowseAll, onClearSearch, t }) => {
   if (actionType === 'browseAll') {
     return (
-      <button
-        type="button"
-        onClick={onBrowseAll}
-        className="rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-      >
+      <Button type="button" onClick={onBrowseAll}>
         {t('courses.browseAll')}
-      </button>
+      </Button>
     );
   }
   if (actionType === 'clearSearch') {
     return (
-      <button
-        type="button"
-        onClick={onClearSearch}
-        className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#CCFBF1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-      >
+      <Button type="button" variant="outline" onClick={onClearSearch}>
         {t('courses.clearSearch')}
-      </button>
+      </Button>
     );
   }
   if (actionType === 'createCourse') {
     return (
-      <Link
-        to="/course/new"
-        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-      >
-        <Plus size={15} weight="bold" aria-hidden="true" />
-        {t('nav.createCourse')}
-      </Link>
+      <Button asChild>
+        <Link to="/course/new">
+          <Plus size={15} weight="bold" aria-hidden="true" />
+          {t('nav.createCourse')}
+        </Link>
+      </Button>
     );
   }
   return null;
 };
 
 const CoursesEmptyState = ({ content, onBrowseAll, onClearSearch, t }) => (
-  <div className="mt-8 rounded-2xl border border-[#99F6E4] bg-white p-12 text-center shadow-xs">
-    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#CCFBF1] text-[#0D9488]">
+  <div className="mt-8 rounded-sm border border-mountain bg-surface p-12 text-center shadow-[var(--shadow-sheet-sm)]">
+    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink-secondary">
       <BookOpen size={24} weight="duotone" aria-hidden="true" />
     </div>
-    <h2 className="mt-4 font-display text-lg font-semibold text-[#0D2E2F]">
+    <h2 className="mt-4 font-display text-lg font-semibold text-ink">
       {content.title}
     </h2>
-    <p className="mx-auto mt-1.5 max-w-md text-sm text-[#335C5D]">
+    <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-secondary">
       {content.body}
     </p>
     <div className="mt-6 flex justify-center gap-3">
@@ -93,14 +80,25 @@ const CoursesEmptyState = ({ content, onBrowseAll, onClearSearch, t }) => (
 const CourseCardCover = ({ course, thumbId, failedThumbId, onThumbError }) => {
   if (!thumbId || failedThumbId === thumbId) {
     return (
-      <div className="flex h-36 w-full items-center justify-center border-b border-[#CCFBF1] bg-[#E6F7F5] text-[#0F766E]">
-        <BookOpen size={30} weight="duotone" aria-hidden="true" />
+      <div className="relative flex h-36 w-full items-center justify-center overflow-hidden border-b border-mountain bg-recessed text-ink-muted">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 360 144"
+          fill="none"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-70 rtl:-scale-x-100"
+        >
+          <path d="M0 144L140 0L248 144" stroke="var(--border-mountain)" strokeWidth="1" />
+          <path d="M140 0L360 112" stroke="var(--border-mountain)" strokeWidth="1" />
+          <path d="M248 144L332 0" stroke="var(--accent-gold)" strokeOpacity="0.45" strokeWidth="1" />
+        </svg>
+        <BookOpen size={30} weight="duotone" aria-hidden="true" className="relative z-10" />
       </div>
     );
   }
   // Uses the file endpoint directly; course thumbnails are served as public/session-accessible images.
   return (
-    <div className="h-36 w-full overflow-hidden border-b border-[#CCFBF1] bg-[#E6F7F5]">
+    <div className="h-36 w-full overflow-hidden border-b border-mountain bg-recessed">
       <img
         src={filesAPI.getFileUrl(thumbId)}
         alt={course.title}
@@ -114,7 +112,6 @@ const CourseCardCover = ({ course, thumbId, failedThumbId, onThumbError }) => {
 
 const CourseCatalogCard = ({
   course,
-  idx,
   userToken,
   isEnrolled,
   manageable,
@@ -127,75 +124,99 @@ const CourseCatalogCard = ({
   const id = course._id || course.id;
   const thumbId = getAssetId(course.thumbnail);
   const moduleCount = Array.isArray(course.modules) ? course.modules.length : 0;
-  const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
   const ctaLabel = getCourseCtaLabel({ userToken, isEnrolled, manageable, t });
   const statusMeta = manageable && course.status ? getCourseStatusMeta(course.status) : null;
 
   return (
-    <article className="flex flex-col justify-between overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#0D9488] hover:shadow-md">
+    <article className="flex flex-col justify-between overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] transition-colors hover:border-strong">
       <div>
-        <div className={`h-1.5 w-full ${accent.topBar}`} />
         <CourseCardCover
           course={course}
           thumbId={thumbId}
           failedThumbId={failedThumbId}
           onThumbError={setFailedThumbId}
         />
-        <div className="p-6">
+        <div className="min-w-0 p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={`rounded-md px-2.5 py-1 font-mono-tabular text-xs font-semibold ${accent.pill}`}>
+            <Badge variant="gold" className="tabular-nums">
               {formatCount(moduleCount, 'module')}
-            </span>
+            </Badge>
 
             <div className="flex items-center gap-1.5">
               {statusMeta && (
-                <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}>
+                <span className={`inline-flex items-center rounded-xs px-2 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
                   {t(statusMeta.key)}
                 </span>
               )}
               {isEnrolled && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-[#D1FAE5] px-2.5 py-1 text-xs font-semibold text-[#065F46] ring-1 ring-[#A7F3D0]">
+                <Badge variant="success">
                   <CheckCircle size={13} weight="fill" aria-hidden="true" />
                   {t('courses.enrolledBadge')}
-                </span>
+                </Badge>
               )}
             </div>
           </div>
 
-          <h2 className="mt-3 line-clamp-2 text-start font-display text-lg font-semibold leading-snug text-[#0D2E2F]">
-            <bdi>{course.title}</bdi>
+          <h2
+            dir="auto"
+            className="mt-3 line-clamp-2 break-words font-display text-lg font-semibold leading-snug text-ink ltr:text-left rtl:text-right"
+          >
+            {course.title}
           </h2>
           <InstructorCredit instructor={course.instructor} t={t} />
-          <p className="mt-2 line-clamp-3 text-start text-sm leading-relaxed text-[#335C5D]">
-            <bdi>{course.description}</bdi>
+          <p
+            dir="auto"
+            className="mt-2 line-clamp-3 break-words text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+          >
+            {course.description}
           </p>
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-[#CCFBF1] bg-[#F0FDFA]/55 px-6 py-3">
+      <div className="flex items-center justify-between gap-3 border-t border-mountain bg-recessed/50 px-6 py-3">
         <Link
           to={`/course/${id}`}
-          className="inline-flex min-h-[40px] items-center gap-1.5 py-1.5 text-sm font-semibold text-[#0F766E] hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xs py-1.5 text-sm font-semibold text-valley-ink transition-colors hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
         >
           {ctaLabel}
           <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
         </Link>
 
         {manageable && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => onDelete(course)}
             aria-label={t('courses.deleteLabel', { title: course.title })}
             title={t('courses.deleteTitle')}
-            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-2 text-[#4A6F70] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]"
+            className="text-ink-muted hover:bg-danger-bg hover:text-danger"
           >
             <Trash size={17} aria-hidden="true" />
-          </button>
+          </Button>
         )}
       </div>
     </article>
   );
 };
+
+const CourseSkeletonCard = () => (
+  <div className="flex flex-col justify-between overflow-hidden rounded-sm border border-mountain bg-surface">
+    <div>
+      <Skeleton className="h-36 w-full rounded-none border-b border-mountain" />
+      <div className="p-6">
+        <Skeleton className="h-5 w-20 rounded-xs" />
+        <Skeleton className="mt-3 h-5 w-4/5" />
+        <Skeleton className="mt-2 h-4 w-1/3" />
+        <Skeleton className="mt-3 h-4 w-full" />
+        <Skeleton className="mt-2 h-4 w-5/6" />
+      </div>
+    </div>
+    <div className="border-t border-mountain bg-recessed/50 px-6 py-3">
+      <Skeleton className="h-6 w-28 rounded-xs" />
+    </div>
+  </div>
+);
 
 /**
  * Renders the responsive course catalog grid, loading skeletons, or an empty state card.
@@ -231,7 +252,7 @@ export const CoursesGrid = ({
     return (
       <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {[1, 2, 3, 4, 5, 6].map((item) => (
-          <div key={item} className="h-52 animate-pulse rounded-xl border border-[#99F6E4] bg-white p-6" />
+          <CourseSkeletonCard key={item} />
         ))}
       </div>
     );
@@ -250,13 +271,12 @@ export const CoursesGrid = ({
 
   return (
     <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-      {displayedCourses.map((course, idx) => {
+      {displayedCourses.map((course) => {
         const id = course._id || course.id;
         return (
           <CourseCatalogCard
             key={id}
             course={course}
-            idx={idx}
             userToken={userToken}
             isEnrolled={enrolledIds.includes(id)}
             manageable={canManageFn(course)}

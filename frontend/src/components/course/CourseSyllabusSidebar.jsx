@@ -4,6 +4,9 @@
 
 import React from 'react';
 import { PencilSimple, Plus, Trash } from '@phosphor-icons/react';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Progress } from '../ui/progress';
 import { ModuleLessonsList } from './SyllabusLessonList';
 import {
   CourseFinalAssessmentsCard,
@@ -52,13 +55,13 @@ const countCompletedInModule = ({
 };
 
 const ModuleActions = ({ mod, mId, onEditModule, onDeleteModule, t }) => (
-  <div className="flex shrink-0 items-center gap-2">
+  <div className="flex shrink-0 items-center gap-1">
     <button
       type="button"
       onClick={() => onEditModule(mod)}
       aria-label={t('player.editModuleAria', { title: mod.title })}
       title={t('modal.editModuleTitle')}
-      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-[#335C5D] hover:bg-white hover:text-[#0B3B3C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] lg:min-h-[36px] lg:min-w-[36px]"
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xs p-2 text-ink-secondary transition-colors hover:bg-elevated hover:text-ink focus-visible:outline-2 focus-visible:outline-valley-ink lg:min-h-9 lg:min-w-9"
     >
       <PencilSimple size={16} aria-hidden="true" />
     </button>
@@ -67,7 +70,7 @@ const ModuleActions = ({ mod, mId, onEditModule, onDeleteModule, t }) => (
       onClick={() => onDeleteModule(mId, mod.title)}
       aria-label={t('player.deleteModuleAria', { title: mod.title })}
       title={t('player.deleteModuleTitle')}
-      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-[#335C5D] hover:bg-[#FEF2F2] hover:text-[#DC2626] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] lg:min-h-[36px] lg:min-w-[36px]"
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xs p-2 text-ink-secondary transition-colors hover:bg-danger-bg hover:text-danger focus-visible:outline-2 focus-visible:outline-danger lg:min-h-9 lg:min-w-9"
     >
       <Trash size={16} aria-hidden="true" />
     </button>
@@ -76,15 +79,14 @@ const ModuleActions = ({ mod, mId, onEditModule, onDeleteModule, t }) => (
 
 const ModuleProgressBar = ({ doneInMod, total }) => {
   const modPct = Math.round((doneInMod / total) * 100);
-  const barColor = doneInMod === total ? 'bg-[#059669]' : 'bg-[#0F766E]';
+  const isComplete = doneInMod === total;
 
   return (
-    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/90">
-      <div
-        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-        style={{ width: `${modPct}%` }}
-      />
-    </div>
+    <Progress
+      value={modPct}
+      className="mt-2 h-1.5 bg-surface"
+      indicatorClassName={isComplete ? 'bg-success' : 'bg-gold'}
+    />
   );
 };
 
@@ -103,17 +105,17 @@ const ModuleHeaderTop = ({
   <div className="flex items-start justify-between gap-2">
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-block rounded bg-[#FEF3C7] px-2 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#92400E]">
+        <Badge variant="gold" className="tabular-nums">
           {t('player.moduleLabel', { num: String(mIdx + 1).padStart(2, '0') })}
-        </span>
+        </Badge>
         {showProgress && (
-          <span dir="ltr" className="font-mono-tabular text-[11px] font-semibold text-[#0F766E]">
+          <span dir="ltr" className="font-mono-tabular text-xs font-semibold text-ink-secondary">
             {doneInMod}/{totalItems}
           </span>
         )}
       </div>
-      <h3 className="mt-1.5 font-display text-sm font-semibold text-[#0D2E2F]">
-        <bdi>{mod.title}</bdi>
+      <h3 dir="auto" className="mt-1.5 font-display text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+        {mod.title}
       </h3>
     </div>
 
@@ -140,8 +142,8 @@ const ModuleHeaderDetails = ({
 }) => (
   <>
     {description && (
-      <p className="mt-1.5 text-xs leading-relaxed text-[#335C5D]">
-        <bdi>{description}</bdi>
+      <p dir="auto" className="mt-1.5 text-xs leading-relaxed text-ink-secondary ltr:text-left rtl:text-right">
+        {description}
       </p>
     )}
     {canManage && (
@@ -149,7 +151,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddLesson(mId)}
-          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#0F766E] hover:bg-white/70 hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-valley-ink transition-colors hover:bg-elevated hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('player.addLesson')}
@@ -157,7 +159,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddQuiz?.(mId)}
-          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#0F766E] hover:bg-white/70 hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-valley-ink transition-colors hover:bg-elevated hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('quiz.addQuizBtn')}
@@ -165,7 +167,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddAssignment?.(mId)}
-          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#0F766E] hover:bg-white/70 hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-valley-ink transition-colors hover:bg-elevated hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('assignment.addAssignmentBtn')}
@@ -203,7 +205,7 @@ const ModuleCardBody = ({
   return (
     <>
       {showLessonsHeading && (
-        <div className="bg-[#F0FDFA] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#0F766E]">
+        <div className="border-b border-mountain bg-recessed/50 px-4 py-1.5 text-xs font-semibold text-ink-secondary">
           {t('player.lessonsSection')}
         </div>
       )}
@@ -275,7 +277,7 @@ const ModuleCard = ({
   // Keep an unpopulated module ID visible rather than silently dropping curriculum entries.
   if (typeof mod === 'string') {
     return (
-      <div className="rounded-xl border border-[#99F6E4] bg-white p-3 text-xs text-[#335C5D]">
+      <div className="rounded-sm border border-mountain bg-surface p-3 text-xs text-ink-secondary">
         Module ID: {mod}
       </div>
     );
@@ -298,8 +300,8 @@ const ModuleCard = ({
     : 0;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs">
-      <div className="border-b border-[#CCFBF1] bg-[#E6F7F5] px-4 py-3 text-start">
+    <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+      <div className="border-b border-mountain bg-recessed px-4 py-3 text-start">
         <ModuleHeaderTop
           mod={mod}
           mIdx={mIdx}
@@ -351,20 +353,16 @@ const ModuleCard = ({
 };
 
 const EmptyModulesState = ({ canManage, onAddModule, t }) => (
-  <div className="rounded-xl border border-dashed border-[#5EEAD4] bg-white p-5 text-center">
-    <p className="text-sm font-medium text-[#0D2E2F]">{t('player.noModulesTitle')}</p>
-    <p className="mt-1 text-xs text-[#335C5D]">
+  <div className="rounded-sm border border-dashed border-strong bg-surface p-5 text-center">
+    <p className="text-sm font-medium text-ink">{t('player.noModulesTitle')}</p>
+    <p className="mt-1 text-xs text-ink-secondary">
       {canManage ? t('player.noModulesAdmin') : t('player.noModulesStudent')}
     </p>
     {canManage && (
-      <button
-        type="button"
-        onClick={onAddModule}
-        className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-      >
+      <Button type="button" size="sm" onClick={onAddModule} className="mt-3 min-h-11 sm:min-h-9">
         <Plus size={14} weight="bold" aria-hidden="true" />
         {t('player.addModule')}
-      </button>
+      </Button>
     )}
   </div>
 );
@@ -545,10 +543,10 @@ export const CourseSyllabusSidebar = (rawProps) => {
       className={visibilityClass}
     >
       <div className="mb-3 hidden items-center justify-between gap-2 lg:flex">
-        <h2 className="font-display text-sm font-semibold text-[#0D2E2F]">
+        <h2 className="font-display text-sm font-semibold text-ink">
           {t('player.curriculum')}
         </h2>
-        <span className="font-mono-tabular text-xs font-medium text-[#0F766E]">
+        <span className="text-xs font-medium tabular-nums text-ink-secondary">
           {summaryText}
         </span>
       </div>

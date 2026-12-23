@@ -14,7 +14,10 @@ import {
 } from '@phosphor-icons/react';
 
 const StatusPill = ({ toneClass, dir, children }) => (
-  <span dir={dir} className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${toneClass}`}>
+  <span
+    dir={dir}
+    className={`inline-flex items-center rounded-xs border px-1.5 py-0.5 text-xs font-semibold leading-none ${toneClass}`}
+  >
     {children}
   </span>
 );
@@ -24,36 +27,39 @@ const CompletedCheckIcon = () => (
     size={17}
     weight="fill"
     aria-hidden="true"
-    className="mt-0.5 shrink-0 text-[#059669]"
+    className="mt-0.5 shrink-0 text-success"
   />
 );
 
 const DraftStatusBadge = ({ isPublished, canManage, t }) => {
   if (!canManage || isPublished) return null;
   return (
-    <StatusPill toneClass="bg-[#FEF3C7] text-[#92400E]">{t('courseStatus.draft')}</StatusPill>
+    <StatusPill toneClass="border-warning-border bg-warning-bg text-warning">
+      {t('courseStatus.draft')}
+    </StatusPill>
   );
 };
 
 const AssessmentRowButton = ({ active, onClick, icon, title, meta }) => {
   const buttonStyle = active
-    ? 'border-s-4 border-s-[#0F766E] bg-[#CCFBF1]/60 text-[#0B3B3C]'
-    : 'bg-white text-[#335C5D] hover:bg-[#F0FDFA]';
-  const titleWeight = active ? 'font-semibold text-[#0B3B3C]' : 'font-medium';
+    ? 'bg-valley text-valley-ink ring-1 ring-inset ring-valley-line'
+    : 'bg-surface text-ink-secondary hover:bg-recessed hover:text-ink';
+  const titleStyle = active ? 'font-semibold text-valley-ink' : 'font-medium text-ink';
+  const metaStyle = active ? 'text-valley-ink/85' : 'text-ink-muted';
 
   return (
     <li>
       <button
         type="button"
         onClick={onClick}
-        className={`flex min-h-[48px] w-full items-start gap-2.5 px-4 py-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D9488] ${buttonStyle}`}
+        className={`flex min-h-12 w-full items-start gap-2.5 px-4 py-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-valley-ink ${buttonStyle}`}
       >
         {icon}
         <div className="min-w-0 flex-1 text-start">
-          <p className={`text-sm leading-snug ${titleWeight}`}>
-            <bdi>{title}</bdi>
+          <p dir="auto" className={`text-sm leading-snug ltr:text-left rtl:text-right ${titleStyle}`}>
+            {title}
           </p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#4A6F70]">
+          <div className={`mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums ${metaStyle}`}>
             {meta}
           </div>
         </div>
@@ -71,16 +77,16 @@ const AssessmentSubsectionShell = ({
   emptyLabel,
   children,
 }) => (
-  <div className="border-t border-[#CCFBF1]">
-    <div className="flex items-center justify-between bg-[#F0FDFA] px-4 py-2">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-[#0F766E]">
+  <div className="border-t border-mountain">
+    <div className="flex items-center justify-between border-b border-mountain bg-recessed/50 px-4 py-2">
+      <span className="text-xs font-semibold text-ink-secondary">
         {label}
       </span>
       {canManage && (
         <button
           type="button"
           onClick={onAdd}
-          className="inline-flex min-h-[32px] items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[#0F766E] hover:bg-white hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+          className="inline-flex min-h-9 items-center gap-1 rounded-xs px-2 py-0.5 text-xs font-semibold text-valley-ink transition-colors hover:bg-elevated hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
         >
           <Plus size={12} weight="bold" aria-hidden="true" />
           {addLabel}
@@ -89,9 +95,9 @@ const AssessmentSubsectionShell = ({
     </div>
 
     {isEmpty ? (
-      <p className="px-4 py-2.5 text-xs text-[#4A6F70]">{emptyLabel}</p>
+      <p className="px-4 py-2.5 text-xs text-ink-muted">{emptyLabel}</p>
     ) : (
-      <ul className="divide-y divide-[#CCFBF1]">{children}</ul>
+      <ul className="divide-y divide-mountain">{children}</ul>
     )}
   </div>
 );
@@ -100,7 +106,7 @@ const QuizStatusIcon = ({ passed, inProgress, active }) => {
   if (passed) return <CompletedCheckIcon />;
   if (inProgress) {
     return (
-      <Clock size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-[#D97706]" />
+      <Clock size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-warning" />
     );
   }
   return (
@@ -108,7 +114,7 @@ const QuizStatusIcon = ({ passed, inProgress, active }) => {
       size={16}
       weight={active ? 'fill' : 'regular'}
       aria-hidden="true"
-      className={`mt-0.5 shrink-0 ${active ? 'text-[#D97706]' : 'text-[#0D9488]'}`}
+      className={`mt-0.5 shrink-0 ${active ? 'text-valley-ink' : 'text-ink-muted'}`}
     />
   );
 };
@@ -120,12 +126,14 @@ const StudentQuizBadge = ({ quiz, isStudent, t }) => {
   if (!isStudent) return null;
   if (quiz.hasInProgressAttempt) {
     return (
-      <StatusPill toneClass="bg-[#FEF3C7] text-[#92400E]">{t('quiz.inProgressBadge')}</StatusPill>
+      <StatusPill toneClass="border-warning-border bg-warning-bg text-warning">
+        {t('quiz.inProgressBadge')}
+      </StatusPill>
     );
   }
   if (hasBestPercentage(quiz)) {
     return (
-      <StatusPill dir="ltr" toneClass="font-mono-tabular bg-[#CCFBF1] text-[#0F766E]">
+      <StatusPill dir="ltr" toneClass="border-valley-line bg-valley font-mono-tabular text-valley-ink">
         {quiz.bestPercentage}%
       </StatusPill>
     );
@@ -205,7 +213,7 @@ export const QuizListItem = ({
 const AssignmentStatusIcon = ({ completed, resubmitRequested, active }) => {
   if (resubmitRequested) {
     return (
-      <Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-[#D97706]" />
+      <Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-warning" />
     );
   }
   if (completed) return <CompletedCheckIcon />;
@@ -214,7 +222,7 @@ const AssignmentStatusIcon = ({ completed, resubmitRequested, active }) => {
       size={16}
       weight={active ? 'fill' : 'regular'}
       aria-hidden="true"
-      className={`mt-0.5 shrink-0 ${active ? 'text-[#D97706]' : 'text-[#0D9488]'}`}
+      className={`mt-0.5 shrink-0 ${active ? 'text-valley-ink' : 'text-ink-muted'}`}
     />
   );
 };
@@ -227,7 +235,7 @@ const hasSubmissionScore = (sub) => {
 const StudentGradedAssignmentBadge = ({ sub, maxPoints }) => {
   if (!hasSubmissionScore(sub)) return null;
   return (
-    <StatusPill dir="ltr" toneClass="font-mono-tabular bg-[#D1FAE5] text-[#065F46]">
+    <StatusPill dir="ltr" toneClass="border-success-border bg-success-bg font-mono-tabular text-success">
       {sub.score}/{maxPoints ?? 100}
     </StatusPill>
   );
@@ -241,7 +249,7 @@ const StudentAssignmentBadge = ({ assignment, resubmitRequested, isStudent, t })
   const subStatus = getSubStatus(assignment);
   if (resubmitRequested || subStatus === 'resubmit_requested') {
     return (
-      <StatusPill toneClass="bg-[#FEF3C7] text-[#92400E]">
+      <StatusPill toneClass="border-warning-border bg-warning-bg text-warning">
         {t('submission.statusResubmitRequested')}
       </StatusPill>
     );
@@ -251,7 +259,9 @@ const StudentAssignmentBadge = ({ assignment, resubmitRequested, isStudent, t })
   }
   if (subStatus === 'submitted') {
     return (
-      <StatusPill toneClass="bg-[#CCFBF1] text-[#0F766E]">{t('submission.statusSubmitted')}</StatusPill>
+      <StatusPill toneClass="border-info-border bg-info-bg text-info">
+        {t('submission.statusSubmitted')}
+      </StatusPill>
     );
   }
   return null;
@@ -262,7 +272,7 @@ const PendingGradingCountBadge = ({ pendingCount, canManage, t }) => {
   return (
     <>
       <span aria-hidden="true">·</span>
-      <StatusPill toneClass="bg-[#FEF3C7] text-[#92400E]">
+      <StatusPill toneClass="border-warning-border bg-warning-bg text-warning">
         {t('assignment.pendingShortBadge', { count: pendingCount })}
       </StatusPill>
     </>
@@ -496,7 +506,7 @@ const FinalHeaderButton = ({ label, onClick }) => (
   <button
     type="button"
     onClick={onClick}
-    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-xs font-semibold text-[#0F766E] hover:bg-white hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+    className="inline-flex min-h-9 items-center gap-1 rounded-xs border border-mountain bg-surface px-2.5 py-1 text-xs font-semibold text-valley-ink transition-colors hover:bg-elevated hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
   >
     <Plus size={13} weight="bold" aria-hidden="true" />
     {label}
@@ -538,7 +548,7 @@ const CourseFinalBody = ({
   t,
 }) => {
   if (!hasAny) {
-    return <p className="px-4 py-3 text-xs text-[#4A6F70]">{t('quiz.noFinalAssessments')}</p>;
+    return <p className="px-4 py-3 text-xs text-ink-muted">{t('quiz.noFinalAssessments')}</p>;
   }
   return (
     <>
@@ -613,11 +623,11 @@ export const CourseFinalAssessmentsCard = ({
   if (!hasAny && !canManage) return null;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CCFBF1] bg-[#E6F7F5] px-4 py-3 text-start">
+    <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mountain bg-recessed px-4 py-3 text-start">
         <div className="flex items-center gap-2">
-          <GraduationCap size={17} weight="duotone" aria-hidden="true" className="text-[#0F766E]" />
-          <h3 className="font-display text-sm font-semibold text-[#0D2E2F]">
+          <GraduationCap size={17} weight="duotone" aria-hidden="true" className="text-gold-ink" />
+          <h3 className="font-display text-sm font-semibold text-ink">
             {t('quiz.courseFinalTitle')}
           </h3>
         </div>

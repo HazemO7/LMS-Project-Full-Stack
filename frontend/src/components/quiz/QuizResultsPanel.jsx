@@ -6,25 +6,27 @@
 import React from 'react';
 import { ArrowClockwise, CheckCircle, Clock, Lock, XCircle } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 
 const getAttemptStatusMeta = (attempt, t) => {
   if (attempt.status === 'expired') {
     return {
       label: t('quiz.statusExpired'),
-      badgeClass: 'bg-[#FEF3C7] text-[#92400E] ring-1 ring-[#FDE68A]',
+      badgeVariant: 'warning',
       Icon: Clock,
     };
   }
   if (attempt.passed) {
     return {
       label: t('quiz.statusPassed'),
-      badgeClass: 'bg-[#D1FAE5] text-[#065F46] ring-1 ring-[#A7F3D0]',
+      badgeVariant: 'success',
       Icon: CheckCircle,
     };
   }
   return {
     label: t('quiz.statusNotPassed'),
-    badgeClass: 'bg-[#FEE2E2] text-[#991B1B] ring-1 ring-[#FECACA]',
+    badgeVariant: 'destructive',
     Icon: XCircle,
   };
 };
@@ -43,49 +45,52 @@ const AttemptSummaryCard = ({
   const passingTarget = attempt.passingScoreSnapshot ?? quiz.passingScore ?? 70;
 
   return (
-    <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-5">
+    <div className="rounded-sm border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5 text-start">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono-tabular text-xs font-semibold text-[#0F766E]">
+            <span className="text-xs font-semibold tabular-nums text-valley-ink">
               {t('quiz.attemptBadge', { num: attempt.attemptNumber })}
             </span>
-            <span className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
+            <Badge variant={statusMeta.badgeVariant}>
               <Icon size={14} weight="fill" aria-hidden="true" />
               {statusMeta.label}
-            </span>
+            </Badge>
           </div>
 
           <div className="flex flex-wrap items-baseline gap-3 pt-1">
-            <span dir="ltr" className="font-mono-tabular text-3xl font-bold text-[#0D2E2F]">
+            <span dir="ltr" className="font-mono-tabular text-3xl font-bold text-ink">
               {attempt.percentage ?? 0}%
             </span>
-            <span dir="ltr" className="font-mono-tabular text-sm font-semibold text-[#335C5D]">
-              {attempt.earnedPoints ?? 0}/{attempt.totalPoints ?? quiz.totalPoints ?? 0} {t('quiz.pointsUnit')}
+            <span className="text-sm font-semibold text-ink-secondary">
+              <span dir="ltr" className="font-mono-tabular">
+                {attempt.earnedPoints ?? 0}/{attempt.totalPoints ?? quiz.totalPoints ?? 0}
+              </span>{' '}
+              {t('quiz.pointsUnit')}
             </span>
-            <span className="text-xs text-[#4A6F70]">
+            <span className="text-xs text-ink-muted">
               {t('quiz.passingThresholdLabel')}{' '}
-              <span dir="ltr" className="font-mono-tabular font-semibold">
+              <span dir="ltr" className="font-mono-tabular font-semibold text-ink-secondary">
                 {passingTarget}%
               </span>
             </span>
           </div>
 
           {attempt.status === 'expired' && (
-            <p className="text-xs text-[#92400E]">{t('quiz.expiredScoreNote')}</p>
+            <p className="text-xs text-warning">{t('quiz.expiredScoreNote')}</p>
           )}
         </div>
 
         {canRetake && (
-          <button
+          <Button
             type="button"
+            variant="default"
             disabled={startingAttempt}
             onClick={onStartAttempt}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] disabled:opacity-60"
           >
             <ArrowClockwise size={16} weight="bold" aria-hidden="true" />
             {startingAttempt ? t('quiz.startingAttempt') : t('quiz.retakeBtn')}
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -97,10 +102,10 @@ const AttemptHistoryList = ({ attempts, activeAttemptId, onSelectAttempt, t }) =
 
   return (
     <div className="space-y-2">
-      <h3 className="font-display text-sm font-semibold text-[#0D2E2F]">
+      <h3 className="font-display text-sm font-semibold text-ink">
         {t('quiz.attemptHistoryHeading')}
       </h3>
-      <ul className="divide-y divide-[#CCFBF1] overflow-hidden rounded-xl border border-[#99F6E4] bg-white">
+      <ul className="divide-y divide-mountain overflow-hidden rounded-sm border border-mountain bg-surface">
         {attempts.map((item) => {
           const itemId = item._id || item.id;
           const isSelected = itemId === activeAttemptId;
@@ -109,29 +114,27 @@ const AttemptHistoryList = ({ attempts, activeAttemptId, onSelectAttempt, t }) =
             <li
               key={itemId}
               className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
-                isSelected ? 'bg-[#E6F7F5]' : 'bg-white'
+                isSelected ? 'bg-valley' : 'bg-surface hover:bg-elevated/60'
               }`}
             >
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                <span dir="ltr" className="font-mono-tabular font-bold text-[#0D2E2F]">
+                <span dir="ltr" className="font-mono-tabular font-bold text-ink">
                   #{item.attemptNumber}
                 </span>
-                <span className={`rounded px-2 py-0.5 font-semibold ${statusMeta.badgeClass}`}>
-                  {statusMeta.label}
-                </span>
-                <span dir="ltr" className="font-mono-tabular text-[#335C5D]">
+                <Badge variant={statusMeta.badgeVariant}>{statusMeta.label}</Badge>
+                <span dir="ltr" className="font-mono-tabular text-ink-secondary">
                   {item.earnedPoints ?? 0}/{item.totalPoints ?? 0} ({item.percentage ?? 0}%)
                 </span>
               </div>
 
-              <button
+              <Button
                 type="button"
+                variant={isSelected ? 'secondary' : 'outline'}
                 onClick={() => onSelectAttempt(itemId)}
                 disabled={isSelected}
-                className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1] disabled:cursor-default disabled:opacity-60"
               >
                 {isSelected ? t('quiz.viewingAttempt') : t('quiz.viewAttemptBtn')}
-              </button>
+              </Button>
             </li>
           );
         })}
@@ -141,9 +144,9 @@ const AttemptHistoryList = ({ attempts, activeAttemptId, onSelectAttempt, t }) =
 };
 
 const getOptionReviewClass = (isSelected, isCorrect) => {
-  if (isCorrect) return 'border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]';
-  if (isSelected) return 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]';
-  return 'border-[#CCFBF1] bg-[#F0FDFA] text-[#335C5D]';
+  if (isCorrect) return 'border-success-border bg-success-bg text-success';
+  if (isSelected) return 'border-danger-border bg-danger-bg text-danger';
+  return 'border-mountain bg-recessed text-ink-secondary';
 };
 
 const GradedQuestionItem = ({ item, index, t }) => {
@@ -151,24 +154,23 @@ const GradedQuestionItem = ({ item, index, t }) => {
   const correctSet = new Set((item.correctOptionIds || []).map(String));
 
   return (
-    <div className="rounded-xl border border-[#99F6E4] bg-white p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#CCFBF1] pb-2.5">
-        <p className="text-sm font-semibold text-[#0D2E2F]">
-          <span className="me-2 font-mono-tabular text-[#0F766E]">
+    <div className="rounded-sm border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-mountain pb-2.5">
+        <p dir="auto" className="text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+          <span className="me-2 tabular-nums text-valley-ink">
             {t('quiz.questionNum', { num: index + 1 })}
           </span>
-          <bdi>{item.prompt}</bdi>
+          {item.prompt}
         </p>
         <div className="flex items-center gap-2 text-xs">
-          <span
-            className={`rounded px-2 py-0.5 font-semibold ${
-              item.isCorrect ? 'bg-[#D1FAE5] text-[#065F46]' : 'bg-[#FEE2E2] text-[#991B1B]'
-            }`}
-          >
+          <Badge variant={item.isCorrect ? 'success' : 'destructive'}>
             {item.isCorrect ? t('quiz.correctLabel') : t('quiz.incorrectLabel')}
-          </span>
-          <span dir="ltr" className="font-mono-tabular font-semibold text-[#335C5D]">
-            {item.earnedPoints}/{item.points} {t('quiz.pointsUnit')}
+          </Badge>
+          <span className="font-semibold text-ink-secondary">
+            <span dir="ltr" className="font-mono-tabular text-ink">
+              {item.earnedPoints}/{item.points}
+            </span>{' '}
+            {t('quiz.pointsUnit')}
           </span>
         </div>
       </div>
@@ -181,13 +183,13 @@ const GradedQuestionItem = ({ item, index, t }) => {
           return (
             <li
               key={optId}
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${getOptionReviewClass(
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xs border px-3 py-2 text-xs ${getOptionReviewClass(
                 isSelected,
                 isCorrect
               )}`}
             >
-              <span>
-                <bdi>{opt.text}</bdi>
+              <span dir="auto" className="ltr:text-left rtl:text-right">
+                {opt.text}
               </span>
               <div className="flex items-center gap-1.5 font-semibold">
                 {isSelected && <span>{t('quiz.yourAnswerTag')}</span>}
@@ -199,9 +201,12 @@ const GradedQuestionItem = ({ item, index, t }) => {
       </ul>
 
       {item.explanation && (
-        <div className="mt-3 rounded-lg border border-[#CCFBF1] bg-[#F0FDFA] p-3 text-xs text-[#335C5D]">
-          <span className="font-semibold text-[#0F766E]">{t('quiz.explanationLabel')}: </span>
-          <bdi>{item.explanation}</bdi>
+        <div
+          dir="auto"
+          className="mt-3 rounded-xs border border-mountain bg-recessed p-3 text-xs leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+        >
+          <span className="font-semibold text-valley-ink">{t('quiz.explanationLabel')}: </span>
+          {item.explanation}
         </div>
       )}
     </div>
@@ -226,14 +231,14 @@ const LockedAnswersNotice = ({ maxAttempts, t }) => {
 
 const ReviewLoadingSpinner = ({ t }) => (
   <div className="flex items-center justify-center py-8" role="status">
-    <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#0D9488] border-t-transparent" />
+    <span className="h-6 w-6 animate-spin rounded-full border-2 border-valley-ink border-t-transparent" />
     <span className="sr-only">{t('common.loading')}</span>
   </div>
 );
 
 const GradedItemsList = ({ gradedItems, t }) => (
   <div className="space-y-3">
-    <h3 className="font-display text-sm font-semibold text-[#0D2E2F]">
+    <h3 className="font-display text-sm font-semibold text-ink">
       {t('quiz.answerKeyHeading')}
     </h3>
     {gradedItems.map((item, idx) => (

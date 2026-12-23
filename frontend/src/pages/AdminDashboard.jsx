@@ -9,6 +9,10 @@ import { adminAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
+import { getRoleBadgeClass } from '../utils/roleUtils';
+import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { CreateStaffModal } from '../components/admin/CreateStaffModal';
@@ -30,46 +34,45 @@ import {
 } from '../components/admin/useAdminResources';
 
 /**
- * Renders the admin hero banner with role badge and staff provisioning trigger.
+ * Renders the admin console architectural header with role badge and staff provisioning trigger.
  * @param {Object} props
  * @param {string} [props.callerRole] - Authenticated admin's role key.
  * @param {boolean} props.isSuperAdmin - Whether the caller holds `super_admin` privileges.
  * @param {Function} props.onAddStaff - Opens the staff creation modal.
  * @param {Function} props.t - Translation function.
- * @returns {JSX.Element} Admin hero section.
+ * @returns {JSX.Element} Admin console header section.
  */
-const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, t }) => (
-  <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
-    <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="flex items-center gap-3.5">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#114B4D] text-[#F59E0B] ring-1 ring-[#F59E0B]/40">
-          <ShieldCheck size={28} weight="duotone" aria-hidden="true" />
-        </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              {t('admin.title')}
-            </h1>
-            <span className="rounded-md bg-[#F59E0B] px-2 py-0.5 text-xs font-bold text-[#0B3B3C]">
-              {t(`role.${callerRole || 'admin'}`)}
-            </span>
+const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, t }) => {
+  const roleKey = callerRole || 'admin';
+  return (
+    <section className="border-b border-mountain bg-surface">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink">
+            <ShieldCheck size={26} weight="duotone" aria-hidden="true" />
           </div>
-          <p className="mt-1 text-sm text-[#CCFBF1]/85">
-            {isSuperAdmin ? t('admin.superSubtitle') : t('admin.adminSubtitle')}
-          </p>
+          <div className="text-start">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                {t('admin.title')}
+              </h1>
+              <Badge className={cn('border-0 ring-1', getRoleBadgeClass(roleKey))}>
+                {t(`role.${roleKey}`)}
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm text-ink-secondary">
+              {isSuperAdmin ? t('admin.superSubtitle') : t('admin.adminSubtitle')}
+            </p>
+          </div>
         </div>
+        <Button type="button" onClick={onAddStaff}>
+          <UserPlus size={17} weight="bold" aria-hidden="true" />
+          {t('admin.addInstructorCta')}
+        </Button>
       </div>
-      <button
-        type="button"
-        onClick={onAddStaff}
-        className="inline-flex items-center gap-2 rounded-lg bg-[#F59E0B] px-4 py-2.5 text-sm font-bold text-[#0B3B3C] transition-colors hover:bg-[#FBBF24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24]"
-      >
-        <UserPlus size={17} weight="bold" aria-hidden="true" />
-        {t('admin.addInstructorCta')}
-      </button>
-    </div>
-  </section>
-);
+    </section>
+  );
+};
 
 /**
  * Computes the next tab index for roving-tabindex keyboard navigation.
@@ -113,12 +116,14 @@ const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
     <div
       role="tablist"
       aria-label={t('admin.tabsAria')}
-      className="mb-6 flex flex-wrap gap-2 rounded-xl border border-[#99F6E4] bg-white p-1.5 shadow-xs"
+      className="mb-6 flex flex-nowrap gap-1 overflow-x-auto rounded-sm border border-mountain bg-recessed p-1 sm:flex-wrap"
     >
       {tabs.map((tab, idx) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;
-        const tabStyle = active ? 'bg-[#0F766E] text-white' : 'text-[#335C5D] hover:bg-[#F0FDFA] hover:text-[#0B3B3C]';
+        const tabStyle = active
+          ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
+          : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
         return (
           <button
             key={tab.id}
@@ -130,7 +135,7 @@ const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
             tabIndex={active ? 0 : -1}
             onClick={() => onSelectTab(tab.id)}
             onKeyDown={(e) => handleTabKeyDown(e, idx)}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${tabStyle}`}
+            className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xs px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9 ${tabStyle}`}
           >
             <Icon size={16} weight={active ? 'fill' : 'duotone'} aria-hidden="true" />
             {tab.label}
@@ -149,7 +154,7 @@ const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
  */
 const AdminTabContent = ({
   activeTab, isSuperAdmin, currentUserId, stats, statsLoading, usersState,
-  coursesState, settingsState, auditState, handlers, t, tServer,
+  coursesState, settingsState, auditState, handlers, formatCount, t, tServer,
 }) => {
   if (activeTab === 'overview') {
     return (
@@ -196,6 +201,7 @@ const AdminTabContent = ({
         onPageChange={coursesState.setCoursesPage}
         onOpenEnrollments={handlers.setEnrollmentsTarget}
         onOpenTransfer={handlers.setTransferTarget}
+        formatCount={formatCount}
         t={t}
       />
     );
@@ -380,7 +386,7 @@ const createDashboardHandlers = ({
  */
 export const AdminDashboard = () => {
   const { currentUser } = useAuth();
-  const { t, tServer } = useLanguage();
+  const { t, formatCount, tServer } = useLanguage();
   const { addToast } = useToast();
   const isSuperAdmin = currentUser?.role === 'super_admin';
 
@@ -473,6 +479,7 @@ export const AdminDashboard = () => {
             settingsState={settingsState}
             auditState={auditState}
             handlers={handlers}
+            formatCount={formatCount}
             t={t}
             tServer={tServer}
           />

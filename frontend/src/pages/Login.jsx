@@ -12,7 +12,10 @@ import { useLanguage } from '../context/LanguageContext';
 import { authAPI } from '../services/api';
 import { AuthShell } from '../components/AuthShell';
 import { AlertBanner } from '../components/ui/AlertBanner';
+import { Button } from '../components/ui/button';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
 import { PasswordInput } from '../components/ui/PasswordInput';
 
 /**
@@ -29,7 +32,7 @@ export const Login = () => {
     handleSubmit,
     formState: { errors, submitCount },
   // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
-  } = useForm({ shouldFocusError: false });
+  } = useForm({ mode: 'onTouched', shouldFocusError: false });
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -114,7 +117,7 @@ export const Login = () => {
       asideBody={t('login.asideBody')}
       asidePoints={[t('login.aside1'), t('login.aside2'), t('login.aside3')]}
     >
-      <div className="space-y-4">
+      <div className="mb-5 space-y-4 empty:hidden">
         {justRegistered && (
           <AlertBanner variant="success">{t('login.justRegistered')}</AlertBanner>
         )}
@@ -131,7 +134,7 @@ export const Login = () => {
           <AlertBanner variant="error" onDismiss={() => setError('')}>
             <span>{tServer(error)}</span>
             {remainingAttempts !== null && (
-              <span className="mt-1 block font-mono-tabular text-xs font-medium">
+              <span className="mt-1 block text-xs font-medium tabular-nums">
                 {remainingAttempts === 1
                   ? t('login.attemptRemainingOne')
                   : t('login.attemptsRemaining', { count: remainingAttempts })}
@@ -160,15 +163,12 @@ export const Login = () => {
         />
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-5 space-y-5">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <div>
-          <label
-            htmlFor="login-email"
-            className="mb-1.5 block text-sm font-medium text-[#0D2E2F]"
-          >
+          <Label htmlFor="login-email" className="mb-1.5">
             {t('auth.emailLabel')}
-          </label>
-          <input
+          </Label>
+          <Input
             id="login-email"
             type="email"
             dir="ltr"
@@ -177,6 +177,7 @@ export const Login = () => {
             disabled={loading}
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? 'login-email-error' : undefined}
+            className="text-start rtl:placeholder:text-right"
             {...register('email', {
               required: t('auth.emailRequired'),
               pattern: {
@@ -184,14 +185,9 @@ export const Login = () => {
                 message: t('auth.emailInvalid'),
               },
             })}
-            className={`min-h-[44px] w-full rounded-lg border px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 rtl:placeholder:text-right focus:outline-none focus:ring-2 ${
-              errors.email
-                ? 'border-[#DC2626] bg-[#FEF2F2]/30 focus:border-[#DC2626] focus:ring-[#DC2626]/20'
-                : 'border-[#99F6E4] bg-[#F0FDFA]/40 focus:border-[#0D9488] focus:bg-white focus:ring-[#0D9488]/20'
-            }`}
           />
           {errors.email && (
-            <p id="login-email-error" className="mt-1.5 text-xs font-medium text-[#DC2626]">
+            <p id="login-email-error" className="mt-1.5 text-xs font-medium text-danger">
               {errors.email.message}
             </p>
           )}
@@ -203,7 +199,7 @@ export const Login = () => {
           labelExtra={
             <Link
               to="/forgot-password"
-              className="inline-block py-1 text-xs font-semibold text-[#0F766E] hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+              className="inline-flex min-h-11 items-center rounded-xs px-1 text-xs font-semibold text-valley-ink transition-colors hover:text-ink hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9"
             >
               {t('login.forgot')}
             </Link>
@@ -219,20 +215,21 @@ export const Login = () => {
           hideLabel={t('auth.hidePassword')}
         />
 
-        <button
+        <Button
           type="submit"
+          size="lg"
           disabled={loading || Boolean(lockedUntil)}
-          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 disabled:opacity-60"
+          className="w-full"
         >
-          <SignIn size={17} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
+          <SignIn size={18} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
           {loading ? t('login.submitting') : t('login.submit')}
-        </button>
+        </Button>
 
-        <p className="text-center text-sm text-[#335C5D]">
+        <p className="text-center text-sm text-ink-secondary">
           {t('login.newUser')}{' '}
           <Link
             to="/register"
-            className="inline-block py-1.5 font-semibold text-[#0F766E] hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+            className="inline-flex min-h-11 items-center rounded-xs px-1 font-semibold text-valley-ink underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9"
           >
             {t('login.createOne')}
           </Link>

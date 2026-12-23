@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '../ui/button';
 import { useLanguage } from '../../context/LanguageContext';
 import { QuestionEditorCard, QuizSettingsFields } from './QuizBuilderFields';
 import { computeFormTotalPoints, createEmptyQuestion } from './quizBuilderHelpers';
@@ -14,7 +15,7 @@ import { useQuizBuilderForm } from './useQuizBuilderForm';
 
 const QuizBuilderLoading = ({ t }) => (
   <div className="flex items-center justify-center py-12" role="status">
-    <span className="h-7 w-7 animate-spin rounded-full border-2 border-[#0D9488] border-t-transparent" />
+    <span className="h-7 w-7 animate-spin rounded-full border-2 border-valley-ink border-t-transparent" />
     <span className="sr-only">{t('common.loading')}</span>
   </div>
 );
@@ -22,21 +23,13 @@ const QuizBuilderLoading = ({ t }) => (
 const QuizBuilderLoadError = ({ error, onHide, onRetry, t, tServer }) => (
   <div className="space-y-4">
     <AlertBanner variant="error">{tServer(error || 'Failed to load quiz')}</AlertBanner>
-    <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-      <button
-        type="button"
-        onClick={onHide}
-        className="rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA]"
-      >
+    <div className="flex justify-end gap-3 border-t border-mountain pt-4">
+      <Button type="button" variant="outline" onClick={onHide}>
         {t('common.cancel')}
-      </button>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E]"
-      >
+      </Button>
+      <Button type="button" variant="default" onClick={onRetry}>
         {t('common.retry')}
-      </button>
+      </Button>
     </div>
   </div>
 );
@@ -53,25 +46,21 @@ const QuizQuestionsSection = ({
   const canAdd = !isQuestionLocked && questions.length < 100;
 
   return (
-    <div className="space-y-3 border-t border-[#CCFBF1] pt-4">
+    <div className="space-y-3 border-t border-mountain pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-display text-sm font-semibold text-[#0D2E2F]">
+          <h3 className="font-display text-sm font-semibold text-ink">
             {t('quiz.questionsHeading')}
           </h3>
-          <p className="text-xs text-[#4A6F70]">
+          <p className="text-xs tabular-nums text-ink-muted">
             {formatCount(questions.length, 'question')} · {formatCount(totalPoints, 'point')}
           </p>
         </div>
         {canAdd && (
-          <button
-            type="button"
-            onClick={onAddQuestion}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]"
-          >
+          <Button type="button" variant="secondary" onClick={onAddQuestion}>
             <Plus size={14} weight="bold" aria-hidden="true" />
             {t('quiz.addQuestionBtn')}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -97,22 +86,13 @@ const QuizBuilderFooter = ({ onHide, saving, isEdit, t }) => {
   if (saving) submitLabel = t('common.saving');
 
   return (
-    <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-      <button
-        type="button"
-        onClick={onHide}
-        disabled={saving}
-        className="rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA] disabled:opacity-50"
-      >
+    <div className="flex justify-end gap-3 border-t border-mountain pt-4">
+      <Button type="button" variant="outline" onClick={onHide} disabled={saving}>
         {t('common.cancel')}
-      </button>
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:opacity-60"
-      >
+      </Button>
+      <Button type="submit" variant="default" disabled={saving}>
         {submitLabel}
-      </button>
+      </Button>
     </div>
   );
 };

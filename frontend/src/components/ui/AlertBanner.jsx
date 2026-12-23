@@ -1,54 +1,34 @@
 /**
- * @file Accessible status and alert banner with variant-mapped icons and ARIA roles.
+ * @file Accessible status and alert banner built on Folded Sheet semantic tokens.
  */
 import React from 'react';
-import {
-  CheckCircle,
-  Info,
-  Warning,
-  WarningCircle,
-  X,
-} from '@phosphor-icons/react';
-import { useLanguage } from '../../context/LanguageContext';
+import { CheckCircle, Info, Warning, WarningCircle, X } from '@phosphor-icons/react';
+import { useLanguage } from '@/context/LanguageContext';
+import { cn } from '@/lib/utils';
 
-// Urgent variants announce immediately via role="alert"; informational ones use polite role="status".
 const VARIANT_STYLES = {
   error: {
-    container: 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]',
-    iconColor: 'text-[#DC2626]',
+    container: 'border-danger-border bg-danger-bg text-danger',
     Icon: WarningCircle,
     role: 'alert',
   },
   success: {
-    container: 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]',
-    iconColor: 'text-[#059669]',
+    container: 'border-success-border bg-success-bg text-success',
     Icon: CheckCircle,
     role: 'status',
   },
   warning: {
-    container: 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]',
-    iconColor: 'text-[#D97706]',
+    container: 'border-warning-border bg-warning-bg text-warning',
     Icon: Warning,
     role: 'alert',
   },
   info: {
-    container: 'bg-[#CCFBF1] border-[#5EEAD4] text-[#115E59]',
-    iconColor: 'text-[#0D9488]',
+    container: 'border-info-border bg-info-bg text-info',
     Icon: Info,
     role: 'status',
   },
 };
 
-/**
- * Displays a styled feedback banner with an optional dismiss button.
- *
- * @param {object} props - Component props.
- * @param {'error'|'success'|'warning'|'info'} [props.variant='info'] - Visual tone and ARIA role preset.
- * @param {React.ReactNode} props.children - Message body rendered beside the icon.
- * @param {() => void} [props.onDismiss] - When provided, renders a dismiss icon button.
- * @param {string} [props.className=''] - Additional wrapper classes.
- * @returns {React.ReactElement} Accessible alert or status banner.
- */
 export const AlertBanner = ({
   variant = 'info',
   children,
@@ -62,21 +42,20 @@ export const AlertBanner = ({
   return (
     <div
       role={style.role}
-      className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm leading-relaxed ${style.container} ${className}`}
+      className={cn(
+        'flex items-start gap-3 rounded-sm border px-4 py-3 text-sm leading-relaxed',
+        style.container,
+        className
+      )}
     >
-      <Icon
-        size={18}
-        weight="fill"
-        aria-hidden="true"
-        className={`mt-0.5 shrink-0 ${style.iconColor}`}
-      />
+      <Icon size={18} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0" />
       <div className="min-w-0 flex-1">{children}</div>
       {onDismiss && (
         <button
           type="button"
           onClick={onDismiss}
           aria-label={t('common.dismiss')}
-          className="shrink-0 rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xs opacity-75 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-valley-ink"
         >
           <X size={16} aria-hidden="true" />
         </button>

@@ -11,19 +11,10 @@ import { authAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { AuthShell } from '../components/AuthShell';
 import { AlertBanner } from '../components/ui/AlertBanner';
+import { Button } from '../components/ui/button';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
-
-/**
- * Builds email input Tailwind classes matching validation state.
- * @param {boolean} hasError - Whether the email field has a validation error.
- * @returns {string} Combined class string.
- */
-const getEmailInputClass = (hasError) => {
-  const stateClass = hasError
-    ? 'border-[#DC2626] bg-[#FEF2F2]/30 focus:border-[#DC2626] focus:ring-[#DC2626]/20'
-    : 'border-[#99F6E4] bg-[#F0FDFA]/40 focus:border-[#0D9488] focus:bg-white focus:ring-[#0D9488]/20';
-  return `min-h-[44px] w-full rounded-lg border px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 rtl:placeholder:text-right focus:outline-none focus:ring-2 ${stateClass}`;
-};
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
 
 /**
  * Renders the email request form for initiating a password reset.
@@ -36,15 +27,12 @@ const getEmailInputClass = (hasError) => {
  * @returns {JSX.Element} Forgot password form.
  */
 const ForgotPasswordForm = ({ register, errors, loading, onSubmit, t }) => (
-  <form onSubmit={onSubmit} noValidate className="mt-5 space-y-5">
+  <form onSubmit={onSubmit} noValidate className="space-y-5">
     <div>
-      <label
-        htmlFor="forgot-email"
-        className="mb-1.5 block text-sm font-medium text-[#0D2E2F]"
-      >
+      <Label htmlFor="forgot-email" className="mb-1.5">
         {t('auth.emailLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="forgot-email"
         type="email"
         dir="ltr"
@@ -53,6 +41,7 @@ const ForgotPasswordForm = ({ register, errors, loading, onSubmit, t }) => (
         disabled={loading}
         aria-invalid={Boolean(errors.email)}
         aria-describedby={errors.email ? 'forgot-email-error' : undefined}
+        className="text-start rtl:placeholder:text-right"
         {...register('email', {
           required: t('auth.emailRequired'),
           pattern: {
@@ -60,30 +49,30 @@ const ForgotPasswordForm = ({ register, errors, loading, onSubmit, t }) => (
             message: t('auth.emailInvalid'),
           },
         })}
-        className={getEmailInputClass(Boolean(errors.email))}
       />
       {errors.email && (
-        <p id="forgot-email-error" className="mt-1.5 text-xs font-medium text-[#DC2626]">
+        <p id="forgot-email-error" className="mt-1.5 text-xs font-medium text-danger">
           {errors.email.message}
         </p>
       )}
     </div>
 
-    <button
+    <Button
       type="submit"
       id="forgot-submit-btn"
+      size="lg"
       disabled={loading}
-      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 disabled:opacity-60"
+      className="w-full"
     >
-      <PaperPlaneTilt size={16} weight="bold" aria-hidden="true" className="rtl:-scale-x-100" />
+      <PaperPlaneTilt size={18} weight="bold" aria-hidden="true" className="rtl:-scale-x-100" />
       {loading ? t('forgot.submitting') : t('forgot.submit')}
-    </button>
+    </Button>
 
-    <p className="text-center text-sm text-[#335C5D]">
+    <p className="text-center text-sm text-ink-secondary">
       {t('forgot.remembered')}{' '}
       <Link
         to="/login"
-        className="inline-block py-1.5 font-semibold text-[#0F766E] hover:text-[#D97706]"
+        className="inline-flex min-h-11 items-center rounded-xs px-1 font-semibold text-valley-ink underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9"
       >
         {t('forgot.backSignIn')}
       </Link>
@@ -98,25 +87,24 @@ const ForgotPasswordForm = ({ register, errors, loading, onSubmit, t }) => (
  * @returns {JSX.Element} Check-your-inbox confirmation state.
  */
 const ForgotPasswordSentCard = ({ t }) => (
-  <div className="mt-6 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-6 text-center">
-    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#D1FAE5] text-[#059669]">
+  <div className="rounded-sm bg-recessed p-6 text-center">
+    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-success-border bg-success-bg text-success">
       <EnvelopeOpen size={24} weight="duotone" aria-hidden="true" />
     </div>
-    <h2 className="mt-4 font-display text-lg font-semibold text-[#0D2E2F]">
+    <h2 className="mt-4 font-display text-lg font-semibold text-ink">
       {t('forgot.inboxTitle')}
     </h2>
-    <p className="mt-2 text-sm text-[#335C5D]">
-      {t('forgot.inboxBodyPrefix')} <strong>{t('forgot.inboxDuration')}</strong>{' '}
+    <p className="mt-2 text-sm text-ink-secondary">
+      {t('forgot.inboxBodyPrefix')} <strong className="font-semibold text-ink">{t('forgot.inboxDuration')}</strong>{' '}
       {t('forgot.inboxBodySuffix')}
     </p>
-    <p className="mt-2 text-xs text-[#52797A]">{t('forgot.inboxSpam')}</p>
-    <Link
-      to="/login"
-      className="mt-6 inline-flex items-center gap-2 rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#CCFBF1]"
-    >
-      <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
-      {t('forgot.backSignIn')}
-    </Link>
+    <p className="mt-2 text-xs text-ink-muted">{t('forgot.inboxSpam')}</p>
+    <Button asChild variant="outline" className="mt-6">
+      <Link to="/login">
+        <ArrowLeft size={16} aria-hidden="true" className="rtl:rotate-180" />
+        {t('forgot.backSignIn')}
+      </Link>
+    </Button>
   </div>
 );
 
@@ -131,7 +119,7 @@ export const ForgotPassword = () => {
     handleSubmit,
     formState: { errors, submitCount },
   // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
-  } = useForm({ shouldFocusError: false });
+  } = useForm({ mode: 'onTouched', shouldFocusError: false });
 
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
@@ -162,7 +150,7 @@ export const ForgotPassword = () => {
       asideBody={t('forgot.asideBody')}
       asidePoints={[t('forgot.aside1'), t('forgot.aside2')]}
     >
-      <div className="space-y-4">
+      <div className="mb-5 space-y-4 empty:hidden">
         {success && <AlertBanner variant="success">{tServer(success)}</AlertBanner>}
         {error && (
           <AlertBanner variant="error" onDismiss={() => setError('')}>

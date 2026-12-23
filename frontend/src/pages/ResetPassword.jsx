@@ -12,6 +12,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { getPasswordRules } from '../utils/passwordRules';
 import { AuthShell } from '../components/AuthShell';
 import { AlertBanner } from '../components/ui/AlertBanner';
+import { Button } from '../components/ui/button';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { PasswordStrengthMeter } from '../components/ui/PasswordStrengthMeter';
@@ -31,7 +32,7 @@ export const ResetPassword = () => {
     reset,
     formState: { errors, submitCount },
   // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
-  } = useForm({ shouldFocusError: false });
+  } = useForm({ mode: 'onTouched', shouldFocusError: false });
 
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
@@ -66,7 +67,7 @@ export const ResetPassword = () => {
       asideTitle={t('reset.asideTitle')}
       asideBody={t('reset.asideBody')}
     >
-      <div className="space-y-4">
+      <div className="mb-5 space-y-4 empty:hidden">
         {success && (
           <AlertBanner variant="success">
             <p>{tServer(success)}</p>
@@ -81,7 +82,7 @@ export const ResetPassword = () => {
               error.toLowerCase().includes('expired')) && (
               <Link
                 to="/forgot-password"
-                className="mt-1.5 inline-block text-xs font-semibold underline"
+                className="mt-1.5 inline-flex min-h-9 items-center rounded-xs text-xs font-semibold underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink"
               >
                 {t('reset.requestAnother')}
               </Link>
@@ -100,7 +101,7 @@ export const ResetPassword = () => {
       </div>
 
       {!success ? (
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-5 space-y-5">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
           <div className="space-y-3">
             <PasswordInput
               id="reset-password"
@@ -131,20 +132,21 @@ export const ResetPassword = () => {
             hideLabel={t('auth.hidePassword')}
           />
 
-          <button
+          <Button
             type="submit"
             id="reset-submit-btn"
+            size="lg"
             disabled={loading}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 disabled:opacity-60"
+            className="w-full"
           >
-            <Key size={16} weight="bold" aria-hidden="true" />
+            <Key size={18} weight="bold" aria-hidden="true" />
             {loading ? t('reset.submitting') : t('reset.submit')}
-          </button>
+          </Button>
 
           <div className="text-center">
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 py-1.5 text-sm font-medium text-[#335C5D] hover:text-[#0D2E2F]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xs px-2 text-sm font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9"
             >
               <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
               {t('forgot.backSignIn')}
@@ -152,14 +154,13 @@ export const ResetPassword = () => {
           </div>
         </form>
       ) : (
-        <div className="mt-6">
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-2 rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#CCFBF1]"
-          >
-            <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
-            {t('reset.goSignIn')}
-          </Link>
+        <div>
+          <Button asChild variant="outline">
+            <Link to="/login">
+              <ArrowLeft size={16} aria-hidden="true" className="rtl:rotate-180" />
+              {t('reset.goSignIn')}
+            </Link>
+          </Button>
         </div>
       )}
     </AuthShell>

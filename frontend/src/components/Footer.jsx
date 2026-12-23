@@ -1,118 +1,104 @@
 /**
- * @file Global application footer with localized navigation links and role-gated publishing link.
+ * @file Global architectural footer styled in Folded Sheet tokens with auth-aware navigation.
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { GithubLogo } from '@phosphor-icons/react';
-import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
-import { canAuthorCourses } from '../utils/roleUtils';
+import { ArrowSquareOut, GithubLogo } from '@phosphor-icons/react';
+import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { canAuthorCourses } from '@/utils/roleUtils';
 import { BrandMark } from './BrandMark';
 
-/**
- * Renders the site footer with platform, academy, and account links.
- * Conditionally exposes the course creation link only for course authors.
- *
- * @returns {React.ReactElement} Global footer landmark.
- */
+const footerLinkClass =
+  'inline-flex min-h-11 items-center text-sm text-ink-secondary transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-0 sm:py-1';
+
+const FooterLinkColumn = ({ title, links }) => (
+  <div>
+    <h2 className="text-xs font-semibold text-ink">{title}</h2>
+    <ul className="mt-3 space-y-1 sm:space-y-2">
+      {links.map((item) => (
+        <li key={item.to}>
+          <Link to={item.to} className={footerLinkClass}>
+            {item.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
+const FooterBottomBar = ({ lang, t }) => (
+  <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-mountain pt-6 sm:flex-row sm:items-center">
+    <p className="text-xs text-ink-muted">
+      {t('footer.copyright', { year: new Date().getFullYear() })}
+    </p>
+    <a
+      href="https://github.com/HazemO7"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-0 sm:py-1"
+    >
+      <GithubLogo size={16} aria-hidden="true" />
+      <span>{t('footer.builtBy')}</span>
+      <ArrowSquareOut size={13} aria-hidden="true" className="opacity-70" />
+      <span className="sr-only">
+        {lang === 'ar' ? '(يفتح في تبويب جديد)' : '(opens in a new tab)'}
+      </span>
+    </a>
+  </div>
+);
+
 export const Footer = () => {
-  const { currentUser } = useAuth();
-  const { t } = useLanguage();
+  const { userToken, currentUser } = useAuth();
+  const { t, lang } = useLanguage();
   const canCreate = canAuthorCourses(currentUser);
 
+  const platformLinks = [
+    { to: '/courses', label: t('footer.catalog') },
+    ...(userToken ? [{ to: '/profile', label: t('footer.settings') }] : []),
+    ...(canCreate ? [{ to: '/course/new', label: t('footer.publish') }] : []),
+  ];
+  const academyLinks = [
+    { to: '/about', label: t('footer.about') },
+    { to: '/contact', label: t('footer.contact') },
+  ];
+  const accessLinks = !userToken
+    ? [
+        { to: '/login', label: t('footer.signIn') },
+        { to: '/register', label: t('footer.createAccount') },
+        { to: '/forgot-password', label: t('footer.resetPassword') },
+      ]
+    : [
+        { to: '/profile', label: t('nav.profile') },
+        { to: '/courses', label: t('nav.courses') },
+        { to: '/contact', label: t('nav.contact') },
+      ];
+
   return (
-    <footer className="border-t border-[#1E6466] bg-[#0B3B3C] text-white">
+    <footer className="bg-recessed text-ink">
+      <div aria-hidden="true" className="miura-seam" />
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-12">
           <div className="md:col-span-5">
             <Link
               to="/"
-              className="inline-block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+              className="inline-block rounded-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-valley-ink"
             >
-              <BrandMark invert />
+              <BrandMark />
             </Link>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#CCFBF1]/85">
+            <p className="mt-3 max-w-sm text-sm leading-relaxed text-ink-secondary text-pretty">
               {t('footer.tagline')}
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7">
-            <div>
-              <h3 className="text-xs font-semibold text-[#FBBF24]">{t('footer.platform')}</h3>
-              <ul className="mt-3 space-y-2.5 text-sm text-[#CCFBF1]">
-                <li>
-                  <Link to="/courses" className="inline-block py-1 transition-colors hover:text-[#FBBF24] sm:py-0">
-                    {t('footer.catalog')}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/profile" className="inline-block py-1 transition-colors hover:text-[#FBBF24] sm:py-0">
-                    {t('footer.settings')}
-                  </Link>
-                </li>
-                {canCreate && (
-                  <li>
-                    <Link to="/course/new" className="inline-block py-1 transition-colors hover:text-[#FBBF24] sm:py-0">
-                      {t('footer.publish')}
-                    </Link>
-                  </li>
-                )}
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold text-[#FBBF24]">{t('footer.academy')}</h3>
-              <ul className="mt-3 space-y-2.5 text-sm text-[#CCFBF1]">
-                <li>
-                  <Link to="/about" className="inline-block py-1 transition-colors hover:text-[#FBBF24] sm:py-0">
-                    {t('footer.about')}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/contact" className="inline-block py-1 transition-colors hover:text-[#FBBF24] sm:py-0">
-                    {t('footer.contact')}
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold text-[#FBBF24]">{t('footer.access')}</h3>
-              <ul className="mt-3 space-y-2.5 text-sm text-[#CCFBF1]">
-                <li>
-                  <Link to="/login" className="inline-block py-1 transition-colors hover:text-[#FBBF24] sm:py-0">
-                    {t('footer.signIn')}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/register" className="inline-block py-1 transition-colors hover:text-[#FBBF24] sm:py-0">
-                    {t('footer.createAccount')}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/forgot-password" className="inline-block py-1 transition-colors hover:text-[#FBBF24] sm:py-0">
-                    {t('footer.resetPassword')}
-                  </Link>
-                </li>
-              </ul>
-            </div>
+            <FooterLinkColumn title={t('footer.platform')} links={platformLinks} />
+            <FooterLinkColumn title={t('footer.academy')} links={academyLinks} />
+            <FooterLinkColumn title={t('footer.access')} links={accessLinks} />
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-[#1E6466] pt-6 sm:flex-row sm:items-center">
-          <p className="text-xs text-[#99F6E4]/80">
-            {t('footer.copyright', { year: new Date().getFullYear() })}
-          </p>
-          <a
-            href="https://github.com/HazemO7"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#CCFBF1] transition-colors hover:text-[#FBBF24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
-          >
-            <GithubLogo size={16} aria-hidden="true" />
-            {t('footer.builtBy')}
-          </a>
-        </div>
+        <FooterBottomBar lang={lang} t={t} />
       </div>
     </footer>
   );

@@ -42,7 +42,7 @@ export const Profile = () => {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div
-          className="h-7 w-7 animate-spin rounded-full border-2 border-[#99F6E4] border-t-[#0D9488]"
+          className="h-7 w-7 animate-spin rounded-full border-2 border-mountain border-t-gold-deep"
           role="status"
           aria-label={t('common.loading')}
         />
@@ -56,25 +56,25 @@ export const Profile = () => {
 
   return (
     <div>
-      <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
+      <section className="border-b border-mountain bg-surface">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#114B4D] text-[#2DD4BF] ring-1 ring-[#2DD4BF]/30">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink">
               <UserCircle size={28} weight="duotone" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
                 {t('profile.title')}
               </h1>
-              <p className="text-sm text-[#CCFBF1]/85">{t('profile.subtitle')}</p>
+              <p className="text-sm text-ink-secondary">{t('profile.subtitle')}</p>
             </div>
           </div>
 
           {currentUser?.role && (
-            <div className="inline-flex items-center gap-2 rounded-lg border border-[#1E6466] bg-[#114B4D] px-3.5 py-2">
-              <ShieldCheck size={16} weight="duotone" aria-hidden="true" className="text-[#F59E0B]" />
-              <span className="text-xs font-medium text-[#99F6E4]">{t('profile.roleLabel')}</span>
-              <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ${roleBadgeClass}`}>
+            <div className="inline-flex items-center gap-2 rounded-sm border border-mountain bg-recessed px-3.5 py-2">
+              <ShieldCheck size={16} weight="duotone" aria-hidden="true" className="text-gold-ink" />
+              <span className="text-xs font-medium text-ink-secondary">{t('profile.roleLabel')}</span>
+              <span className={`rounded-xs px-2 py-0.5 text-xs font-semibold ring-1 ${roleBadgeClass}`}>
                 {t(`role.${currentUser.role}`)}
               </span>
             </div>
@@ -82,9 +82,9 @@ export const Profile = () => {
         </div>
       </section>
 
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:py-10 lg:px-8">
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
         <ForcePasswordBanner show={mustRotatePw} t={t} />
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
           <ProfileIdentitySection
             currentUser={currentUser}
             mustRotatePw={mustRotatePw}

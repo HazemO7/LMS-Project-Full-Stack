@@ -4,6 +4,10 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { modulesAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -17,54 +21,51 @@ const extractUpdatedModule = (res) => res.module || res.data || res;
 const EditModuleFormFields = ({ formData, onChange, t }) => (
   <>
     <div>
-      <label htmlFor="edit-module-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="edit-module-title" className="mb-1.5">
         {t('modal.moduleTitleLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="edit-module-title"
         type="text"
-        dir="auto"
+        dir={formData.title ? 'auto' : undefined}
         required
         value={formData.title}
         onChange={(e) => onChange('title', e.target.value)}
-        className="min-h-[44px] w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
       />
     </div>
 
     <div>
-      <label htmlFor="edit-module-desc" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="edit-module-desc" className="mb-1.5">
         {t('modal.moduleObjectiveLabel')}
-      </label>
-      <textarea
+      </Label>
+      <Textarea
         id="edit-module-desc"
         rows={3}
-        dir="auto"
+        dir={formData.description ? 'auto' : undefined}
         required
         value={formData.description}
         onChange={(e) => onChange('description', e.target.value)}
-        className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
       />
     </div>
   </>
 );
 
 const ModalFormFooter = ({ onHide, loading, submitLabel, t }) => (
-  <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-    <button
+  <div className="flex flex-wrap justify-end gap-3 border-t border-mountain pt-4">
+    <Button
       type="button"
+      variant="outline"
       onClick={onHide}
       disabled={loading}
-      className="inline-flex min-h-[44px] items-center rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA]"
     >
       {t('common.cancel')}
-    </button>
-    <button
+    </Button>
+    <Button
       type="submit"
       disabled={loading}
-      className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
     >
       {loading ? t('common.saving') : submitLabel}
-    </button>
+    </Button>
   </div>
 );
 

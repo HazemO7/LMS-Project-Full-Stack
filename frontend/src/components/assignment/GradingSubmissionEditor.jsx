@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { assignmentsAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '../ui/button';
 import { SubmissionFilesPreview } from './SubmissionFilesPreview';
 import { GradingDecisionFields, SelectedStudentHeader } from './GradingFormFields';
 import { buildGradePayload, getEntityId, validateGradeForm } from './assignmentHelpers';
@@ -62,13 +63,15 @@ const GradeErrorBanner = ({ error, hasConflict, onDismiss, onReloadSubmissions, 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>{tServer(error)}</span>
         {hasConflict && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onReloadSubmissions}
-            className="rounded border border-[#DC2626] bg-white px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2]"
+            className="border-danger-border bg-surface text-danger hover:bg-danger-bg"
           >
             {t('grading.reloadLatestBtn')}
-          </button>
+          </Button>
         )}
       </div>
     </AlertBanner>
@@ -138,7 +141,7 @@ export const GradingSubmissionEditor = ({
   };
 
   return (
-    <div className="space-y-5 rounded-2xl border border-[#99F6E4] bg-white p-5">
+    <div className="space-y-5 rounded-sm border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
       <SelectedStudentHeader submission={submission} lang={lang} t={t} />
 
       <SubmissionFilesPreview
@@ -149,8 +152,8 @@ export const GradingSubmissionEditor = ({
         t={t}
       />
 
-      <form onSubmit={handleSubmitGrade} className="space-y-4 border-t border-[#CCFBF1] pt-4">
-        <h4 className="font-display text-sm font-semibold text-[#0D2E2F]">
+      <form onSubmit={handleSubmitGrade} className="space-y-4 border-t border-mountain pt-4">
+        <h4 className="font-display text-sm font-semibold text-ink">
           {t('grading.evaluateHeading')}
         </h4>
 
@@ -176,13 +179,9 @@ export const GradingSubmissionEditor = ({
         />
 
         <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
-          >
+          <Button type="submit" variant="default" disabled={saving} className="px-5">
             {saving ? t('common.saving') : t('grading.saveBtn')}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

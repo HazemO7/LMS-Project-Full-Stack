@@ -5,44 +5,52 @@
 
 import React from 'react';
 import { ArrowDown, ArrowUp, Lock, Plus, Trash } from '@phosphor-icons/react';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { Textarea } from '../ui/textarea';
 
-const INPUT_CLASS =
-  'w-full rounded-lg border border-[#99F6E4] px-3 py-2 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 disabled:cursor-not-allowed disabled:opacity-65';
+const SELECT_CLASS =
+  'min-h-11 w-full rounded-sm border border-strong bg-surface px-3 py-2 text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60';
 
 const QuestionCardHeader = ({ qIndex, totalQuestions, isLocked, handlers, t }) => (
-  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CCFBF1] pb-3">
-    <span className="font-mono-tabular text-xs font-bold text-[#0F766E]">
+  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mountain pb-3">
+    <span className="text-xs font-bold tabular-nums text-valley-ink">
       {t('quiz.questionNum', { num: qIndex + 1 })}
     </span>
     {!isLocked && (
       <div className="flex items-center gap-1.5">
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="icon"
           disabled={qIndex === 0}
           onClick={() => handlers.moveQuestion(qIndex, -1)}
           aria-label={t('quiz.moveQuestionUp')}
-          className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[#99F6E4] bg-white text-[#335C5D] hover:bg-[#CCFBF1] disabled:opacity-40"
         >
-          <ArrowUp size={14} aria-hidden="true" />
-        </button>
-        <button
+          <ArrowUp size={15} aria-hidden="true" />
+        </Button>
+        <Button
           type="button"
+          variant="outline"
+          size="icon"
           disabled={qIndex === totalQuestions - 1}
           onClick={() => handlers.moveQuestion(qIndex, 1)}
           aria-label={t('quiz.moveQuestionDown')}
-          className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[#99F6E4] bg-white text-[#335C5D] hover:bg-[#CCFBF1] disabled:opacity-40"
         >
-          <ArrowDown size={14} aria-hidden="true" />
-        </button>
+          <ArrowDown size={15} aria-hidden="true" />
+        </Button>
         {totalQuestions > 1 && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="icon"
             onClick={() => handlers.removeQuestion(qIndex)}
             aria-label={t('quiz.removeQuestionAria', { num: qIndex + 1 })}
-            className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626] hover:bg-[#FEE2E2]"
+            className="border-danger-border bg-danger-bg text-danger hover:bg-danger-bg/80"
           >
-            <Trash size={14} aria-hidden="true" />
-          </button>
+            <Trash size={15} aria-hidden="true" />
+          </Button>
         )}
       </div>
     )}
@@ -52,18 +60,15 @@ const QuestionCardHeader = ({ qIndex, totalQuestions, isLocked, handlers, t }) =
 const QuestionMetaRow = ({ question, qIndex, isLocked, handlers, t }) => (
   <div className="mt-3 grid gap-3 sm:grid-cols-12">
     <div className="sm:col-span-8">
-      <label
-        htmlFor={`quiz-q-${question.localId}-type`}
-        className="mb-1 block text-xs font-medium text-[#0D2E2F]"
-      >
+      <Label htmlFor={`quiz-q-${question.localId}-type`} className="mb-1.5 text-xs font-semibold">
         {t('quiz.questionTypeLabel')}
-      </label>
+      </Label>
       <select
         id={`quiz-q-${question.localId}-type`}
         disabled={isLocked}
         value={question.type}
         onChange={(e) => handlers.changeType(qIndex, e.target.value)}
-        className={INPUT_CLASS}
+        className={SELECT_CLASS}
       >
         <option value="single_choice">{t('quiz.typeSingleChoice')}</option>
         <option value="multiple_choice">{t('quiz.typeMultipleChoice')}</option>
@@ -72,21 +77,19 @@ const QuestionMetaRow = ({ question, qIndex, isLocked, handlers, t }) => (
     </div>
 
     <div className="sm:col-span-4">
-      <label
-        htmlFor={`quiz-q-${question.localId}-points`}
-        className="mb-1 block text-xs font-medium text-[#0D2E2F]"
-      >
+      <Label htmlFor={`quiz-q-${question.localId}-points`} className="mb-1.5 text-xs font-semibold">
         {t('quiz.pointsLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id={`quiz-q-${question.localId}-points`}
         type="number"
         min={1}
         max={100}
+        dir="ltr"
         disabled={isLocked}
         value={question.points}
         onChange={(e) => handlers.updateField(qIndex, 'points', e.target.value)}
-        className={`${INPUT_CLASS} font-mono-tabular`}
+        className="font-mono-tabular"
       />
     </div>
   </div>
@@ -124,26 +127,27 @@ const QuestionOptionRow = ({
         disabled={isLocked}
         onChange={() => onToggleCorrect(qIndex, oIndex)}
         aria-label={t('quiz.markCorrectAria', { num: oIndex + 1 })}
-        className="h-4 w-4 shrink-0 accent-[#0F766E]"
+        className="h-4 w-4 shrink-0 accent-valley-ink"
       />
-      <input
+      <Input
         type="text"
-        dir="auto"
+        dir={option.text ? 'auto' : undefined}
         disabled={isLocked}
         value={option.text}
         onChange={(e) => onChangeText(qIndex, oIndex, e.target.value)}
         placeholder={t('quiz.optionPlaceholder', { num: oIndex + 1 })}
-        className={INPUT_CLASS}
       />
       {canRemoveOption(question, isLocked) && (
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="icon"
           onClick={() => onRemoveOption(qIndex, oIndex)}
           aria-label={t('quiz.removeOptionAria', { num: oIndex + 1 })}
-          className="inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626] hover:bg-[#FEE2E2]"
+          className="border-danger-border bg-danger-bg text-danger hover:bg-danger-bg/80"
         >
-          <Trash size={14} aria-hidden="true" />
-        </button>
+          <Trash size={15} aria-hidden="true" />
+        </Button>
       )}
     </div>
   );
@@ -152,16 +156,18 @@ const QuestionOptionRow = ({
 const QuestionOptionsList = ({ question, qIndex, isLocked, handlers, t }) => (
   <div className="mt-3 space-y-2">
     <div className="flex items-center justify-between gap-2">
-      <span className="text-xs font-medium text-[#0D2E2F]">{t('quiz.optionsLabel')}</span>
+      <span className="text-xs font-semibold text-ink">{t('quiz.optionsLabel')}</span>
       {canAddQuestionOption(question, isLocked) && (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => handlers.addOption(qIndex)}
-          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-[#0F766E] hover:bg-white"
+          className="text-valley-ink hover:bg-valley hover:text-valley-ink"
         >
-          <Plus size={12} weight="bold" aria-hidden="true" />
+          <Plus size={13} weight="bold" aria-hidden="true" />
           {t('quiz.addOptionBtn')}
-        </button>
+        </Button>
       )}
     </div>
     {question.options.map((opt, oIndex) => (
@@ -194,7 +200,7 @@ const QuestionOptionsList = ({ question, qIndex, isLocked, handlers, t }) => (
  * @returns {React.ReactElement} Question editor card.
  */
 export const QuestionEditorCard = ({ question, qIndex, totalQuestions, isLocked, handlers, t }) => (
-  <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-4">
+  <div className="rounded-sm border border-mountain bg-recessed p-4">
     <QuestionCardHeader
       qIndex={qIndex}
       totalQuestions={totalQuestions}
@@ -210,21 +216,18 @@ export const QuestionEditorCard = ({ question, qIndex, totalQuestions, isLocked,
       t={t}
     />
     <div className="mt-3">
-      <label
-        htmlFor={`quiz-q-${question.localId}-prompt`}
-        className="mb-1 block text-xs font-medium text-[#0D2E2F]"
-      >
+      <Label htmlFor={`quiz-q-${question.localId}-prompt`} className="mb-1.5 text-xs font-semibold">
         {t('quiz.promptLabel')}
-      </label>
-      <textarea
+      </Label>
+      <Textarea
         id={`quiz-q-${question.localId}-prompt`}
         rows={2}
-        dir="auto"
+        dir={question.prompt ? 'auto' : undefined}
         disabled={isLocked}
         value={question.prompt}
         onChange={(e) => handlers.updateField(qIndex, 'prompt', e.target.value)}
         placeholder={t('quiz.promptPlaceholder')}
-        className={INPUT_CLASS}
+        className="min-h-20"
       />
     </div>
     <QuestionOptionsList
@@ -235,21 +238,22 @@ export const QuestionEditorCard = ({ question, qIndex, totalQuestions, isLocked,
       t={t}
     />
     <div className="mt-3">
-      <label
+      <Label
         htmlFor={`quiz-q-${question.localId}-explanation`}
-        className="mb-1 block text-xs font-medium text-[#0D2E2F]"
+        className="mb-1.5 text-xs font-semibold"
       >
-        {t('quiz.explanationLabel')} <span className="text-[#4A6F70]">{t('modal.optional')}</span>
-      </label>
-      <textarea
+        {t('quiz.explanationLabel')}{' '}
+        <span className="font-normal text-ink-muted">{t('modal.optional')}</span>
+      </Label>
+      <Textarea
         id={`quiz-q-${question.localId}-explanation`}
         rows={2}
-        dir="auto"
+        dir={question.explanation ? 'auto' : undefined}
         disabled={isLocked}
         value={question.explanation}
         onChange={(e) => handlers.updateField(qIndex, 'explanation', e.target.value)}
         placeholder={t('quiz.explanationPlaceholder')}
-        className={INPUT_CLASS}
+        className="min-h-20"
       />
     </div>
   </div>
@@ -260,48 +264,48 @@ const isModuleObject = (mod) => typeof mod === 'object' && mod !== null;
 const QuizIdentityFields = ({ formState, setField, modules, saving, t }) => (
   <>
     <div className="sm:col-span-2">
-      <label htmlFor="quiz-builder-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="quiz-builder-title" className="mb-1.5">
         {t('quiz.titleLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="quiz-builder-title"
         type="text"
-        dir="auto"
+        dir={formState.title ? 'auto' : undefined}
         required
         disabled={saving}
         value={formState.title}
         onChange={(e) => setField('title', e.target.value)}
         placeholder={t('quiz.titlePlaceholder')}
-        className={INPUT_CLASS}
       />
     </div>
 
     <div className="sm:col-span-2">
-      <label htmlFor="quiz-builder-desc" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
-        {t('quiz.descriptionLabel')} <span className="text-xs text-[#4A6F70]">{t('modal.optional')}</span>
-      </label>
-      <textarea
+      <Label htmlFor="quiz-builder-desc" className="mb-1.5">
+        {t('quiz.descriptionLabel')}{' '}
+        <span className="text-xs font-normal text-ink-muted">{t('modal.optional')}</span>
+      </Label>
+      <Textarea
         id="quiz-builder-desc"
         rows={2}
-        dir="auto"
+        dir={formState.description ? 'auto' : undefined}
         disabled={saving}
         value={formState.description}
         onChange={(e) => setField('description', e.target.value)}
         placeholder={t('quiz.descriptionPlaceholder')}
-        className={INPUT_CLASS}
+        className="min-h-20"
       />
     </div>
 
     <div>
-      <label htmlFor="quiz-builder-module" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="quiz-builder-module" className="mb-1.5">
         {t('quiz.placementLabel')}
-      </label>
+      </Label>
       <select
         id="quiz-builder-module"
         disabled={saving}
         value={formState.module}
         onChange={(e) => setField('module', e.target.value)}
-        className={INPUT_CLASS}
+        className={SELECT_CLASS}
       >
         <option value="">{t('quiz.courseFinalOption')}</option>
         {modules.filter(isModuleObject).map((mod) => {
@@ -316,17 +320,18 @@ const QuizIdentityFields = ({ formState, setField, modules, saving, t }) => (
     </div>
 
     <div>
-      <label htmlFor="quiz-builder-order" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="quiz-builder-order" className="mb-1.5">
         {t('quiz.orderLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="quiz-builder-order"
         type="number"
         min={0}
+        dir="ltr"
         disabled={saving}
         value={formState.order}
         onChange={(e) => setField('order', e.target.value)}
-        className={`${INPUT_CLASS} font-mono-tabular`}
+        className="font-mono-tabular"
       />
     </div>
   </>
@@ -335,78 +340,78 @@ const QuizIdentityFields = ({ formState, setField, modules, saving, t }) => (
 const QuizPolicyFields = ({ formState, setField, isLocked, saving, t }) => (
   <>
     <div>
-      <label htmlFor="quiz-builder-time" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="quiz-builder-time" className="mb-1.5">
         {t('quiz.timeLimitLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="quiz-builder-time"
         type="number"
         min={1}
         max={300}
+        dir="ltr"
         disabled={saving}
         value={formState.timeLimitMinutes}
         onChange={(e) => setField('timeLimitMinutes', e.target.value)}
         placeholder={t('quiz.timeLimitPlaceholder')}
-        className={`${INPUT_CLASS} font-mono-tabular`}
+        className="font-mono-tabular placeholder:font-sans placeholder:text-start rtl:placeholder:text-right"
       />
     </div>
 
     <div>
-      <label
-        htmlFor="quiz-builder-pass"
-        className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#0D2E2F]"
-      >
+      <Label htmlFor="quiz-builder-pass" className="mb-1.5 flex items-center gap-1.5">
         {t('quiz.passingScoreLabel')}
-        {isLocked && <Lock size={13} aria-hidden="true" className="text-[#D97706]" />}
-      </label>
-      <input
+        {isLocked && <Lock size={13} aria-hidden="true" className="text-warning" />}
+      </Label>
+      <Input
         id="quiz-builder-pass"
         type="number"
         min={0}
         max={100}
         step="any"
+        dir="ltr"
         disabled={isLocked || saving}
         value={formState.passingScore}
         onChange={(e) => setField('passingScore', e.target.value)}
-        className={`${INPUT_CLASS} font-mono-tabular`}
+        className="font-mono-tabular"
       />
     </div>
 
     <div>
-      <label htmlFor="quiz-builder-attempts" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="quiz-builder-attempts" className="mb-1.5">
         {t('quiz.maxAttemptsLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="quiz-builder-attempts"
         type="number"
         min={0}
         max={100}
+        dir="ltr"
         disabled={saving}
         value={formState.maxAttempts}
         onChange={(e) => setField('maxAttempts', e.target.value)}
-        className={`${INPUT_CLASS} font-mono-tabular`}
+        className="font-mono-tabular"
       />
-      <p className="mt-1 text-xs text-[#4A6F70]">{t('quiz.maxAttemptsHint')}</p>
+      <p className="mt-1 text-xs text-ink-muted">{t('quiz.maxAttemptsHint')}</p>
     </div>
 
     <div className="flex flex-col justify-center gap-2.5 pt-2">
-      <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[#0D2E2F]">
+      <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
           disabled={saving}
           checked={formState.shuffleQuestions}
           onChange={(e) => setField('shuffleQuestions', e.target.checked)}
-          className="h-4 w-4 accent-[#0F766E]"
+          className="h-4 w-4 accent-valley-ink"
         />
         {t('quiz.shuffleQuestionsLabel')}
       </label>
-      <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[#0D2E2F]">
+      <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
           disabled={saving}
           checked={formState.isPublished}
           onChange={(e) => setField('isPublished', e.target.checked)}
-          className="h-4 w-4 accent-[#0F766E]"
+          className="h-4 w-4 accent-valley-ink"
         />
         {t('quiz.publishImmediatelyLabel')}
       </label>

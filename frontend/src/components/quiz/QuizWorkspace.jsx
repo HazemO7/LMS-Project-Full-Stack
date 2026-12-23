@@ -5,6 +5,8 @@
 
 import React from 'react';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '../ui/button';
+import { Skeleton } from '../ui/skeleton';
 import { QuizPlayer } from './QuizPlayer';
 import { QuizResultsPanel } from './QuizResultsPanel';
 import { useQuizWorkspace } from './useQuizWorkspace';
@@ -19,21 +21,17 @@ import {
 const QuizWorkspaceLoading = ({ t }) => (
   <div className="space-y-4 py-8" role="status" aria-busy="true">
     <span className="sr-only">{t('common.loading')}</span>
-    <div className="h-8 w-48 animate-pulse rounded-lg bg-[#E6F7F5]" />
-    <div className="h-32 animate-pulse rounded-xl bg-[#F0FDFA]" />
+    <Skeleton className="h-8 w-48" />
+    <Skeleton className="h-32 w-full" />
   </div>
 );
 
 const QuizWorkspaceError = ({ message, onRetry, t, tServer }) => (
   <div className="space-y-4">
     <AlertBanner variant="error">{tServer(message)}</AlertBanner>
-    <button
-      type="button"
-      onClick={onRetry}
-      className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]"
-    >
+    <Button type="button" variant="outline" onClick={onRetry}>
       {t('common.retry')}
-    </button>
+    </Button>
   </div>
 );
 

@@ -7,6 +7,10 @@ import { usersAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { Textarea } from '../ui/textarea';
 
 const EMPTY_PROFILE_FORM = { name: '', email: '', specialty: '', bio: '' };
 
@@ -31,29 +35,27 @@ const StaffProfileFields = ({ role, profileForm, setProfileForm, t }) => {
   return (
     <>
       <div>
-        <label htmlFor="profile-specialty" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        <Label htmlFor="profile-specialty" className="mb-1.5">
           {t('profile.specialtyLabel')}
-        </label>
-        <input
+        </Label>
+        <Input
           id="profile-specialty"
           type="text"
           value={profileForm.specialty}
           onChange={(e) => setProfileForm((prev) => ({ ...prev, specialty: e.target.value }))}
           placeholder={t('profile.specialtyPlaceholder')}
-          className="min-h-[44px] w-full rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/40 px-3.5 py-2.5 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
         />
       </div>
       <div>
-        <label htmlFor="profile-bio" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        <Label htmlFor="profile-bio" className="mb-1.5">
           {t('profile.bioLabel')}
-        </label>
-        <textarea
+        </Label>
+        <Textarea
           id="profile-bio"
           rows={3}
           value={profileForm.bio}
           onChange={(e) => setProfileForm((prev) => ({ ...prev, bio: e.target.value }))}
           placeholder={t('profile.bioPlaceholder')}
-          className="w-full rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/40 px-3.5 py-2.5 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
         />
       </div>
     </>
@@ -80,7 +82,7 @@ const buildProfilePayload = (profileForm, role) => {
 };
 
 const IdentityStatusAlerts = ({ mustRotatePw, profileError, profileSuccess, onClearError, onClearSuccess, t, tServer }) => (
-  <div className="mt-4 space-y-3">
+  <div className="mt-4 space-y-3 empty:hidden">
     {mustRotatePw && <AlertBanner variant="info">{t('profile.detailsLockedUntilPwChange')}</AlertBanner>}
     {profileError && (
       <AlertBanner variant="error" onDismiss={onClearError}>
@@ -99,41 +101,36 @@ const IdentityFormFields = ({ profileForm, setProfileForm, role, disabled, savin
   <form onSubmit={onSubmit} className="mt-5">
     <fieldset disabled={disabled} className="space-y-4 disabled:opacity-60">
       <div>
-        <label htmlFor="profile-name" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        <Label htmlFor="profile-name" className="mb-1.5">
           {t('profile.nameLabel')}
-        </label>
-        <input
+        </Label>
+        <Input
           id="profile-name"
           type="text"
           required
           value={profileForm.name}
           onChange={(e) => setProfileForm((prev) => ({ ...prev, name: e.target.value }))}
-          className="min-h-[44px] w-full rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/40 px-3.5 py-2.5 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
         />
       </div>
       <div>
-        <label htmlFor="profile-email" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        <Label htmlFor="profile-email" className="mb-1.5">
           {t('profile.emailLabel')}
-        </label>
-        <input
+        </Label>
+        <Input
           id="profile-email"
           type="email"
           dir="ltr"
           required
           value={profileForm.email}
           onChange={(e) => setProfileForm((prev) => ({ ...prev, email: e.target.value }))}
-          className="min-h-[44px] w-full rounded-lg border border-[#99F6E4] bg-[#F0FDFA]/40 px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
+          className="text-start rtl:placeholder:text-right"
         />
       </div>
       <StaffProfileFields role={role} profileForm={profileForm} setProfileForm={setProfileForm} t={t} />
-      <button
-        type="submit"
-        disabled={disabled}
-        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 disabled:opacity-60"
-      >
+      <Button type="submit" disabled={disabled} className="w-full">
         <Check size={16} weight="bold" aria-hidden="true" />
         {saving ? t('common.saving') : t('profile.saveBtn')}
-      </button>
+      </Button>
     </fieldset>
   </form>
 );
@@ -181,33 +178,30 @@ export const ProfileIdentitySection = ({ currentUser, mustRotatePw, refreshUser 
   return (
     <section
       aria-labelledby="profile-identity-heading"
-      className="overflow-hidden rounded-2xl border border-[#99F6E4] bg-white shadow-xs lg:col-span-6"
+      className="rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6"
     >
-      <div className="h-1.5 w-full bg-[#0D9488]" />
-      <div className="p-6 sm:p-7">
-        <h2 id="profile-identity-heading" className="font-display text-lg font-semibold text-[#0D2E2F]">
-          {t('profile.detailsTitle')}
-        </h2>
-        <p className="mt-1 text-xs text-[#335C5D]">{t('profile.detailsNote')}</p>
-        <IdentityStatusAlerts
-          mustRotatePw={mustRotatePw}
-          profileError={profileError}
-          profileSuccess={profileSuccess}
-          onClearError={() => setProfileError('')}
-          onClearSuccess={() => setProfileSuccess('')}
-          t={t}
-          tServer={tServer}
-        />
-        <IdentityFormFields
-          profileForm={profileForm}
-          setProfileForm={setProfileForm}
-          role={currentUser?.role}
-          disabled={mustRotatePw || profileSaving}
-          saving={profileSaving}
-          onSubmit={handleProfileSubmit}
-          t={t}
-        />
-      </div>
+      <h2 id="profile-identity-heading" className="font-display text-lg font-semibold text-ink">
+        {t('profile.detailsTitle')}
+      </h2>
+      <p className="mt-1 text-xs text-ink-secondary">{t('profile.detailsNote')}</p>
+      <IdentityStatusAlerts
+        mustRotatePw={mustRotatePw}
+        profileError={profileError}
+        profileSuccess={profileSuccess}
+        onClearError={() => setProfileError('')}
+        onClearSuccess={() => setProfileSuccess('')}
+        t={t}
+        tServer={tServer}
+      />
+      <IdentityFormFields
+        profileForm={profileForm}
+        setProfileForm={setProfileForm}
+        role={currentUser?.role}
+        disabled={mustRotatePw || profileSaving}
+        saving={profileSaving}
+        onSubmit={handleProfileSubmit}
+        t={t}
+      />
     </section>
   );
 };
