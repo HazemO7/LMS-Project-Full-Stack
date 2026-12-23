@@ -11,6 +11,9 @@
  * - `parseError` extracts `msg`/`message` and attaches `status` plus optional `code`,
  *   `remainingAttempts`, and `lockedUntil` fields for callers such as login lockout UI.
  */
+import { createUploadClient } from './directUploadClient';
+import { sendDirectPutXhr, sendMultipartXhr } from './uploadTransport';
+
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 /**
@@ -98,11 +101,14 @@ const jsonOptions = (method, body, extra = {}) => ({
  * Credential-bearing calls pass `credentials: 'include'` so the server can clear/update cookies.
  */
 export const authAPI = {
-  login: (credentials) =>
-    requestJson('/auth/login', jsonOptions('POST', credentials, { credentials: 'include' }), 'Login failed'),
+  login: (credentials) => {
+    uploadClient.resetUploadConfigCache();
+    return requestJson('/auth/login', jsonOptions('POST', credentials, { credentials: 'include' }), 'Login failed');
+  },
   register: (userData) =>
     requestJson('/auth/register', jsonOptions('POST', userData), 'Registration failed'),
   logout: async (tokenOverride) => {
+    uploadClient.resetUploadConfigCache();
     const res = await customFetch(`${BASE_URL}/auth/logout`, {
       method: 'POST',
       headers: getHeaders(tokenOverride),
@@ -139,54 +145,14 @@ export const authAPI = {
     ),
 };
 
-const parseXhrJson = (text) => {
-  if (!text) return {};
-  try {
-    return JSON.parse(text);
-  } catch {
-    return {};
-  }
-};
-
-const createUploadError = (data, status) => {
-  const err = new Error(data?.message || data?.msg || 'Failed to upload file');
-  err.status = status;
-  return err;
-};
-
-const makeUploadAbortError = (timedOut) => {
-  const err = new Error(
-    timedOut
-      ? 'Upload timed out. Please check your connection and try again.'
-      : 'Upload cancelled'
-  );
-  err.code = timedOut ? 'TIMEOUT' : 'ABORTED';
-  return err;
-};
-
-// Inactivity watchdog aborts stalled XHR uploads if no progress event fires within `stallMs`.
-const createStallWatchdog = (xhr, stallMs) => {
-  let timerId = null;
-  let timedOut = false;
-
-  const clear = () => {
-    if (timerId !== null) {
-      window.clearTimeout(timerId);
-      timerId = null;
-    }
-  };
-
-  const arm = () => {
-    clear();
-    if (!Number.isFinite(stallMs) || stallMs <= 0) return;
-    timerId = window.setTimeout(() => {
-      timedOut = true;
-      xhr.abort();
-    }, stallMs);
-  };
-
-  return { arm, clear, didTimeout: () => timedOut };
-};
+const uploadClient = createUploadClient({
+  baseUrl: BASE_URL,
+  fetchFn: customFetch,
+  getToken: () => localStorage.getItem('token'),
+  parseError,
+  sendMultipart: sendMultipartXhr,
+  sendDirectPut: sendDirectPutXhr,
+});
 
 const extractFileId = (fileId) => {
   if (!fileId) return '';
@@ -194,90 +160,8 @@ const extractFileId = (fileId) => {
   return fileId._id || fileId.id || '';
 };
 
-const attachUploadAuthHeader = (xhr) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-  }
-};
-
-const bindAbortSignal = (signal, handleAbort) => {
-  if (signal) signal.addEventListener('abort', handleAbort, { once: true });
-};
-
-const attachUploadProgressHandler = (xhr, watchdog, onProgress) => {
-  xhr.upload.onprogress = (e) => {
-    watchdog.arm();
-    if (e.lengthComputable && typeof onProgress === 'function') {
-      onProgress(Math.round((e.loaded / e.total) * 100));
-    }
-  };
-};
-
-const attachUploadCompletionHandlers = ({ xhr, cleanup, watchdog, resolve, reject }) => {
-  xhr.onload = () => {
-    cleanup();
-    const data = parseXhrJson(xhr.responseText);
-    if (xhr.status >= 200 && xhr.status < 300) {
-      resolve(data);
-    } else {
-      reject(createUploadError(data, xhr.status));
-    }
-  };
-  xhr.onerror = () => {
-    cleanup();
-    reject(new Error('Network error: Cannot connect to the server. Make sure the backend API is running.'));
-  };
-  xhr.onabort = () => {
-    cleanup();
-    reject(makeUploadAbortError(watchdog.didTimeout()));
-  };
-};
-
 /**
- * Uploads a single `File` via `XMLHttpRequest` to report upload progress percentages,
- * enforce a 120s default inactivity stall timeout, and forward `AbortSignal` cancellations.
- * @param {string} endpointPath - Upload endpoint path (e.g., `'/files/upload'`).
- * @param {{
- *   file: File,
- *   courseId: string,
- *   onProgress?: (pct: number) => void,
- *   options?: { signal?: AbortSignal, stallTimeoutMs?: number },
- * }} params
- * @returns {Promise<any>}
- */
-const uploadFileToEndpoint = (endpointPath, { file, courseId, onProgress, options = {} }) =>
-  new Promise((resolve, reject) => {
-    const { signal, stallTimeoutMs = 120_000 } = options;
-    if (signal?.aborted) {
-      reject(makeUploadAbortError(false));
-      return;
-    }
-
-    const xhr = new XMLHttpRequest();
-    const formData = new FormData();
-    formData.append('file', file);
-
-    const watchdog = createStallWatchdog(xhr, stallTimeoutMs);
-    const handleAbort = () => xhr.abort();
-    const cleanup = () => {
-      watchdog.clear();
-      if (signal) signal.removeEventListener('abort', handleAbort);
-    };
-    bindAbortSignal(signal, handleAbort);
-
-    xhr.open('POST', `${BASE_URL}${endpointPath}?courseId=${encodeURIComponent(courseId)}`);
-    xhr.withCredentials = true;
-    attachUploadAuthHeader(xhr);
-    attachUploadProgressHandler(xhr, watchdog, onProgress);
-    attachUploadCompletionHandlers({ xhr, cleanup, watchdog, resolve, reject });
-
-    xhr.send(formData);
-    watchdog.arm();
-  });
-
-/**
- * Protected media asset endpoints (URL builder, `lms_media` session cookie, deletion, and XHR uploads).
+ * Protected media asset endpoints (URL builder, `lms_media` session cookie, deletion, and dual-mode uploads).
  */
 export const filesAPI = {
   getFileUrl: (fileId, options = {}) => {
@@ -286,6 +170,7 @@ export const filesAPI = {
     const suffix = options?.download ? '?download=1' : '';
     return `${BASE_URL}/files/${encodeURIComponent(id)}${suffix}`;
   },
+  getUploadConfig: (options = {}) => uploadClient.getUploadConfig(options),
   createSession: (courseId) =>
     requestJson(
       '/files/session',
@@ -300,9 +185,9 @@ export const filesAPI = {
       true
     ),
   upload: (file, courseId, onProgress, options = {}) =>
-    uploadFileToEndpoint('/files/upload', { file, courseId, onProgress, options }),
+    uploadClient.upload({ mode: 'course', file, courseId, onProgress, options }),
   uploadSubmission: (file, courseId, onProgress, options = {}) =>
-    uploadFileToEndpoint('/files/submission-upload', { file, courseId, onProgress, options }),
+    uploadClient.upload({ mode: 'submission', file, courseId, onProgress, options }),
 };
 
 /**

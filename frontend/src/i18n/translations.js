@@ -2277,10 +2277,61 @@ const SERVER_MESSAGE_AR = {
   'Failed to load course gradebook': 'تعذّر تحميل سجل درجات الكورس.',
   'Failed to export course gradebook': 'تعذّر تصدير سجل درجات الكورس.',
   'Failed to download file': 'تعذّر تنزيل الملف.',
+  'Uploaded file must not be empty.': 'لا يمكن أن يكون الملف المرفوع فارغاً.',
+  'Unsupported file extension.': 'امتداد هذا الملف غير مدعوم.',
+  'Unsupported or spoofed file content.': 'محتوى الملف غير مدعوم أو لا يطابق نوعاً مسموحاً به.',
+  'File extension does not match detected file type.': 'امتداد الملف لا يطابق نوع المحتوى الفعلي.',
+  'Invalid or expired upload ticket': 'تذكرة الرفع غير صالحة أو انتهت صلاحيتها. يرجى إعادة المحاولة.',
+  'Upload ticket does not match the current user or upload type':
+    'تذكرة الرفع لا تطابق المستخدم الحالي أو نوع الرفع.',
+  'Upload ticket has already been finalized': 'تم إتمام عملية الرفع هذه بالفعل.',
+  'Uploaded file not found in staging storage':
+    'لم يتم العثور على الملف المرفوع في مساحة التخزين المؤقتة. يرجى إعادة المحاولة.',
+  'Upload completion is already in progress. Please retry.':
+    'جاري إتمام عملية الرفع بالفعل. يرجى المحاولة مرة أخرى.',
+  'Staged file changed during validation; please re-upload.':
+    'تغيّر الملف أثناء التحقق؛ يرجى إعادة الرفع.',
+  'Too many upload requests. Please try again later.':
+    'طلبات رفع الملفات كثيرة جداً. يرجى المحاولة مرة أخرى لاحقاً.',
+  'Too many upload completion requests. Please try again later.':
+    'طلبات إتمام رفع الملفات كثيرة جداً. يرجى المحاولة مرة أخرى لاحقاً.',
+  'Too many submission upload completion requests. Please try again later.':
+    'طلبات إتمام رفع ملفات التسليم كثيرة جداً. يرجى المحاولة مرة أخرى لاحقاً.',
+  'Direct S3 upload is not enabled on the current storage driver':
+    'الرفع المباشر إلى S3 غير مفعّل على إعداد التخزين الحالي.',
+  'Direct upload failed: Could not connect to cloud storage. Check your network or storage CORS configuration.':
+    'فشل الرفع المباشر: تعذّر الاتصال بخدمة التخزين السحابي. تحقق من اتصالك بالإنترنت أو إعدادات CORS.',
+  'Upload link expired or rejected by storage. Please retry.':
+    'انتهت صلاحية رابط الرفع أو تم رفضه من خدمة التخزين. يرجى إعادة المحاولة.',
+  'Invalid presigned upload response from server.':
+    'استجابة رابط الرفع المباشر من الخادم غير صالحة.',
+  'Direct storage upload failed.': 'فشل الرفع المباشر إلى خدمة التخزين.',
+  'Failed to upload file': 'فشل رفع الملف. يرجى المحاولة مرة أخرى.',
+  'Failed to prepare upload': 'تعذّر تجهيز الرفع. يرجى المحاولة مرة أخرى.',
+  'Failed to prepare file upload': 'تعذّر تجهيز رفع الملف. يرجى المحاولة مرة أخرى.',
+  'Failed to finalize file upload': 'تعذّر إتمام رفع الملف. يرجى المحاولة مرة أخرى.',
+  'Direct S3 upload is enabled; use /api/files/presign and /api/files/complete':
+    'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.',
+  'Direct S3 upload is enabled; use /api/files/submission-presign and /api/files/submission-complete':
+    'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.',
 };
 
 const MAX_POINTS_CONFLICT_RE = /^Cannot lower maxPoints \(([^)]+)\) below an existing graded score \(([^)]+)\)$/;
 const SCORE_RANGE_RE = /^Score must be between 0 and ([^\s]+)$/;
+const UPLOAD_SIZE_LIMIT_RE = /^Uploaded (video|document|image) exceeds the (\d+(?:\.\d+)?) MB platform limit\.$/;
+
+const UPLOAD_KIND_AR = {
+  video: 'الفيديو المرفوع',
+  document: 'المستند المرفوع',
+  image: 'الصورة المرفوعة',
+};
+
+const translateUploadSizeLimit = (message) => {
+  const match = message.match(UPLOAD_SIZE_LIMIT_RE);
+  if (!match) return '';
+  const kindAr = UPLOAD_KIND_AR[match[1]] || match[1];
+  return `يتجاوز حجم ${kindAr} الحد الأقصى للمنصة (${match[2]} ميجابايت).`;
+};
 
 const translateDynamicServerMessage = (message) => {
   const maxPointsMatch = message.match(MAX_POINTS_CONFLICT_RE);
@@ -2291,7 +2342,7 @@ const translateDynamicServerMessage = (message) => {
   if (scoreRangeMatch) {
     return `الدرجة يجب أن تكون بين 0 و${scoreRangeMatch[1]}.`;
   }
-  return '';
+  return translateUploadSizeLimit(message);
 };
 
 /**
