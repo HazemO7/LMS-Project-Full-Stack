@@ -258,6 +258,9 @@ if (require.main === module) {
 }
 
 app.parseTrustProxy = parseTrustProxy;
+app.parseMongoMaxPoolSize = parseMongoMaxPoolSize;
+app.exitAfterFailedBootstrap = exitAfterFailedBootstrap;
+app.createGracefulShutdown = createGracefulShutdown;
 app.setShuttingDown = (flag) => {
     isShuttingDown = Boolean(flag);
 };
