@@ -59,17 +59,21 @@ const getNavPermissions = (userToken, currentUser) => {
   };
 };
 
+const canUseSheetTransition = () => {
+  if (typeof window === 'undefined') return false;
+  if (typeof document === 'undefined') return false;
+  if (!document.startViewTransition) return false;
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+};
+
 const runSheetTransition = (callback) => {
-  const prefersReduced =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (typeof document !== 'undefined' && document.startViewTransition && !prefersReduced) {
-    document.startViewTransition(() => {
-      flushSync(callback);
-    });
+  if (!canUseSheetTransition()) {
+    callback();
     return;
   }
-  callback();
+  document.startViewTransition(() => {
+    flushSync(callback);
+  });
 };
 
 const desktopLinkClass = ({ isActive }) =>
