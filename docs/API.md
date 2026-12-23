@@ -16,7 +16,7 @@ Complete, code-verified REST API reference for the **LMS Full-Stack Platform** b
   - [Pagination Conventions](#pagination-conventions)
   - [Password Policy & ObjectId Format](#password-policy--objectid-format)
   - [Route Ordering, Filenames & Legacy Notes](#route-ordering-filenames--legacy-notes)
-- [Endpoint Index (68 Mounted Routes)](#endpoint-index-68-mounted-routes)
+- [Endpoint Index (70 Mounted Routes)](#endpoint-index-70-mounted-routes)
 - [1. Authentication (`/api/auth`)](#1-authentication-apiauth)
 - [2. Users (`/api/users`)](#2-users-apiusers)
 - [3. Admin Governance (`/api/admin`)](#3-admin-governance-apiadmin)
