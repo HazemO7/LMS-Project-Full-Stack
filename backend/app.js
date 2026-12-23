@@ -78,14 +78,17 @@ app.use(helmet({
 
 app.disable("x-powered-by");
 
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  ...(process.env.NODE_ENV !== "production"
+    ? ["http://localhost", "http://localhost:5173"]
+    : []),
+].filter(Boolean);
+
 // Expose Content-Disposition so browser clients can read RFC 5987 download/CSV filenames.
 app.use(
   cors({
-    origin: [
-      process.env.CLIENT_URL,
-      "http://localhost",
-      "http://localhost:5173"
-    ].filter(Boolean),
+    origin: allowedOrigins,
     credentials: true,
     exposedHeaders: ["Content-Disposition"]
   })
