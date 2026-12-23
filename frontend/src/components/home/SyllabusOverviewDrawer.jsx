@@ -14,80 +14,92 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 
-const getInstructorName = (course) => {
-  if (!course?.instructor) return '';
-  if (typeof course.instructor === 'string') return course.instructor;
-  return course.instructor.name || course.instructor.fullName || '';
+const getInstructorName = (instructor) => {
+  if (typeof instructor === 'string') return instructor;
+  return instructor?.name || instructor?.fullName || '';
 };
 
-const isPopulatedModule = (mod) => {
-  if (!mod || typeof mod !== 'object') return false;
-  return Boolean(mod.title);
+const getCourseAction = (id, userToken, t) => {
+  if (userToken) {
+    return { to: `/course/${id}`, state: undefined, label: t('home.openCourse') };
+  }
+  return {
+    to: '/login',
+    state: { from: { pathname: `/course/${id}` } },
+    label: t('home.signInToEnroll'),
+  };
 };
 
 const getSyllabusOverviewMeta = (course, userToken, t) => {
-  const id = course._id || course.id;
+  const id = course._id ?? course.id;
   const modules = Array.isArray(course.modules) ? course.modules : [];
-  const isAuthed = Boolean(userToken);
 
   return {
     title: course.title || t('home.untitledCourse'),
     modules,
-    populatedModules: modules.filter(isPopulatedModule),
-    instructorName: getInstructorName(course),
-    ctaTo: isAuthed ? `/course/${id}` : '/login',
-    ctaState: isAuthed ? undefined : { from: { pathname: `/course/${id}` } },
-    ctaLabel: isAuthed ? t('home.openCourse') : t('home.signInToEnroll'),
+    populatedModules: modules.filter((mod) => Boolean(mod?.title)),
+    instructorName: getInstructorName(course.instructor),
+    action: getCourseAction(id, userToken, t),
   };
 };
 
-const SyllabusModuleRow = ({ mod, index, formatCount }) => {
-  const lessonCount = Array.isArray(mod.lessons) ? mod.lessons.length : null;
+const SyllabusUpcomingCard = ({ t }) => (
+  <div className="mt-2.5 rounded-sm border border-mountain bg-recessed p-4">
+    <p className="text-sm font-semibold text-ink">{t('home.upcomingSyllabus')}</p>
+    <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+      {t('home.upcomingSyllabusNote')}
+    </p>
+  </div>
+);
 
+const SyllabusCountCard = ({ count, formatCount }) => (
+  <div className="mt-2.5 rounded-sm border border-mountain bg-recessed p-4">
+    <p className="tabular-nums text-sm font-semibold text-ink">
+      {formatCount(count, 'module')}
+    </p>
+  </div>
+);
+
+const SyllabusInstructorMeta = ({ name, t }) => {
+  if (!name) return null;
   return (
-    <li className="flex items-center justify-between gap-3 px-4 py-3">
-      <span className="flex min-w-0 items-center gap-2.5">
-        <span className="font-mono-tabular text-xs font-semibold text-ink-muted">
-          {index + 1}.
-        </span>
-        <span dir="auto" className="truncate text-sm font-medium text-ink ltr:text-left rtl:text-right">
-          {mod.title}
-        </span>
+    <span className="text-xs text-ink-muted">
+      {t('home.instructorLabel')}:{' '}
+      <span dir="auto" className="font-medium text-ink">
+        {name}
       </span>
-      {lessonCount !== null && (
-        <span className="shrink-0 tabular-nums text-xs text-ink-muted">
-          {formatCount(lessonCount, 'lesson')}
-        </span>
-      )}
-    </li>
+    </span>
   );
 };
 
+const SyllabusModuleRow = ({ mod, index, formatCount }) => (
+  <li className="flex items-center justify-between gap-3 px-4 py-3">
+    <span className="flex min-w-0 items-center gap-2.5">
+      <span className="font-mono-tabular text-xs font-semibold text-ink-muted">
+        {index + 1}.
+      </span>
+      <span dir="auto" className="truncate text-sm font-medium text-ink ltr:text-left rtl:text-right">
+        {mod.title}
+      </span>
+    </span>
+    {Array.isArray(mod.lessons) && (
+      <span className="shrink-0 tabular-nums text-xs text-ink-muted">
+        {formatCount(mod.lessons.length, 'lesson')}
+      </span>
+    )}
+  </li>
+);
+
 const SyllabusModulesBody = ({ modules, populatedModules, formatCount, t }) => {
-  if (modules.length === 0) {
-    return (
-      <div className="mt-2.5 rounded-sm border border-mountain bg-recessed p-4">
-        <p className="text-sm font-semibold text-ink">{t('home.upcomingSyllabus')}</p>
-        <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-          {t('home.upcomingSyllabusNote')}
-        </p>
-      </div>
-    );
-  }
+  if (modules.length === 0) return <SyllabusUpcomingCard t={t} />;
   if (populatedModules.length === 0) {
-    return (
-      <div className="mt-2.5 rounded-sm border border-mountain bg-recessed p-4">
-        <p className="tabular-nums text-sm font-semibold text-ink">
-          {formatCount(modules.length, 'module')}
-        </p>
-      </div>
-    );
+    return <SyllabusCountCard count={modules.length} formatCount={formatCount} />;
   }
   return (
     <ol className="mt-2.5 divide-y divide-mountain rounded-sm border border-mountain bg-surface">
       {populatedModules.map((mod, index) => (
         <SyllabusModuleRow
-          key={mod._id || mod.id || index}
+          key={mod._id ?? mod.id ?? index}
           mod={mod}
           index={index}
           formatCount={formatCount}
@@ -103,20 +115,29 @@ const SyllabusDrawerHeader = ({ meta, formatCount, t }) => (
       <Badge variant={meta.modules.length > 0 ? 'gold' : 'default'}>
         <span className="tabular-nums">{formatCount(meta.modules.length, 'module')}</span>
       </Badge>
-      {meta.instructorName && (
-        <span className="text-xs text-ink-muted">
-          {t('home.instructorLabel')}:{' '}
-          <span dir="auto" className="font-medium text-ink">
-            {meta.instructorName}
-          </span>
-        </span>
-      )}
+      <SyllabusInstructorMeta name={meta.instructorName} t={t} />
     </div>
     <SheetTitle dir="auto" className="break-words pt-2 text-lg leading-snug ltr:text-left rtl:text-right">
       {meta.title}
     </SheetTitle>
     <SheetDescription className="sr-only">{t('home.syllabusOverview')}</SheetDescription>
   </SheetHeader>
+);
+
+const SyllabusDrawerFooter = ({ action, onClose, t }) => (
+  <div className="border-t border-mountain pt-4">
+    <div className="flex flex-col gap-2.5 sm:flex-row">
+      <Button asChild className="flex-1">
+        <Link to={action.to} state={action.state} onClick={onClose}>
+          {action.label}
+          <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
+        </Link>
+      </Button>
+      <Button type="button" variant="outline" onClick={onClose}>
+        {t('home.closeOverview')}
+      </Button>
+    </div>
+  </div>
 );
 
 export const SyllabusOverviewDrawer = ({
@@ -160,19 +181,7 @@ export const SyllabusOverviewDrawer = ({
           </div>
         </div>
 
-        <div className="border-t border-mountain pt-4">
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <Button asChild className="flex-1">
-              <Link to={meta.ctaTo} state={meta.ctaState} onClick={closeDrawer}>
-                {meta.ctaLabel}
-                <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
-              </Link>
-            </Button>
-            <Button type="button" variant="outline" onClick={closeDrawer}>
-              {t('home.closeOverview')}
-            </Button>
-          </div>
-        </div>
+        <SyllabusDrawerFooter action={meta.action} onClose={closeDrawer} t={t} />
       </SheetContent>
     </Sheet>
   );
