@@ -418,6 +418,179 @@ test('stale config response after reset cannot overwrite newer cached config', a
   assert.equal(ctx.calls.fetch.length, 2);
 });
 
+test('upload aborts local multipart and direct S3 steps when session changes or logs out', async () => {
+  const localCtx = makeClient({
+    fetchFn: async () => {
+      localCtx.setToken('token-user-2');
+      return jsonResponse(200, { status: 'success', data: { storageDriver: 'local', directUpload: false } });
+    },
+  });
+  await assert.rejects(
+    localCtx.client.upload({ mode: 'course', file: makeFile(), courseId: 'c1' }),
+    { code: 'ABORTED' }
+  );
+  assert.equal(localCtx.calls.multipart.length, 0);
+
+  const prePutCtx = makeClient({
+    fetchFn: async (url) => {
+      if (url === '/api/files/config') {
+        return jsonResponse(200, { status: 'success', data: { storageDriver: 's3', directUpload: true } });
+      }
+      prePutCtx.setToken(null);
+      return jsonResponse(200, makeS3Presign());
+    },
+  });
+  await assert.rejects(
+    prePutCtx.client.upload({ mode: 'course', file: makeFile(), courseId: 'c1' }),
+    { code: 'ABORTED' }
+  );
+  assert.equal(prePutCtx.calls.directPut.length, 0);
+
+  const preCompleteCtx = makeClient({
+    fetchFn: async (url) => {
+      if (url === '/api/files/config') {
+        return jsonResponse(200, { status: 'success', data: { storageDriver: 's3', directUpload: true } });
+      }
+      return jsonResponse(200, makeS3Presign());
+    },
+    sendDirectPut: async () => {
+      preCompleteCtx.setToken('token-user-2');
+      return { ok: true };
+    },
+  });
+  await assert.rejects(
+    preCompleteCtx.client.upload({ mode: 'course', file: makeFile(), courseId: 'c1' }),
+    { code: 'ABORTED' }
+  );
+  assert.equal(preCompleteCtx.calls.fetch.some((c) => c.url.endsWith('complete')), false);
+
+  const retryCtx = makeClient({
+    fetchFn: async () =>
+      jsonResponse(200, { status: 'success', data: { storageDriver: 'local', directUpload: false } }),
+    sendMultipart: async () => {
+      retryCtx.setToken('token-user-2');
+      const err = new Error('Direct S3 upload is enabled; use /api/files/presign and /api/files/complete');
+      err.status = 400;
+      throw err;
+    },
+  });
+  await assert.rejects(
+    retryCtx.client.upload({ mode: 'course', file: makeFile(), courseId: 'c1' }),
+    { code: 'ABORTED' }
+  );
+  assert.equal(retryCtx.calls.fetch.length, 1);
+});
+
+test('upload enforces stallTimeoutMs deadline across presign and complete requests', async () => {
+  const presignStall = makeClient({
+    fetchFn: (url, init) => {
+      if (url === '/api/files/config') {
+        return Promise.resolve(jsonResponse(200, { status: 'success', data: { storageDriver: 's3', directUpload: true } }));
+      }
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => {
+          const abortErr = new Error('Aborted');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        }, { once: true });
+      });
+    },
+  });
+  await assert.rejects(
+    presignStall.client.upload({
+      mode: 'course',
+      file: makeFile(),
+      courseId: 'c1',
+      options: { stallTimeoutMs: 20 },
+    }),
+    { code: 'TIMEOUT' }
+  );
+
+  const completeStall = makeClient({
+    fetchFn: (url, init) => {
+      if (url === '/api/files/config') {
+        return Promise.resolve(jsonResponse(200, { status: 'success', data: { storageDriver: 's3', directUpload: true } }));
+      }
+      if (url === '/api/files/presign') {
+        return Promise.resolve(jsonResponse(200, makeS3Presign()));
+      }
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => {
+          const abortErr = new Error('Aborted');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        }, { once: true });
+      });
+    },
+  });
+  await assert.rejects(
+    completeStall.client.upload({
+      mode: 'course',
+      file: makeFile(),
+      courseId: 'c1',
+      options: { stallTimeoutMs: 20 },
+    }),
+    { code: 'TIMEOUT' }
+  );
+});
+
+test('response-body read aborts normalize to ABORTED for presign/complete and TIMEOUT for config', async () => {
+  const makeAbortingBodyResponse = () => ({
+    ok: true,
+    status: 200,
+    json: async () => {
+      const err = new Error('Body aborted');
+      err.name = 'AbortError';
+      throw err;
+    },
+  });
+
+  const configCtx = makeClient({
+    configTimeoutMs: 20,
+    fetchFn: (_url, init) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () => {
+              const err = new Error('Body timed out');
+              err.name = 'AbortError';
+              reject(err);
+            }, { once: true });
+          }),
+      }),
+  });
+  await assert.rejects(configCtx.client.getUploadConfig(), { code: 'TIMEOUT' });
+
+  const presignCtx = makeClient({
+    fetchFn: async (url) => {
+      if (url === '/api/files/config') {
+        return jsonResponse(200, { status: 'success', data: { storageDriver: 's3', directUpload: true } });
+      }
+      return makeAbortingBodyResponse();
+    },
+  });
+  await assert.rejects(
+    presignCtx.client.upload({ mode: 'course', file: makeFile(), courseId: 'c1' }),
+    { code: 'ABORTED' }
+  );
+
+  const completeCtx = makeClient({
+    fetchFn: async (url) => {
+      if (url === '/api/files/config') {
+        return jsonResponse(200, { status: 'success', data: { storageDriver: 's3', directUpload: true } });
+      }
+      if (url === '/api/files/presign') return jsonResponse(200, makeS3Presign());
+      return makeAbortingBodyResponse();
+    },
+  });
+  await assert.rejects(
+    completeCtx.client.upload({ mode: 'course', file: makeFile(), courseId: 'c1' }),
+    { code: 'ABORTED' }
+  );
+});
+
 test('translateServerError localizes S3/upload messages and dynamic size limits in Arabic', () => {
   assert.equal(
     translateServerError('Uploaded file must not be empty.', 'ar'),
@@ -446,5 +619,27 @@ test('translateServerError localizes S3/upload messages and dynamic size limits 
   assert.equal(
     translateServerError('Uploaded video exceeds the 250 MB platform limit.', 'en'),
     'Uploaded video exceeds the 250 MB platform limit.'
+  );
+  assert.equal(
+    translateServerError('Failed to upload file', 'ar'),
+    'فشل رفع الملف. يرجى المحاولة مرة أخرى.'
+  );
+  assert.equal(
+    translateServerError('Failed to prepare upload', 'ar'),
+    'تعذّر تجهيز الرفع. يرجى المحاولة مرة أخرى.'
+  );
+  assert.equal(
+    translateServerError(
+      'Direct S3 upload is enabled; use /api/files/presign and /api/files/complete',
+      'ar'
+    ),
+    'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.'
+  );
+  assert.equal(
+    translateServerError(
+      'Direct S3 upload is enabled; use /api/files/submission-presign and /api/files/submission-complete',
+      'ar'
+    ),
+    'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.'
   );
 });

@@ -2306,6 +2306,14 @@ const SERVER_MESSAGE_AR = {
   'Invalid presigned upload response from server.':
     'استجابة رابط الرفع المباشر من الخادم غير صالحة.',
   'Direct storage upload failed.': 'فشل الرفع المباشر إلى خدمة التخزين.',
+  'Failed to upload file': 'فشل رفع الملف. يرجى المحاولة مرة أخرى.',
+  'Failed to prepare upload': 'تعذّر تجهيز الرفع. يرجى المحاولة مرة أخرى.',
+  'Failed to prepare file upload': 'تعذّر تجهيز رفع الملف. يرجى المحاولة مرة أخرى.',
+  'Failed to finalize file upload': 'تعذّر إتمام رفع الملف. يرجى المحاولة مرة أخرى.',
+  'Direct S3 upload is enabled; use /api/files/presign and /api/files/complete':
+    'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.',
+  'Direct S3 upload is enabled; use /api/files/submission-presign and /api/files/submission-complete':
+    'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.',
 };
 
 const MAX_POINTS_CONFLICT_RE = /^Cannot lower maxPoints \(([^)]+)\) below an existing graded score \(([^)]+)\)$/;

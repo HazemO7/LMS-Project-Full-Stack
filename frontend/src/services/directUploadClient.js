@@ -4,6 +4,7 @@
  */
 
 import {
+  DEFAULT_STALL_TIMEOUT_MS,
   INVALID_PRESIGN_MESSAGE,
   createUploadError,
   isAbortError,
@@ -197,15 +198,106 @@ const normalizeConfigPayload = (body) => {
 
 const LOCAL_FALLBACK_CONFIG = { storageDriver: 'local', directUpload: false };
 
+const isPositiveDuration = (ms) => Number.isFinite(ms) && ms > 0;
+
+const resolveStepTimeoutMs = (options) => {
+  if (options && options.stallTimeoutMs !== undefined) return options.stallTimeoutMs;
+  return DEFAULT_STALL_TIMEOUT_MS;
+};
+
+const buildAuthJsonHeaders = (token) => ({
+  'Content-Type': 'application/json',
+  ...(token && { Authorization: `Bearer ${token}` }),
+});
+
+const createStepAbortController = (callerSignal, timeoutMs) => {
+  const controller = new AbortController();
+  let timedOut = false;
+  let timerId = null;
+
+  const handleCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    callerSignal.addEventListener('abort', handleCallerAbort, { once: true });
+  }
+  if (isPositiveDuration(timeoutMs)) {
+    timerId = globalThis.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
+  const cleanup = () => {
+    if (timerId !== null) {
+      globalThis.clearTimeout(timerId);
+      timerId = null;
+    }
+    if (callerSignal) {
+      callerSignal.removeEventListener('abort', handleCallerAbort);
+    }
+  };
+
+  return { signal: controller.signal, didTimeout: () => timedOut, cleanup };
+};
+
+const normalizeStepError = ({ error, callerSignal, didTimeout }) => {
+  if (callerSignal?.aborted) return makeUploadAbortError(false);
+  if (didTimeout()) return makeUploadAbortError(true);
+  if (isAbortError(error)) return makeUploadAbortError(false);
+  return error;
+};
+
 const isConfigFetchAbort = (error, signal) => isAbortError(error) || Boolean(signal?.aborted);
 
 const startConfigDeadline = ({ controller, timeoutMs, onTimeout }) => {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return () => {};
+  if (!isPositiveDuration(timeoutMs)) return () => {};
   const timerId = globalThis.setTimeout(() => {
     onTimeout();
     controller.abort();
   }, timeoutMs);
   return () => globalThis.clearTimeout(timerId);
+};
+
+const executeConfigFetch = async ({ url, headers, signal, fetchFn, parseError }) => {
+  try {
+    const res = await fetchFn(url, { method: 'GET', headers, credentials: 'include', signal });
+    if (res.ok) return normalizeConfigPayload(await res.json());
+    if (isFallbackConfigStatus(res.status)) return { ...LOCAL_FALLBACK_CONFIG };
+    throw await parseError(res, 'Failed to load upload configuration');
+  } catch (error) {
+    if (isConfigFetchAbort(error, signal)) throw makeUploadAbortError(true);
+    throw error;
+  }
+};
+
+const executeJsonPost = async ({
+  url,
+  headers,
+  body,
+  fallbackMessage,
+  signal,
+  timeoutMs,
+  fetchFn,
+  parseError,
+}) => {
+  assertNotAborted(signal);
+  const step = createStepAbortController(signal, timeoutMs);
+  try {
+    const res = await fetchFn(url, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: JSON.stringify(body),
+      signal: step.signal,
+    });
+    if (!res.ok) {
+      throw await parseError(res, fallbackMessage);
+    }
+    return await res.json();
+  } catch (error) {
+    throw normalizeStepError({ error, callerSignal: signal, didTimeout: step.didTimeout });
+  } finally {
+    step.cleanup();
+  }
 };
 
 const buildPresignBody = (file, courseId) => ({
@@ -259,12 +351,14 @@ export const createUploadClient = ({
     inFlightConfig = null;
   };
 
-  const buildJsonHeaders = () => {
+  const buildJsonHeaders = () => buildAuthJsonHeaders(getToken());
+
+  const readSessionBoundToken = (expectedScope) => {
     const token = getToken();
-    return {
-      'Content-Type': 'application/json',
-      ...(token && { Authorization: `Bearer ${token}` }),
-    };
+    if (hashTokenScope(token) !== expectedScope) {
+      throw makeUploadAbortError(false);
+    }
+    return token;
   };
 
   const storeConfigCache = (value, tokenScope, requestGen) => {
@@ -278,8 +372,10 @@ export const createUploadClient = ({
     return value;
   };
 
-  const isCacheFresh = (tokenScope) =>
-    Boolean(configCache && configCache.tokenScope === tokenScope && now() < configCache.expiresAt);
+  const isCacheFresh = (tokenScope) => {
+    if (!configCache || configCache.tokenScope !== tokenScope) return false;
+    return now() < configCache.expiresAt;
+  };
 
   const isInFlightMatching = (tokenScope) =>
     Boolean(inFlightConfig && inFlightConfig.tokenScope === tokenScope);
@@ -290,32 +386,15 @@ export const createUploadClient = ({
     }
   };
 
-  const fetchConfigResponse = async (signal) => {
-    try {
-      return await fetchFn(`${baseUrl}/files/config`, {
-        method: 'GET',
-        headers: buildJsonHeaders(),
-        credentials: 'include',
-        signal,
-      });
-    } catch (error) {
-      if (isConfigFetchAbort(error, signal)) {
-        throw makeUploadAbortError(true);
-      }
-      throw error;
-    }
-  };
-
   const fetchFreshConfig = async ({ tokenScope, requestGen, signal }) => {
-    const res = await fetchConfigResponse(signal);
-    if (res.ok) {
-      const body = await res.json();
-      return storeConfigCache(normalizeConfigPayload(body), tokenScope, requestGen);
-    }
-    if (isFallbackConfigStatus(res.status)) {
-      return storeConfigCache({ ...LOCAL_FALLBACK_CONFIG }, tokenScope, requestGen);
-    }
-    throw await parseError(res, 'Failed to load upload configuration');
+    const payload = await executeConfigFetch({
+      url: `${baseUrl}/files/config`,
+      headers: buildJsonHeaders(),
+      signal,
+      fetchFn,
+      parseError,
+    });
+    return storeConfigCache(payload, tokenScope, requestGen);
   };
 
   const startConfigRequest = (tokenScope) => {
@@ -352,40 +431,33 @@ export const createUploadClient = ({
     return awaitWithAbort(promise, signal);
   };
 
-  const postJsonStep = async ({ path, body, fallbackMessage, signal }) => {
-    assertNotAborted(signal);
-    let res;
-    try {
-      res = await fetchFn(`${baseUrl}${path}`, {
-        method: 'POST',
-        headers: buildJsonHeaders(),
-        credentials: 'include',
-        body: JSON.stringify(body),
-        signal,
-      });
-    } catch (error) {
-      if (isAbortError(error) || signal?.aborted) {
-        throw makeUploadAbortError(false);
-      }
-      throw error;
-    }
-    if (!res.ok) {
-      throw await parseError(res, fallbackMessage);
-    }
-    return res.json();
+  const postJsonStep = ({ path, body, fallbackMessage, options, sessionScope }) => {
+    const token = readSessionBoundToken(sessionScope);
+    return executeJsonPost({
+      url: `${baseUrl}${path}`,
+      headers: buildAuthJsonHeaders(token),
+      body,
+      fallbackMessage,
+      signal: options.signal,
+      timeoutMs: resolveStepTimeoutMs(options),
+      fetchFn,
+      parseError,
+    });
   };
 
-  const uploadViaDirectS3 = async ({ mode, file, courseId, onProgress, options }) => {
+  const uploadViaDirectS3 = async ({ mode, file, courseId, onProgress, options, sessionScope }) => {
     const { presignPath, completePath } = UPLOAD_MODE_ENDPOINTS[mode];
     const presignRes = await postJsonStep({
       path: presignPath,
       body: buildPresignBody(file, courseId),
       fallbackMessage: 'Failed to prepare file upload',
-      signal: options.signal,
+      options,
+      sessionScope,
     });
     const presign = validatePresignPayload(presignRes);
 
     assertNotAborted(options.signal);
+    readSessionBoundToken(sessionScope);
     await sendDirectPut({
       url: presign.uploadUrl,
       method: presign.method,
@@ -400,16 +472,18 @@ export const createUploadClient = ({
       path: completePath,
       body: { uploadTicket: presign.uploadTicket },
       fallbackMessage: 'Failed to finalize file upload',
-      signal: options.signal,
+      options,
+      sessionScope,
     });
     notifyProgress(onProgress, 100);
     return completeRes;
   };
 
-  const uploadViaLocalMultipart = ({ mode, file, courseId, onProgress, options }) => {
+  const uploadViaLocalMultipart = ({ mode, file, courseId, onProgress, options, sessionScope }) => {
+    const token = readSessionBoundToken(sessionScope);
     const { localPath } = UPLOAD_MODE_ENDPOINTS[mode];
     const url = `${baseUrl}${localPath}?courseId=${encodeURIComponent(courseId)}`;
-    return sendMultipart({ url, file, token: getToken(), onProgress, options });
+    return sendMultipart({ url, file, token, onProgress, options });
   };
 
   const executeModeUpload = (config, params) =>
@@ -420,10 +494,12 @@ export const createUploadClient = ({
       forceRefresh: params.forceRefresh,
       signal: params.options.signal,
     });
+    readSessionBoundToken(params.sessionScope);
     try {
       return await executeModeUpload(config, params);
     } catch (error) {
       if (shouldRetryDriverMismatch(error, params.allowRetry, params.options.signal)) {
+        readSessionBoundToken(params.sessionScope);
         resetUploadConfigCache();
         notifyProgress(params.onProgress, 0);
         return attemptUpload({ ...params, forceRefresh: true, allowRetry: false });
@@ -438,12 +514,14 @@ export const createUploadClient = ({
     }
     validateFileForUpload(file);
     assertNotAborted(options.signal);
+    const sessionScope = hashTokenScope(getToken());
     return attemptUpload({
       mode,
       file,
       courseId,
       onProgress,
       options,
+      sessionScope,
       forceRefresh: false,
       allowRetry: true,
     });

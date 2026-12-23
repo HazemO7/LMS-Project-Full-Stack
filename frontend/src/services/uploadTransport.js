@@ -180,11 +180,13 @@ export const isSafeHttpUrl = (rawUrl) => {
   }
 };
 
+const isPositiveDuration = (ms) => Number.isFinite(ms) && ms > 0;
+
 /**
  * Creates an inactivity watchdog that aborts `xhr` if no progress fires within `stallMs`.
  * @param {XMLHttpRequest} xhr
  * @param {number} stallMs
- * @returns {{ arm: () => void, clear: () => void, didTimeout: () => boolean }}
+ * @returns {{ arm: () => void, clear: () => void, dispose: () => void, didTimeout: () => boolean }}
  */
 export const createStallWatchdog = (xhr, stallMs) => {
   let timerId = null;
@@ -205,7 +207,8 @@ export const createStallWatchdog = (xhr, stallMs) => {
 
   const arm = () => {
     clear();
-    if (disposed || !Number.isFinite(stallMs) || stallMs <= 0) return;
+    if (disposed) return;
+    if (!isPositiveDuration(stallMs)) return;
     timerId = globalThis.setTimeout(() => {
       timedOut = true;
       xhr.abort();
