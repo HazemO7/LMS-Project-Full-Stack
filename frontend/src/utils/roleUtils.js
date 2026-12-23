@@ -6,10 +6,10 @@ const ADMIN_ROLES = new Set(['super_admin', 'admin']);
 
 /** Tailwind badge color tokens keyed by user role. */
 export const ROLE_BADGE_CLASSES = {
-  super_admin: 'bg-[#EDE9FE] text-[#5B21B6] ring-[#DDD6FE]',
-  admin: 'bg-[#FEF2F2] text-[#991B1B] ring-[#FECACA]',
-  instructor: 'bg-[#FEF3C7] text-[#92400E] ring-[#FDE68A]',
-  student: 'bg-[#D1FAE5] text-[#065F46] ring-[#A7F3D0]',
+  super_admin: 'bg-gold-soft text-gold-ink ring-gold/50',
+  admin: 'bg-danger-bg text-danger ring-danger-border',
+  instructor: 'bg-valley text-valley-ink ring-valley-line',
+  student: 'bg-success-bg text-success ring-success-border',
 };
 
 /**

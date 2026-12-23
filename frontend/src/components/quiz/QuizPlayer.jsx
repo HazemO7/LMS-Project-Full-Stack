@@ -6,20 +6,22 @@
 import React from 'react';
 import { Clock, PaperPlaneTilt } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { formatCountdown } from './quizHelpers';
 import { useQuizPlayer } from './useQuizPlayer';
 
 const getOptionCardClass = (checked) =>
   checked
-    ? 'border-[#0F766E] bg-[#CCFBF1]/60 font-medium text-[#0B3B3C]'
-    : 'border-[#CCFBF1] bg-[#F0FDFA] text-[#335C5D] hover:bg-[#E6F7F5]';
+    ? 'border-valley-line bg-valley font-medium text-valley-ink ring-1 ring-inset ring-valley-line'
+    : 'border-mountain bg-recessed text-ink-secondary hover:bg-elevated hover:text-ink';
 
 const OptionChoiceRow = ({ opt, qId, inputType, checked, disabled, onSelect, questionType }) => {
   const optId = String(opt._id || opt.id);
   return (
     <label
-      className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm transition-colors ${getOptionCardClass(
+      className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-sm border px-3.5 py-2.5 text-sm transition-colors focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-valley-ink ${getOptionCardClass(
         checked
       )}`}
     >
@@ -29,10 +31,10 @@ const OptionChoiceRow = ({ opt, qId, inputType, checked, disabled, onSelect, que
         checked={checked}
         disabled={disabled}
         onChange={() => onSelect(qId, optId, questionType)}
-        className="h-4 w-4 shrink-0 accent-[#0F766E]"
+        className="h-4 w-4 shrink-0 accent-valley-ink"
       />
-      <span className="flex-1 text-start">
-        <bdi>{opt.text}</bdi>
+      <span dir="auto" className="flex-1 text-start ltr:text-left rtl:text-right">
+        {opt.text}
       </span>
     </label>
   );
@@ -54,19 +56,20 @@ const QuestionPromptCard = ({
     question.type === 'multiple_choice' ? 'quiz.selectMultipleHint' : 'quiz.selectOneHint';
 
   return (
-    <fieldset className="rounded-xl border border-[#99F6E4] bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CCFBF1] pb-3">
-        <legend className="font-display text-sm font-semibold text-[#0D2E2F]">
-          <span className="me-2 font-mono-tabular text-[#0F766E]">
+    <fieldset className="rounded-sm border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mountain pb-3">
+        <legend
+          dir="auto"
+          className="font-display text-sm font-semibold text-ink ltr:text-left rtl:text-right"
+        >
+          <span className="me-2 tabular-nums text-valley-ink">
             {t('quiz.questionNum', { num: qIndex + 1 })}
           </span>
-          <bdi>{question.prompt}</bdi>
+          {question.prompt}
         </legend>
         <div className="flex items-center gap-2 text-xs">
-          <span className="rounded bg-[#E6F7F5] px-2 py-0.5 font-medium text-[#0F766E]">
-            {t(hintKey)}
-          </span>
-          <span dir="ltr" className="font-mono-tabular font-semibold text-[#0D2E2F]">
+          <Badge variant="default">{t(hintKey)}</Badge>
+          <span className="font-semibold tabular-nums text-ink">
             {formatCount(question.points ?? 1, 'point')}
           </span>
         </div>
@@ -96,18 +99,18 @@ const isLowCountdown = (remainingSeconds) =>
 const TimerBadge = ({ expiresAt, remainingSeconds, t }) => {
   if (!expiresAt) {
     return (
-      <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-2 text-xs font-medium text-[#335C5D]">
+      <div className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-mountain bg-recessed px-3 py-2 text-xs font-medium text-ink-secondary">
         <Clock size={15} aria-hidden="true" />
         {t('quiz.untimedShort')}
       </div>
     );
   }
   const colorClass = isLowCountdown(remainingSeconds)
-    ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
-    : 'border-[#99F6E4] bg-[#E6F7F5] text-[#0D2E2F]';
+    ? 'border-danger-border bg-danger-bg text-danger'
+    : 'border-valley-line bg-valley text-valley-ink';
 
   return (
-    <div className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-semibold ${colorClass}`}>
+    <div className={`inline-flex min-h-10 items-center gap-2 rounded-sm border px-3.5 py-2 text-sm font-semibold ${colorClass}`}>
       <Clock size={16} weight="bold" aria-hidden="true" />
       <span dir="ltr" className="font-mono-tabular">
         {formatCountdown(remainingSeconds)}
@@ -117,20 +120,23 @@ const TimerBadge = ({ expiresAt, remainingSeconds, t }) => {
 };
 
 const PlayerHeaderBar = ({ quiz, attempt, remainingSeconds, answeredCount, totalQuestions, t }) => (
-  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#CCFBF1] pb-5">
+  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-mountain pb-5">
     <div className="min-w-0 flex-1 text-start">
-      <span className="inline-block rounded-md bg-[#CCFBF1] px-2.5 py-0.5 font-mono-tabular text-xs font-semibold text-[#0F766E]">
+      <Badge variant="valley" className="tabular-nums">
         {t('quiz.attemptBadge', { num: attempt.attemptNumber })}
-      </span>
-      <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#0D2E2F]">
-        <bdi>{quiz.title}</bdi>
+      </Badge>
+      <h2
+        dir="auto"
+        className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right"
+      >
+        {quiz.title}
       </h2>
     </div>
 
     <div className="flex flex-wrap items-center gap-3">
-      <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-2 text-xs">
-        <span className="text-[#4A6F70]">{t('quiz.answeredLabel')}: </span>
-        <span dir="ltr" className="font-mono-tabular font-semibold text-[#0D2E2F]">
+      <div className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-mountain bg-recessed px-3 py-2 text-xs">
+        <span className="text-ink-muted">{t('quiz.answeredLabel')}:</span>
+        <span dir="ltr" className="font-mono-tabular font-semibold text-ink">
           {answeredCount}/{totalQuestions}
         </span>
       </div>
@@ -140,22 +146,23 @@ const PlayerHeaderBar = ({ quiz, attempt, remainingSeconds, answeredCount, total
 );
 
 const PlayerSubmitBar = ({ answeredCount, totalQuestions, submitting, onOpenConfirm, t }) => (
-  <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#CCFBF1] pt-5">
-    <p className="text-xs text-[#4A6F70]">
-      <span dir="ltr" className="font-mono-tabular font-semibold text-[#0D2E2F]">
+  <div className="flex flex-wrap items-center justify-between gap-4 border-t border-mountain pt-5">
+    <p className="text-xs text-ink-muted">
+      <span dir="ltr" className="font-mono-tabular font-semibold text-ink">
         {answeredCount}/{totalQuestions}
       </span>{' '}
       {t('quiz.questionsAnsweredSummary')}
     </p>
-    <button
+    <Button
       type="button"
+      variant="default"
       disabled={submitting}
       onClick={onOpenConfirm}
-      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] disabled:opacity-60"
+      className="px-5"
     >
       <PaperPlaneTilt size={16} weight="bold" aria-hidden="true" />
       {submitting ? t('quiz.submittingAttempt') : t('quiz.submitAttemptBtn')}
-    </button>
+    </Button>
   </div>
 );
 

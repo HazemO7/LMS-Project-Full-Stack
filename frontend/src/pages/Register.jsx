@@ -12,7 +12,10 @@ import { useLanguage } from '../context/LanguageContext';
 import { getPasswordRules } from '../utils/passwordRules';
 import { AuthShell } from '../components/AuthShell';
 import { AlertBanner } from '../components/ui/AlertBanner';
+import { Button } from '../components/ui/button';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { PasswordStrengthMeter } from '../components/ui/PasswordStrengthMeter';
 
@@ -29,7 +32,7 @@ export const Register = () => {
     watch,
     formState: { errors, submitCount },
   // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
-  } = useForm({ shouldFocusError: false });
+  } = useForm({ mode: 'onTouched', shouldFocusError: false });
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -71,13 +74,13 @@ export const Register = () => {
       asideBody={t('register.asideBody')}
       asidePoints={[t('register.aside1'), t('register.aside2'), t('register.aside3')]}
     >
-      {error && (
-        <AlertBanner variant="error" className="mb-5" onDismiss={() => setError('')}>
-          {tServer(error)}
-        </AlertBanner>
-      )}
+      <div className="mb-5 space-y-4 empty:hidden">
+        {error && (
+          <AlertBanner variant="error" onDismiss={() => setError('')}>
+            {tServer(error)}
+          </AlertBanner>
+        )}
 
-      <div className="mb-5">
         <FormErrorSummary
           errors={errors}
           submitCount={submitCount}
@@ -91,13 +94,10 @@ export const Register = () => {
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <div>
-          <label
-            htmlFor="register-name"
-            className="mb-1.5 block text-sm font-medium text-[#0D2E2F]"
-          >
+          <Label htmlFor="register-name" className="mb-1.5">
             {t('register.nameLabel')}
-          </label>
-          <input
+          </Label>
+          <Input
             id="register-name"
             type="text"
             autoComplete="name"
@@ -110,27 +110,19 @@ export const Register = () => {
               validate: (value) => value.trim().length >= 3 || t('register.nameMin'),
               maxLength: { value: 50, message: t('register.nameMax') },
             })}
-            className={`min-h-[44px] w-full rounded-lg border px-3.5 py-2.5 text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 focus:outline-none focus:ring-2 ${
-              errors.name
-                ? 'border-[#DC2626] bg-[#FEF2F2]/30 focus:border-[#DC2626] focus:ring-[#DC2626]/20'
-                : 'border-[#99F6E4] bg-[#F0FDFA]/40 focus:border-[#0D9488] focus:bg-white focus:ring-[#0D9488]/20'
-            }`}
           />
           {errors.name && (
-            <p id="register-name-error" className="mt-1.5 text-xs font-medium text-[#DC2626]">
+            <p id="register-name-error" className="mt-1.5 text-xs font-medium text-danger">
               {errors.name.message}
             </p>
           )}
         </div>
 
         <div>
-          <label
-            htmlFor="register-email"
-            className="mb-1.5 block text-sm font-medium text-[#0D2E2F]"
-          >
+          <Label htmlFor="register-email" className="mb-1.5">
             {t('auth.emailLabel')}
-          </label>
-          <input
+          </Label>
+          <Input
             id="register-email"
             type="email"
             dir="ltr"
@@ -139,6 +131,7 @@ export const Register = () => {
             disabled={loading}
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? 'register-email-error' : undefined}
+            className="text-start rtl:placeholder:text-right"
             {...register('email', {
               required: t('auth.emailRequired'),
               pattern: {
@@ -146,14 +139,9 @@ export const Register = () => {
                 message: t('auth.emailInvalid'),
               },
             })}
-            className={`min-h-[44px] w-full rounded-lg border px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 rtl:placeholder:text-right focus:outline-none focus:ring-2 ${
-              errors.email
-                ? 'border-[#DC2626] bg-[#FEF2F2]/30 focus:border-[#DC2626] focus:ring-[#DC2626]/20'
-                : 'border-[#99F6E4] bg-[#F0FDFA]/40 focus:border-[#0D9488] focus:bg-white focus:ring-[#0D9488]/20'
-            }`}
           />
           {errors.email && (
-            <p id="register-email-error" className="mt-1.5 text-xs font-medium text-[#DC2626]">
+            <p id="register-email-error" className="mt-1.5 text-xs font-medium text-danger">
               {errors.email.message}
             </p>
           )}
@@ -177,20 +165,21 @@ export const Register = () => {
           </div>
         </div>
 
-        <button
+        <Button
           type="submit"
+          size="lg"
           disabled={loading}
-          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 disabled:opacity-60"
+          className="w-full"
         >
-          <UserPlus size={17} weight="bold" aria-hidden="true" />
+          <UserPlus size={18} weight="bold" aria-hidden="true" />
           {loading ? t('register.submitting') : t('register.submit')}
-        </button>
+        </Button>
 
-        <p className="text-center text-sm text-[#335C5D]">
+        <p className="text-center text-sm text-ink-secondary">
           {t('register.hasAccount')}{' '}
           <Link
             to="/login"
-            className="inline-block py-1.5 font-semibold text-[#0F766E] hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+            className="inline-flex min-h-11 items-center rounded-xs px-1 font-semibold text-valley-ink underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9"
           >
             {t('register.signInLink')}
           </Link>

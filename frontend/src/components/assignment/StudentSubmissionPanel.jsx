@@ -6,6 +6,7 @@
 import React from 'react';
 import { CheckCircle, Lock, Warning } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Badge } from '../ui/badge';
 import { SubmissionFilesPreview } from './SubmissionFilesPreview';
 import { StudentSubmissionForm } from './StudentSubmissionForm';
 import { useDeadlineClock } from './useStudentSubmission';
@@ -22,15 +23,10 @@ const SubmissionLateRevisionBadges = ({ submission, t }) => {
   return (
     <>
       {submission && submission.isLate && (
-        <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 text-xs font-semibold text-[#DC2626]">
-          {t('submission.lateBadge')}
-        </span>
+        <Badge variant="destructive">{t('submission.lateBadge')}</Badge>
       )}
       {count > 0 && (
-        <span
-          dir="ltr"
-          className="font-mono-tabular rounded-md bg-[#F0FDFA] px-2 py-0.5 text-xs font-medium text-[#335C5D] ring-1 ring-[#CCFBF1]"
-        >
+        <span className="rounded-xs border border-mountain bg-recessed px-2 py-0.5 text-xs font-medium tabular-nums text-ink-secondary">
           {t('submission.revisionCount', { count })}
         </span>
       )}
@@ -43,10 +39,10 @@ const SubmissionHeaderBadges = ({ submission, t }) => {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <h3 className="font-display text-base font-semibold text-[#0D2E2F]">
+      <h3 className="font-display text-base font-semibold text-ink">
         {t('submission.heading')}
       </h3>
-      <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
+      <span className={`inline-flex items-center rounded-xs px-2 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
         {t(statusMeta.key)}
       </span>
       <SubmissionLateRevisionBadges submission={submission} t={t} />
@@ -60,10 +56,10 @@ const SubmissionStatusHeader = ({ submission, lang, t }) => {
     : '';
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CCFBF1] pb-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mountain pb-3">
       <SubmissionHeaderBadges submission={submission} t={t} />
       {submittedAtText && (
-        <span className="text-xs text-[#4A6F70]">
+        <span className="text-xs tabular-nums text-ink-muted">
           {t('submission.lastSubmittedAt', { date: submittedAtText })}
         </span>
       )}
@@ -71,14 +67,14 @@ const SubmissionStatusHeader = ({ submission, lang, t }) => {
   );
 };
 
-const FeedbackQuoteBox = ({ feedback, title, borderClass, titleClass, t }) => {
+const FeedbackQuoteBox = ({ feedback, title, dividerClass, titleClass, t }) => {
   if (!feedback) return null;
   return (
-    <div className={`mt-3 rounded-lg border bg-white/90 p-3 ${borderClass}`}>
+    <div className={`mt-3 border-t pt-3 ${dividerClass}`}>
       <p className={`text-xs font-semibold ${titleClass}`}>
         {title || t('submission.instructorFeedbackLabel')}
       </p>
-      <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm text-[#0D2E2F]">
+      <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink ltr:text-left rtl:text-right">
         {feedback}
       </p>
     </div>
@@ -91,24 +87,24 @@ const GradedOutcomeCard = ({ submission, maxPoints, lang, t }) => {
   const gradedAtText = submission.gradedAt ? formatAssignmentDate(submission.gradedAt, lang) : '';
 
   return (
-    <div className="rounded-xl border border-[#6EE7B7] bg-[#ECFDF5] p-4 text-start">
+    <div className="rounded-sm border border-success-border bg-success-bg p-4 text-start">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[#065F46]">
+        <div className="flex items-center gap-2 text-sm font-semibold text-success">
           <CheckCircle size={18} weight="fill" aria-hidden="true" />
           <span>{t('submission.gradedBannerTitle')}</span>
         </div>
-        <span dir="ltr" className="font-mono-tabular text-lg font-bold text-[#065F46]">
+        <span dir="ltr" className="font-mono-tabular text-lg font-bold text-success">
           {submission.score ?? 0}/{maxPoints}
         </span>
       </div>
-      <p className="mt-1.5 text-xs text-[#047857]">
+      <p className="mt-1.5 text-xs tabular-nums text-success/90">
         {t('grading.gradedByLabel', { name: graderName })}
         {gradedAtText ? ` · ${gradedAtText}` : ''}
       </p>
       <FeedbackQuoteBox
         feedback={submission.feedback}
-        borderClass="border-[#A7F3D0]"
-        titleClass="text-[#065F46]"
+        dividerClass="border-success-border/60"
+        titleClass="text-success"
         t={t}
       />
     </div>
@@ -116,31 +112,31 @@ const GradedOutcomeCard = ({ submission, maxPoints, lang, t }) => {
 };
 
 const ResubmitRequestedCard = ({ feedback, t }) => (
-  <div className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] p-4 text-start">
-    <div className="flex items-center gap-2 text-sm font-semibold text-[#92400E]">
+  <div className="rounded-sm border border-warning-border bg-warning-bg p-4 text-start">
+    <div className="flex items-center gap-2 text-sm font-semibold text-warning">
       <Warning size={18} weight="fill" aria-hidden="true" />
       <span>{t('submission.resubmitBannerTitle')}</span>
     </div>
-    <p className="mt-1 text-xs text-[#92400E]">{t('submission.resubmitBypassNote')}</p>
+    <p className="mt-1 text-xs text-warning/90">{t('submission.resubmitBypassNote')}</p>
     <FeedbackQuoteBox
       feedback={feedback}
-      borderClass="border-[#FDE68A]"
-      titleClass="text-[#92400E]"
+      dividerClass="border-warning-border/60"
+      titleClass="text-warning"
       t={t}
     />
   </div>
 );
 
 const PreviousFeedbackCard = ({ feedback, t }) => (
-  <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-3.5 text-start">
-    <p className="text-xs font-semibold text-[#0F766E]">{t('submission.previousFeedbackLabel')}</p>
-    <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm text-[#0D2E2F]">
+  <div className="rounded-sm border border-mountain bg-recessed p-3.5 text-start">
+    <p className="text-xs font-semibold text-valley-ink">{t('submission.previousFeedbackLabel')}</p>
+    <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink ltr:text-left rtl:text-right">
       {feedback}
     </p>
   </div>
 );
 
-// Show the yellow action card while awaiting resubmission, and retain the previous note
+// Show the warning action card while awaiting resubmission, and retain the previous note
 // after the student submits a new revision so they can verify they addressed the feedback.
 const ResubmitFeedbackBanner = ({ submission, t }) => {
   if (submission?.status === 'resubmit_requested') {
@@ -215,7 +211,7 @@ export const StudentSubmissionPanel = ({
   const formKey = buildSubmissionFormKey(assignment, submission);
 
   return (
-    <div className="space-y-4 rounded-2xl border border-[#99F6E4] bg-[#F0FDFA]/30 p-5">
+    <div className="space-y-4 rounded-sm border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
       <SubmissionStatusHeader submission={submission} lang={lang} t={t} />
 
       <GradedOutcomeCard

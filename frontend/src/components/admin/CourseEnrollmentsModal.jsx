@@ -5,6 +5,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Trash, UserPlus } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { adminAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -51,29 +53,35 @@ const EnrollmentListItem = ({ item, removingUserIds, onUnenroll, t }) => {
   return (
     <li className="flex items-center justify-between gap-3 px-4 py-2.5">
       <div className="min-w-0 text-start">
-        <p className="truncate text-sm font-medium text-[#0D2E2F]">{student?.name || uid}</p>
-        <p className="truncate text-xs text-[#4A6F70]">
-          <bdi dir="ltr">{student?.email}</bdi>
+        <p dir="auto" className="truncate text-sm font-medium text-ink ltr:text-left rtl:text-right">
+          {student?.name || uid || t('admin.deletedActor')}
         </p>
+        {student?.email && (
+          <p className="truncate text-xs text-ink-muted">
+            <bdi dir="ltr" className="font-mono-tabular">{student.email}</bdi>
+          </p>
+        )}
       </div>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon"
         disabled={removingUserIds.has(uid)}
         onClick={() => onUnenroll(uid, item._id)}
         aria-label={t('admin.unenrollAria')}
-        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-2 text-[#4A6F70] hover:bg-[#FEF2F2] hover:text-[#DC2626] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] disabled:cursor-not-allowed disabled:opacity-40"
+        className="text-ink-muted hover:bg-danger-bg hover:text-danger focus-visible:outline-danger sm:h-9 sm:w-9"
       >
         <Trash size={16} aria-hidden="true" />
-      </button>
+      </Button>
     </li>
   );
 };
 
 const EnrollmentList = ({ loading, enrollments, removingUserIds, onUnenroll, t }) => {
-  if (loading) return <p className="p-4 text-center text-sm text-[#52797A]">{t('common.loading')}</p>;
-  if (enrollments.length === 0) return <p className="p-4 text-center text-sm text-[#52797A]">{t('admin.noEnrollments')}</p>;
+  if (loading) return <p className="p-4 text-center text-sm text-ink-muted">{t('common.loading')}</p>;
+  if (enrollments.length === 0) return <p className="p-4 text-center text-sm text-ink-muted">{t('admin.noEnrollments')}</p>;
   return (
-    <ul className="divide-y divide-[#CCFBF1]">
+    <ul className="divide-y divide-mountain">
       {enrollments.map((item) => (
         <EnrollmentListItem
           key={item._id}
@@ -173,26 +181,25 @@ const CourseEnrollmentsBody = ({ course, onChanged, t, tServer }) => {
     <div className="space-y-4">
       {state.error && <AlertBanner variant="error">{tServer(state.error)}</AlertBanner>}
       <form onSubmit={state.handleEnroll} className="flex flex-col gap-2 sm:flex-row">
-        <input
+        <Input
           type="email"
-          dir="ltr"
+          dir={state.email ? 'ltr' : undefined}
           required
           aria-label={t('admin.enrollEmailAria')}
           value={state.email}
           onChange={(e) => state.setEmail(e.target.value)}
           placeholder={t('admin.enrollEmailPh')}
-          className="min-h-[44px] flex-1 rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 rtl:placeholder:text-right focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
+          className="flex-1 text-start rtl:placeholder:text-right"
         />
-        <button
+        <Button
           type="submit"
           disabled={state.adding || state.loading}
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
         >
           <UserPlus size={15} weight="bold" aria-hidden="true" />
           {state.adding ? t('common.saving') : t('admin.enrollStudentBtn')}
-        </button>
+        </Button>
       </form>
-      <div className="max-h-72 overflow-y-auto rounded-xl border border-[#CCFBF1]">
+      <div className="max-h-72 overflow-y-auto rounded-sm border border-mountain bg-surface">
         <EnrollmentList
           loading={state.loading}
           enrollments={state.enrollments}

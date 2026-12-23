@@ -4,6 +4,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { LessonResourcesEditor, MarkdownNotesField } from './media/LessonResourcesEditor';
 import {
   buildLessonForm,
@@ -17,60 +20,54 @@ import { getAssetId } from './media/mediaFormatters';
 import { filesAPI, lessonsAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
-const INPUT_CLASS =
-  'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
-
 const ModalFormFooter = ({ onHide, loading, disabled = false, submitLabel, t }) => (
-  <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-    <button
+  <div className="flex flex-wrap justify-end gap-3 border-t border-mountain pt-4">
+    <Button
       type="button"
+      variant="outline"
       onClick={onHide}
       disabled={loading || disabled}
-      className="inline-flex min-h-[44px] items-center rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA] disabled:opacity-60"
     >
       {t('common.cancel')}
-    </button>
-    <button
+    </Button>
+    <Button
       type="submit"
       disabled={loading || disabled}
-      className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
     >
       {loading ? t('common.saving') : submitLabel}
-    </button>
+    </Button>
   </div>
 );
 
 const EditLessonBasicFields = ({ formData, loading, onFieldChange, t }) => (
   <>
     <div>
-      <label htmlFor="edit-lesson-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="edit-lesson-title" className="mb-1.5">
         {t('modal.lessonTitleLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="edit-lesson-title"
         type="text"
-        dir="auto"
+        dir={formData.title ? 'auto' : undefined}
         required
         disabled={loading}
         value={formData.title}
         onChange={(e) => onFieldChange('title', e.target.value)}
-        className={`min-h-[44px] ${INPUT_CLASS}`}
       />
     </div>
 
     <div>
-      <label htmlFor="edit-lesson-desc" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="edit-lesson-desc" className="mb-1.5">
         {t('modal.lessonDescLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="edit-lesson-desc"
         type="text"
-        dir="auto"
+        dir={formData.description ? 'auto' : undefined}
         required
         disabled={loading}
         value={formData.description}
         onChange={(e) => onFieldChange('description', e.target.value)}
-        className={`min-h-[44px] ${INPUT_CLASS}`}
       />
     </div>
   </>

@@ -6,6 +6,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle, Funnel } from '@phosphor-icons/react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Pagination } from '../ui/Pagination';
 import { buildSubmissionDeepLink, formatStudioDate } from './instructorHelpers';
@@ -21,9 +24,9 @@ const splitTemplate = (template) => {
 const RevisionLabel = ({ count, t }) => {
   const { prefix, suffix } = splitTemplate(t('submission.revisionCount', { count: TOKEN_SENTINEL }));
   return (
-    <span className="text-xs text-[#4A6F70]">
+    <span className="text-xs text-ink-muted">
       {prefix}
-      <span dir="ltr" className="font-mono-tabular font-medium">
+      <span dir="ltr" className="font-mono-tabular font-medium text-ink-secondary">
         {count}
       </span>
       {suffix}
@@ -38,7 +41,7 @@ const isStudentSuspended = (student) => student?.isActive === false;
 const StudentEmail = ({ email }) => {
   if (!email) return null;
   return (
-    <p className="mt-0.5 text-xs text-[#4A6F70]">
+    <p className="mt-0.5 text-xs text-ink-muted">
       <bdi dir="ltr" className="font-mono-tabular">
         {email}
       </bdi>
@@ -49,13 +52,11 @@ const StudentEmail = ({ email }) => {
 const StudentIdentity = ({ student, t }) => (
   <div className="text-start">
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="font-semibold text-[#0D2E2F]">
-        <bdi>{getStudentName(student, t)}</bdi>
+      <span dir="auto" className="font-semibold text-ink ltr:text-left rtl:text-right">
+        {getStudentName(student, t)}
       </span>
       {isStudentSuspended(student) && (
-        <span className="rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[11px] font-semibold text-[#991B1B] ring-1 ring-[#FECACA]">
-          {t('grading.suspendedBadge')}
-        </span>
+        <Badge variant="destructive">{t('grading.suspendedBadge')}</Badge>
       )}
     </div>
     <StudentEmail email={student?.email} />
@@ -64,14 +65,14 @@ const StudentIdentity = ({ student, t }) => (
 
 const CourseAssignmentInfo = ({ item, t }) => (
   <div className="text-start">
-    <p className="text-xs font-medium text-[#0F766E]">
-      <bdi>{item.course?.title}</bdi>
+    <p dir="auto" className="text-xs font-medium text-valley-ink ltr:text-left rtl:text-right">
+      {item.course?.title}
     </p>
-    <p className="mt-0.5 font-medium text-[#0D2E2F]">
-      <bdi>{item.assignment?.title}</bdi>
+    <p dir="auto" className="mt-0.5 font-medium text-ink ltr:text-left rtl:text-right">
+      {item.assignment?.title}
     </p>
-    <p className="mt-0.5 text-xs text-[#4A6F70]">
-      <span dir="ltr" className="font-mono-tabular font-medium">
+    <p className="mt-0.5 text-xs text-ink-muted">
+      <span dir="ltr" className="font-mono-tabular font-medium text-ink-secondary">
         {item.assignment?.maxPoints ?? 0}
       </span>{' '}
       {t('quiz.pointsUnit')}
@@ -81,15 +82,13 @@ const CourseAssignmentInfo = ({ item, t }) => (
 
 const SubmittedInfo = ({ item, lang, t }) => (
   <div className="space-y-1 text-start">
-    <p dir="ltr" className="w-fit font-mono-tabular text-xs font-medium text-[#0D2E2F]">
+    <p dir="auto" className="w-fit text-xs font-medium text-ink tabular-nums">
       {formatStudioDate(item.submittedAt, lang)}
     </p>
     <div className="flex flex-wrap items-center gap-1.5">
       <RevisionLabel count={item.submissionCount ?? 1} t={t} />
       {item.isLate === true && (
-        <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-semibold text-[#92400E] ring-1 ring-[#FDE68A]">
-          {t('submission.lateBadge')}
-        </span>
+        <Badge variant="warning">{t('submission.lateBadge')}</Badge>
       )}
     </div>
   </div>
@@ -102,24 +101,27 @@ const GradeDeepLink = ({ item, mobile = false, t }) => {
     assignmentId: item.assignment?._id,
     submissionId: item.submissionId,
   });
-  const sizeClass = mobile ? 'min-h-[44px] w-full justify-center px-4 py-2' : 'min-h-[38px] px-3.5 py-1.5';
 
   return (
-    <Link
-      to={to}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F766E] text-xs font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${sizeClass}`}
+    <Button
+      asChild
+      variant="secondary"
+      size={mobile ? 'default' : 'sm'}
+      className={mobile ? 'w-full justify-center' : ''}
     >
-      {t('instructor.gradeNowCta')}
-      <ArrowRight size={14} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
-    </Link>
+      <Link to={to}>
+        {t('instructor.gradeNowCta')}
+        <ArrowRight size={14} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
+      </Link>
+    </Button>
   );
 };
 
 const InboxSkeleton = ({ t }) => (
-  <div role="status" aria-busy="true" aria-label={t('common.loading')}>
+  <div role="status" aria-busy="true" aria-label={t('common.loading')} className="min-h-[188px]">
     <div className="hidden overflow-x-auto md:block">
       <table className="w-full border-collapse text-start text-sm">
-        <thead className="border-b border-[#CCFBF1] bg-[#F0FDFA] text-xs font-semibold text-[#0F766E]">
+        <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
           <tr>
             <th className="py-3 ps-4 pe-3 text-start">{t('instructor.colStudent')}</th>
             <th className="px-3 py-3 text-start">{t('instructor.colCourseAssignment')}</th>
@@ -127,34 +129,34 @@ const InboxSkeleton = ({ t }) => (
             <th className="py-3 ps-3 pe-4 text-end">{t('instructor.colAction')}</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#CCFBF1]">
-          {[1, 2, 3].map((row) => (
-            <tr key={row} className="animate-pulse">
+        <tbody className="divide-y divide-mountain">
+          {[1, 2].map((row) => (
+            <tr key={row}>
               <td className="py-3.5 ps-4 pe-3">
-                <div className="h-4 w-32 rounded bg-[#CCFBF1]" />
-                <div className="mt-1.5 h-3 w-44 rounded bg-[#E6F7F5]" />
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="mt-1.5 h-3 w-44" />
               </td>
               <td className="px-3 py-3.5">
-                <div className="h-3 w-28 rounded bg-[#E6F7F5]" />
-                <div className="mt-1.5 h-4 w-44 rounded bg-[#CCFBF1]" />
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="mt-1.5 h-4 w-44" />
               </td>
               <td className="px-3 py-3.5">
-                <div className="h-4 w-32 rounded bg-[#CCFBF1]" />
+                <Skeleton className="h-4 w-32" />
               </td>
               <td className="py-3.5 ps-3 pe-4 text-end">
-                <div className="ms-auto h-9 w-24 rounded-lg bg-[#CCFBF1]" />
+                <Skeleton className="ms-auto h-9 w-24" />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
-    <ul className="divide-y divide-[#CCFBF1] md:hidden">
-      {[1, 2, 3].map((row) => (
-        <li key={row} className="animate-pulse space-y-2.5 p-4">
-          <div className="h-4 w-36 rounded bg-[#CCFBF1]" />
-          <div className="h-3 w-48 rounded bg-[#E6F7F5]" />
-          <div className="h-10 w-full rounded-lg bg-[#CCFBF1]" />
+    <ul className="divide-y divide-mountain md:hidden">
+      {[1, 2].map((row) => (
+        <li key={row} className="space-y-2.5 p-4">
+          <Skeleton className="h-4 w-36" />
+          <Skeleton className="h-3 w-48" />
+          <Skeleton className="h-11 w-full" />
         </li>
       ))}
     </ul>
@@ -162,24 +164,25 @@ const InboxSkeleton = ({ t }) => (
 );
 
 const InboxEmptyState = ({ hasCourseFilter, onClearFilter, t }) => (
-  <div className="p-8 text-center">
-    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#D1FAE5] text-[#065F46]">
+  <div className="flex min-h-[188px] flex-col items-center justify-center p-8 text-center">
+    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-sm border border-success-border bg-success-bg text-success">
       <CheckCircle size={22} weight="duotone" aria-hidden="true" />
     </div>
-    <h3 className="mt-3 font-display text-base font-semibold text-[#0D2E2F]">
+    <h3 className="mt-3 font-display text-base font-semibold text-ink">
       {t('instructor.inboxEmptyTitle')}
     </h3>
-    <p className="mx-auto mt-1 max-w-md text-sm text-[#335C5D]">
+    <p className="mx-auto mt-1 max-w-md text-sm text-ink-secondary">
       {hasCourseFilter ? t('instructor.inboxFilteredEmptyBody') : t('instructor.inboxEmptyBody')}
     </p>
     {hasCourseFilter && (
-      <button
+      <Button
         type="button"
+        variant="outline"
         onClick={onClearFilter}
-        className="mt-4 inline-flex min-h-[40px] items-center rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0D2E2F] hover:bg-[#0D9488]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+        className="mt-4"
       >
         {t('instructor.inboxClearCourseFilter')}
-      </button>
+      </Button>
     )}
   </div>
 );
@@ -191,13 +194,9 @@ const InboxContent = ({ loading, error, items, hasCourseFilter, onRetry, onClear
         <AlertBanner variant="error">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{tServer(error)}</span>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="inline-flex min-h-[36px] items-center rounded-lg border border-[#FECACA] bg-white px-3 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={onRetry} className="border-danger-border text-danger hover:bg-danger-bg">
               {t('common.retry')}
-            </button>
+            </Button>
           </div>
         </AlertBanner>
       </div>
@@ -212,7 +211,7 @@ const InboxContent = ({ loading, error, items, hasCourseFilter, onRetry, onClear
     <>
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full border-collapse text-start text-sm">
-          <thead className="border-b border-[#CCFBF1] bg-[#F0FDFA] text-xs font-semibold text-[#0F766E]">
+          <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
             <tr>
               <th className="py-3 ps-4 pe-3 text-start">{t('instructor.colStudent')}</th>
               <th className="px-3 py-3 text-start">{t('instructor.colCourseAssignment')}</th>
@@ -220,9 +219,9 @@ const InboxContent = ({ loading, error, items, hasCourseFilter, onRetry, onClear
               <th className="py-3 ps-3 pe-4 text-end">{t('instructor.colAction')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#CCFBF1]">
+          <tbody className="divide-y divide-mountain">
             {items.map((item) => (
-              <tr key={item.submissionId} className="transition-colors hover:bg-[#0D9488]/10">
+              <tr key={item.submissionId} className="transition-colors hover:bg-elevated/65">
                 <td className="py-3.5 ps-4 pe-3 align-top">
                   <StudentIdentity student={item.student} t={t} />
                 </td>
@@ -241,7 +240,7 @@ const InboxContent = ({ loading, error, items, hasCourseFilter, onRetry, onClear
         </table>
       </div>
 
-      <ul className="divide-y divide-[#CCFBF1] md:hidden">
+      <ul className="divide-y divide-mountain md:hidden">
         {items.map((item) => (
           <li key={item.submissionId} className="space-y-3 p-4">
             <StudentIdentity student={item.student} t={t} />
@@ -299,25 +298,25 @@ export const PendingGradingInbox = ({
     <section aria-labelledby="studio-inbox-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="text-start">
-          <h2 id="studio-inbox-heading" className="font-display text-xl font-bold text-[#0D2E2F]">
+          <h2 id="studio-inbox-heading" className="font-display text-xl font-bold text-ink">
             {t('instructor.inboxHeading')}
           </h2>
-          <p className="mt-0.5 text-sm text-[#335C5D]">{t('instructor.inboxSubtitle')}</p>
+          <p className="mt-0.5 text-sm text-ink-secondary">{t('instructor.inboxSubtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor="studio-inbox-course-filter"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#335C5D]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary"
           >
-            <Funnel size={14} weight="duotone" aria-hidden="true" className="text-[#0D9488]" />
+            <Funnel size={14} weight="duotone" aria-hidden="true" className="text-ink-muted" />
             <span>{t('instructor.inboxCourseFilterLabel')}</span>
           </label>
           <select
             id="studio-inbox-course-filter"
             value={courseFilter}
             onChange={(e) => onCourseFilterChange(e.target.value)}
-            className="min-h-[40px] max-w-[16rem] rounded-lg border border-[#99F6E4] bg-white py-1.5 ps-3 pe-8 text-xs font-medium text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/25"
+            className="min-h-11 max-w-[16rem] rounded-sm border border-strong bg-surface py-1.5 ps-3 pe-8 text-xs font-medium text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25"
           >
             <option value="">{t('instructor.inboxAllCourses')}</option>
             {courseOptions.map((opt) => (
@@ -329,7 +328,7 @@ export const PendingGradingInbox = ({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-white shadow-xs">
+      <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
         <InboxContent
           loading={loading}
           error={error}

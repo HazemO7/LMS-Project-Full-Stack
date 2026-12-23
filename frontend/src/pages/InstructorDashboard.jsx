@@ -8,7 +8,10 @@ import { Link } from 'react-router-dom';
 import { ArrowsClockwise, ChalkboardTeacher, Plus } from '@phosphor-icons/react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { isAdminOrSuper } from '../utils/roleUtils';
+import { getRoleBadgeClass, isAdminOrSuper } from '../utils/roleUtils';
+import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { InstructorKpiGrid } from '../components/instructor/InstructorKpiGrid';
 import { PendingGradingInbox } from '../components/instructor/PendingGradingInbox';
 import { InstructorCoursesPanel } from '../components/instructor/InstructorCoursesPanel';
@@ -25,24 +28,24 @@ import { useInstructorDashboard } from '../components/instructor/useInstructorDa
 const ScopeToggle = ({ scope, onScopeChange, t }) => {
   const mineClass =
     scope === 'mine'
-      ? 'bg-[#F59E0B] text-[#0B3B3C] font-bold'
-      : 'text-[#CCFBF1] hover:bg-[#1E6466]/60 hover:text-white';
+      ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
+      : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
   const allClass =
     scope === 'all'
-      ? 'bg-[#F59E0B] text-[#0B3B3C] font-bold'
-      : 'text-[#CCFBF1] hover:bg-[#1E6466]/60 hover:text-white';
+      ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
+      : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
 
   return (
     <div
       role="group"
       aria-label={t('instructor.scopeAria')}
-      className="inline-flex rounded-lg border border-[#1E6466] bg-[#114B4D] p-1"
+      className="inline-flex rounded-sm border border-mountain bg-recessed p-1"
     >
       <button
         type="button"
         aria-pressed={scope === 'mine'}
         onClick={() => onScopeChange('mine')}
-        className={`inline-flex min-h-[38px] items-center rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24] ${mineClass}`}
+        className={`inline-flex min-h-11 items-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9 ${mineClass}`}
       >
         {t('instructor.scopeMine')}
       </button>
@@ -50,7 +53,7 @@ const ScopeToggle = ({ scope, onScopeChange, t }) => {
         type="button"
         aria-pressed={scope === 'all'}
         onClick={() => onScopeChange('all')}
-        className={`inline-flex min-h-[38px] items-center rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24] ${allClass}`}
+        className={`inline-flex min-h-11 items-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9 ${allClass}`}
       >
         {t('instructor.scopeAll')}
       </button>
@@ -59,7 +62,7 @@ const ScopeToggle = ({ scope, onScopeChange, t }) => {
 };
 
 /**
- * Renders the studio hero header with role badge, optional scope toggle, refresh, and create CTA.
+ * Renders the studio architectural header with role badge, optional scope toggle, refresh, and create CTA.
  * @param {Object} props
  * @param {string} [props.callerRole] - Authenticated user's role key.
  * @param {boolean} props.canUseAllScope - Whether the caller can inspect all platform courses.
@@ -70,57 +73,59 @@ const ScopeToggle = ({ scope, onScopeChange, t }) => {
  * @param {Function} props.t - Translation function.
  * @returns {JSX.Element} Instructor studio header section.
  */
-const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, isRefreshing, onRefresh, t }) => (
-  <section className="ocean-grid-bg border-b border-[#1E6466] text-white">
-    <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="flex items-center gap-3.5">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#114B4D] text-[#F59E0B] ring-1 ring-[#F59E0B]/40">
-          <ChalkboardTeacher size={28} weight="duotone" aria-hidden="true" />
-        </div>
-        <div className="text-start">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              {t('instructor.title')}
-            </h1>
-            <span className="rounded-md bg-[#F59E0B] px-2 py-0.5 text-xs font-bold text-[#0B3B3C]">
-              {t(`role.${callerRole || 'instructor'}`)}
-            </span>
+const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, isRefreshing, onRefresh, t }) => {
+  const roleKey = callerRole || 'instructor';
+  return (
+    <section className="border-b border-mountain bg-surface">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink">
+            <ChalkboardTeacher size={26} weight="duotone" aria-hidden="true" />
           </div>
-          <p className="mt-1 text-sm text-[#CCFBF1]/85">
-            {canUseAllScope ? t('instructor.adminSubtitle') : t('instructor.subtitle')}
-          </p>
+          <div className="text-start">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                {t('instructor.title')}
+              </h1>
+              <Badge className={cn('border-0 ring-1', getRoleBadgeClass(roleKey))}>
+                {t(`role.${roleKey}`)}
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm text-ink-secondary">
+              {canUseAllScope ? t('instructor.adminSubtitle') : t('instructor.subtitle')}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {canUseAllScope && (
+            <ScopeToggle scope={scope} onScopeChange={onScopeChange} t={t} />
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+          >
+            <ArrowsClockwise
+              size={16}
+              weight="bold"
+              aria-hidden="true"
+              className={isRefreshing ? 'animate-spin' : ''}
+            />
+            {t('instructor.refreshBtn')}
+          </Button>
+          <Button asChild>
+            <Link to="/course/new">
+              <Plus size={16} weight="bold" aria-hidden="true" />
+              {t('nav.createCourse')}
+            </Link>
+          </Button>
         </div>
       </div>
-
-      <div className="flex flex-wrap items-center gap-2.5">
-        {canUseAllScope && (
-          <ScopeToggle scope={scope} onScopeChange={onScopeChange} t={t} />
-        )}
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isRefreshing}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#1E6466] bg-[#114B4D] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E6466] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24] disabled:cursor-not-allowed disabled:opacity-65"
-        >
-          <ArrowsClockwise
-            size={16}
-            weight="bold"
-            aria-hidden="true"
-            className={isRefreshing ? 'animate-spin' : ''}
-          />
-          {t('instructor.refreshBtn')}
-        </button>
-        <Link
-          to="/course/new"
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#F59E0B] px-4 py-2 text-sm font-bold text-[#0B3B3C] transition-colors hover:bg-[#FBBF24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24]"
-        >
-          <Plus size={16} weight="bold" aria-hidden="true" />
-          {t('nav.createCourse')}
-        </Link>
-      </div>
-    </div>
-  </section>
-);
+    </section>
+  );
+};
 
 /**
  * Safely extracts KPI, course, and pagination fields from the dashboard payload.

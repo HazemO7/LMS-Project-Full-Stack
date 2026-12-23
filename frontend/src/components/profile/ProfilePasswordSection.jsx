@@ -9,6 +9,7 @@ import { authAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 import { getPasswordRules } from '../../utils/passwordRules';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '../ui/button';
 import { FormErrorSummary } from '../ui/FormErrorSummary';
 import { PasswordInput } from '../ui/PasswordInput';
 import { PasswordStrengthMeter } from '../ui/PasswordStrengthMeter';
@@ -20,7 +21,7 @@ const PASSWORD_FIELD_MAP = {
 };
 
 const PasswordStatusAlerts = ({ passwordError, passwordSuccess, errors, submitCount, onDismissError, tServer }) => (
-  <div className="mt-4 space-y-3">
+  <div className="mt-4 space-y-3 empty:hidden">
     {passwordError && (
       <AlertBanner variant="error" onDismiss={onDismissError}>
         {tServer(passwordError)}
@@ -31,7 +32,7 @@ const PasswordStatusAlerts = ({ passwordError, passwordSuccess, errors, submitCo
   </div>
 );
 
-const PasswordFieldsForm = ({ onSubmit, register, errors, passwordSaving, watchedNewPassword, t }) => (
+const PasswordFieldsForm = ({ onSubmit, register, errors, passwordSaving, watchedNewPassword, mustRotatePw, t }) => (
   <form onSubmit={onSubmit} noValidate className="mt-5 space-y-4">
     <PasswordInput
       id="current-password"
@@ -72,14 +73,15 @@ const PasswordFieldsForm = ({ onSubmit, register, errors, passwordSaving, watche
       hideLabel={t('auth.hidePassword')}
     />
 
-    <button
+    <Button
       type="submit"
+      variant={mustRotatePw ? 'default' : 'ink'}
       disabled={passwordSaving}
-      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B3B3C] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#114B4D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 disabled:opacity-60"
+      className="w-full"
     >
-      <Key size={16} weight="bold" aria-hidden="true" className="text-[#F59E0B]" />
+      <Key size={16} weight="bold" aria-hidden="true" />
       {passwordSaving ? t('profile.updatingPw') : t('profile.updatePwBtn')}
-    </button>
+    </Button>
   </form>
 );
 
@@ -105,7 +107,7 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
     reset: resetPasswordForm,
     formState: { errors, submitCount },
   // Disable RHF auto-focus so FormErrorSummary owns focus placement on validation failure.
-  } = useForm({ shouldFocusError: false });
+  } = useForm({ mode: 'onTouched', shouldFocusError: false });
 
   const handlePasswordSubmit = async (data) => {
     setPasswordSaving(true);
@@ -130,32 +132,33 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
   return (
     <section
       aria-labelledby="profile-password-heading"
-      className={`overflow-hidden rounded-2xl border border-[#99F6E4] border-t-4 border-t-[#D97706] bg-white shadow-xs lg:col-span-6 ${
-        mustRotatePw ? 'order-first lg:order-none' : ''
+      className={`rounded-sm border bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6 ${
+        mustRotatePw
+          ? 'order-first border-warning-border ring-1 ring-warning-border lg:order-none'
+          : 'border-mountain'
       }`}
     >
-      <div className="p-6 sm:p-7">
-        <h2 id="profile-password-heading" className="font-display text-lg font-semibold text-[#0D2E2F]">
-          {t('profile.securityTitle')}
-        </h2>
-        <p className="mt-1 text-xs text-[#335C5D]">{t('profile.securityNote')}</p>
-        <PasswordStatusAlerts
-          passwordError={passwordError}
-          passwordSuccess={passwordSuccess}
-          errors={errors}
-          submitCount={submitCount}
-          onDismissError={() => setPasswordError('')}
-          tServer={tServer}
-        />
-        <PasswordFieldsForm
-          onSubmit={handleSubmit(handlePasswordSubmit)}
-          register={register}
-          errors={errors}
-          passwordSaving={passwordSaving}
-          watchedNewPassword={watch('newPassword', '')}
-          t={t}
-        />
-      </div>
+      <h2 id="profile-password-heading" className="font-display text-lg font-semibold text-ink">
+        {t('profile.securityTitle')}
+      </h2>
+      <p className="mt-1 text-xs text-ink-secondary">{t('profile.securityNote')}</p>
+      <PasswordStatusAlerts
+        passwordError={passwordError}
+        passwordSuccess={passwordSuccess}
+        errors={errors}
+        submitCount={submitCount}
+        onDismissError={() => setPasswordError('')}
+        tServer={tServer}
+      />
+      <PasswordFieldsForm
+        onSubmit={handleSubmit(handlePasswordSubmit)}
+        register={register}
+        errors={errors}
+        passwordSaving={passwordSaving}
+        watchedNewPassword={watch('newPassword', '')}
+        mustRotatePw={mustRotatePw}
+        t={t}
+      />
     </section>
   );
 };

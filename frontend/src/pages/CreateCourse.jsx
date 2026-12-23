@@ -13,18 +13,22 @@ import { useToast } from '../context/ToastContext';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
+import { Textarea } from '@/components/ui/textarea';
 
 /**
- * Builds Tailwind classes for course form inputs based on validation error state.
+ * Builds Tailwind classes for native select controls matching the Folded Sheet Input token styling.
  * @param {boolean} hasError - Whether the field failed validation.
- * @param {string} [extraClass=''] - Optional extra utility classes.
  * @returns {string} Combined class string.
  */
-const getCourseInputClass = (hasError, extraClass = '') => {
+const getCourseSelectClass = (hasError) => {
   const stateClass = hasError
-    ? 'border-[#DC2626] bg-[#FEF2F2]/30 focus:border-[#DC2626] focus:ring-[#DC2626]/20'
-    : 'border-[#99F6E4] bg-[#F0FDFA]/40 focus:border-[#0D9488] focus:bg-white focus:ring-[#0D9488]/20';
-  return `w-full rounded-lg border px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] placeholder:text-[#4A6F70]/75 focus:outline-none focus:ring-2 ${extraClass} ${stateClass}`;
+    ? 'border-danger bg-danger-bg/40 focus-visible:border-danger focus-visible:ring-danger/25'
+    : 'border-strong bg-surface focus-visible:border-valley-ink focus-visible:ring-valley-ink/25';
+  return `min-h-11 w-full rounded-sm border px-3.5 py-2 text-start text-sm text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60 ${stateClass}`;
 };
 
 /**
@@ -45,7 +49,7 @@ const CreateCourseTopBar = ({ t }) => (
     />
     <Link
       to="/courses"
-      className="inline-flex items-center gap-1.5 py-1.5 text-xs font-medium text-[#0F766E] hover:text-[#D97706] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+      className="inline-flex min-h-9 items-center gap-1.5 py-1 text-xs font-medium text-valley-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink"
     >
       <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
       {t('createCourse.back')}
@@ -54,21 +58,21 @@ const CreateCourseTopBar = ({ t }) => (
 );
 
 /**
- * Renders the icon, heading, and subtitle for the course creation card.
+ * Renders the icon, heading, and subtitle for the course creation sheet.
  * @param {Object} props
  * @param {Function} props.t - Translation function.
  * @returns {JSX.Element} Card header.
  */
 const CreateCourseCardHeader = ({ t }) => (
-  <div className="flex items-start gap-3.5 border-b border-[#CCFBF1] pb-6">
-    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#CCFBF1] text-[#0F766E]">
+  <div className="flex items-start gap-3.5 border-b border-mountain pb-6">
+    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink">
       <BookBookmark size={22} weight="duotone" aria-hidden="true" />
     </div>
     <div>
-      <h1 className="font-display text-2xl font-bold tracking-tight text-[#0D2E2F]">
+      <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
         {t('createCourse.title')}
       </h1>
-      <p className="mt-1 text-sm text-[#335C5D]">{t('createCourse.subtitle')}</p>
+      <p className="mt-1 text-sm text-ink-secondary">{t('createCourse.subtitle')}</p>
     </div>
   </div>
 );
@@ -85,12 +89,12 @@ const CreateCourseCardHeader = ({ t }) => (
  */
 const CourseFormField = ({ id, errorId, label, error, children }) => (
   <div>
-    <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+    <Label htmlFor={id} className="mb-1.5">
       {label}
-    </label>
+    </Label>
     {children}
     {error && (
-      <p id={errorId} className="mt-1.5 text-xs font-medium text-[#DC2626]">
+      <p id={errorId} className="mt-1.5 text-xs font-medium text-danger">
         {error.message}
       </p>
     )}
@@ -108,25 +112,27 @@ const CourseFormField = ({ id, errorId, label, error, children }) => (
  * @returns {JSX.Element} Cover preview card.
  */
 const CoverPreviewCard = ({ previewUrl, fileName, loading, onRemove, t }) => (
-  <div className="overflow-hidden rounded-xl border border-[#99F6E4] bg-[#F0FDFA]">
+  <div className="overflow-hidden rounded-sm border border-mountain bg-recessed">
     <img
       src={previewUrl}
       alt={fileName || t('createCourse.coverPreviewAlt')}
       className="h-44 w-full object-cover"
     />
-    <div className="flex items-center justify-between gap-2 border-t border-[#CCFBF1] px-3 py-2">
-      <span className="truncate text-xs font-medium text-[#0D2E2F]">
-        <bdi>{fileName}</bdi>
+    <div className="flex items-center justify-between gap-2 border-t border-mountain bg-surface px-3 py-2">
+      <span dir="auto" className="truncate text-xs font-medium text-ink ltr:text-left rtl:text-right">
+        {fileName}
       </span>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         disabled={loading}
         onClick={onRemove}
-        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-50"
+        className="text-danger hover:bg-danger-bg hover:text-danger"
       >
         <Trash size={14} aria-hidden="true" />
         {t('createCourse.removeCover')}
-      </button>
+      </Button>
     </div>
   </div>
 );
@@ -137,7 +143,7 @@ const CoverPreviewCard = ({ previewUrl, fileName, loading, onRemove, t }) => (
  * @returns {JSX.Element} Cover image drop zone.
  */
 const CoverDropZone = ({ inputId, inputRef, chooseBtnRef, loading, onSelectFile, t }) => (
-  <div className="rounded-xl border-2 border-dashed border-[#99F6E4] bg-[#F0FDFA]/40 p-4 text-center">
+  <div className="rounded-sm border border-dashed border-strong bg-recessed/50 p-5 text-center">
     <input
       ref={inputRef}
       id={inputId}
@@ -147,17 +153,19 @@ const CoverDropZone = ({ inputId, inputRef, chooseBtnRef, loading, onSelectFile,
       onChange={(e) => onSelectFile(e.target.files?.[0] || null)}
       className="sr-only"
     />
-    <ImageIcon size={24} weight="duotone" aria-hidden="true" className="mx-auto text-[#0F766E]" />
-    <p className="mt-1 text-xs text-[#335C5D]">{t('createCourse.coverHint')}</p>
-    <button
+    <ImageIcon size={24} weight="duotone" aria-hidden="true" className="mx-auto text-ink-muted" />
+    <p className="mt-1.5 text-xs text-ink-secondary">{t('createCourse.coverHint')}</p>
+    <Button
       ref={chooseBtnRef}
       type="button"
+      variant="outline"
+      size="sm"
       disabled={loading}
       onClick={() => inputRef.current?.click()}
-      className="mt-2.5 inline-flex min-h-[40px] items-center rounded-lg border border-[#99F6E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/60"
+      className="mt-3 min-h-11 sm:min-h-9"
     >
       {t('createCourse.chooseCover')}
-    </button>
+    </Button>
   </div>
 );
 
@@ -171,22 +179,14 @@ const CoverDropZone = ({ inputId, inputRef, chooseBtnRef, loading, onSelectFile,
  */
 const CoverUploadProgress = ({ fileName, progress, t }) => (
   <div className="mt-2.5 space-y-1.5" aria-live="polite">
-    <div className="flex items-center justify-between text-xs font-medium text-[#0F766E]">
+    <div className="flex items-center justify-between text-xs font-medium text-ink-secondary tabular-nums">
       <span>{t('media.uploadingPct', { pct: progress })}</span>
     </div>
-    <div
-      role="progressbar"
-      aria-valuenow={progress}
-      aria-valuemin={0}
-      aria-valuemax={100}
+    <Progress
+      value={progress}
       aria-label={t('media.uploadProgressAria', { name: fileName })}
-      className="h-2 w-full overflow-hidden rounded-full bg-[#CCFBF1]"
-    >
-      <div
-        className="h-full rounded-full bg-[#0D9488] transition-all duration-150"
-        style={{ width: `${progress}%` }}
-      />
-    </div>
+      indicatorClassName="bg-valley-ink"
+    />
   </div>
 );
 
@@ -224,10 +224,10 @@ const CoverImagePicker = ({
 
   return (
     <div>
-      <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor={inputId} className="mb-1.5">
         {t('createCourse.coverLabel')}{' '}
-        <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
-      </label>
+        <span className="font-normal text-ink-muted">{t('modal.optional')}</span>
+      </Label>
 
       {previewUrl ? (
         <CoverPreviewCard
@@ -305,6 +305,8 @@ const CreateCourseForm = ({
   errors,
   loading,
   selectedStatus,
+  titleValue,
+  descriptionValue,
   coverState,
   onSubmit,
   t,
@@ -316,10 +318,10 @@ const CreateCourseForm = ({
       label={t('createCourse.nameLabel')}
       error={errors.title}
     >
-      <input
+      <Input
         id="course-title"
         type="text"
-        dir="auto"
+        dir={titleValue ? 'auto' : undefined}
         required
         disabled={loading}
         aria-invalid={Boolean(errors.title)}
@@ -329,7 +331,6 @@ const CreateCourseForm = ({
           required: t('createCourse.titleRequired'),
           validate: (value) => validateCourseTitle(value, t),
         })}
-        className={getCourseInputClass(Boolean(errors.title), 'min-h-[44px]')}
       />
     </CourseFormField>
 
@@ -339,10 +340,10 @@ const CreateCourseForm = ({
       label={t('createCourse.descLabel')}
       error={errors.description}
     >
-      <textarea
+      <Textarea
         id="course-description"
         rows={5}
-        dir="auto"
+        dir={descriptionValue ? 'auto' : undefined}
         required
         disabled={loading}
         aria-invalid={Boolean(errors.description)}
@@ -352,7 +353,6 @@ const CreateCourseForm = ({
           required: t('createCourse.descRequired'),
           validate: (value) => validateCourseDescription(value, t),
         })}
-        className={getCourseInputClass(Boolean(errors.description))}
       />
     </CourseFormField>
 
@@ -366,7 +366,7 @@ const CreateCourseForm = ({
         id="course-status"
         disabled={loading}
         {...register('status')}
-        className={getCourseInputClass(false, 'min-h-[44px]')}
+        className={getCourseSelectClass(false)}
       >
         <option value="published">{t('courseStatus.published')}</option>
         <option value="draft">{t('courseStatus.draft')}</option>
@@ -383,21 +383,14 @@ const CreateCourseForm = ({
       t={t}
     />
 
-    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#CCFBF1] pt-5">
-      <Link
-        to="/courses"
-        className="inline-flex min-h-[44px] items-center rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2.5 text-sm font-medium text-[#0D2E2F] hover:bg-[#CCFBF1]"
-      >
-        {t('common.cancel')}
-      </Link>
-      <button
-        type="submit"
-        disabled={loading}
-        className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 disabled:opacity-60"
-      >
+    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-mountain pt-5">
+      <Button asChild variant="outline">
+        <Link to="/courses">{t('common.cancel')}</Link>
+      </Button>
+      <Button type="submit" disabled={loading}>
         <Plus size={16} weight="bold" aria-hidden="true" />
         {getSubmitButtonLabel(selectedStatus, loading, t)}
-      </button>
+      </Button>
     </div>
   </form>
 );
@@ -463,10 +456,13 @@ export const CreateCourse = () => {
     formState: { errors, submitCount },
   // Disable auto-focus so FormErrorSummary owns error navigation and focus placement.
   } = useForm({
+    mode: 'onTouched',
     shouldFocusError: false,
     defaultValues: { title: '', description: '', status: 'published' },
   });
   const selectedStatus = watch('status', 'published');
+  const titleValue = watch('title', '');
+  const descriptionValue = watch('description', '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [coverFile, setCoverFile] = useState(null);
@@ -536,7 +532,7 @@ export const CreateCourse = () => {
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:py-12 lg:px-8">
       <CreateCourseTopBar t={t} />
 
-      <div className="mt-4 overflow-hidden rounded-2xl border border-[#99F6E4] border-t-4 border-t-[#0F766E] bg-white shadow-xs">
+      <div className="mt-4 overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
         <div className="p-6 sm:p-8">
           <CreateCourseCardHeader t={t} />
 
@@ -562,6 +558,8 @@ export const CreateCourse = () => {
             errors={errors}
             loading={loading}
             selectedStatus={selectedStatus}
+            titleValue={titleValue}
+            descriptionValue={descriptionValue}
             coverState={{ coverFile, previewUrl, coverProgress, setCoverFile }}
             onSubmit={handleSubmit(onSubmit)}
             t={t}

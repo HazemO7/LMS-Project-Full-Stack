@@ -5,6 +5,8 @@ import React, { useCallback, useState } from 'react';
 import { ArrowsLeftRight } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { adminAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -23,14 +25,16 @@ const StaffErrorBanner = ({ staffError, staffLoading, onRetryStaff, t, tServer }
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>{tServer(staffError)}</span>
         {onRetryStaff && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onRetryStaff}
             disabled={staffLoading}
-            className="rounded-md border border-[#FECACA] bg-white px-2.5 py-1 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] disabled:opacity-50"
+            className="border-danger-border text-danger hover:bg-danger-bg"
           >
             {t('common.retry')}
-          </button>
+          </Button>
         )}
       </div>
     </AlertBanner>
@@ -51,16 +55,15 @@ const OwnerSelectField = ({
   const showEmptyNotice = !staffLoading && !staffError && eligibleTargets.length === 0;
   return (
     <div>
-      <label htmlFor="transfer-instructor-select" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="transfer-instructor-select" className="mb-1.5">
         {t('admin.selectNewOwner')}
-      </label>
+      </Label>
       <select
         id="transfer-instructor-select"
-        required
         disabled={disabled}
         value={selectedId}
         onChange={(e) => onSelect(e.target.value)}
-        className="w-full rounded-lg border border-[#99F6E4] bg-white px-3.5 py-2 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20 disabled:opacity-60"
+        className="min-h-11 w-full rounded-sm border border-strong bg-surface px-3.5 py-2 text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60"
       >
         <option value="">{t('admin.chooseOwnerPlaceholder')}</option>
         {instructors.map((inst) => {
@@ -73,30 +76,26 @@ const OwnerSelectField = ({
           );
         })}
       </select>
-      {staffLoading && <p className="mt-1.5 text-xs text-[#52797A]">{t('common.loading')}</p>}
-      {showEmptyNotice && <p className="mt-1.5 text-xs text-[#52797A]">{t('admin.noOtherOwners')}</p>}
+      {staffLoading && <p className="mt-1.5 text-xs text-ink-muted">{t('common.loading')}</p>}
+      {showEmptyNotice && <p className="mt-1.5 text-xs text-ink-muted">{t('admin.noOtherOwners')}</p>}
     </div>
   );
 };
 
 const TransferModalActions = ({ saving, submitDisabled, onCancel, t }) => (
-  <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-    <button
+  <div className="flex flex-wrap justify-end gap-3 border-t border-mountain pt-4">
+    <Button
       type="button"
+      variant="outline"
       onClick={onCancel}
       disabled={saving}
-      className="rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA]"
     >
       {t('common.cancel')}
-    </button>
-    <button
-      type="submit"
-      disabled={submitDisabled}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:opacity-60"
-    >
+    </Button>
+    <Button type="submit" disabled={submitDisabled}>
       <ArrowsLeftRight size={16} aria-hidden="true" />
       {saving ? t('common.saving') : t('admin.confirmTransfer')}
-    </button>
+    </Button>
   </div>
 );
 

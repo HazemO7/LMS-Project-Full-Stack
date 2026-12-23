@@ -6,6 +6,9 @@
 import React from 'react';
 import { ArrowsClockwise } from '@phosphor-icons/react';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Skeleton } from '../ui/skeleton';
 import { GradingSubmissionEditor } from './GradingSubmissionEditor';
 import { useInstructorGrading } from './useInstructorGrading';
 import {
@@ -29,32 +32,30 @@ const FilterToolbar = ({ activeFilter, onSelectFilter, onRefresh, loading, t }) 
       {SUBMISSION_FILTER_KEYS.map((key) => {
         const active = activeFilter === key;
         return (
-          <button
+          <Button
             key={key}
             type="button"
+            variant={active ? 'secondary' : 'outline'}
             aria-pressed={active}
             onClick={() => onSelectFilter(key)}
-            className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-              active
-                ? 'bg-[#0F766E] text-white'
-                : 'border border-[#99F6E4] bg-white text-[#335C5D] hover:bg-[#F0FDFA]'
-            }`}
+            className="text-xs font-semibold"
           >
             {t(FILTER_LABEL_KEY[key])}
-          </button>
+          </Button>
         );
       })}
     </div>
 
-    <button
+    <Button
       type="button"
+      variant="outline"
       disabled={loading}
       onClick={onRefresh}
-      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#F0FDFA] disabled:opacity-50"
+      className="text-xs font-semibold"
     >
       <ArrowsClockwise size={14} aria-hidden="true" className={loading ? 'animate-spin' : ''} />
       {t('grading.refreshBtn')}
-    </button>
+    </Button>
   </div>
 );
 
@@ -62,7 +63,7 @@ const SubmissionRowScore = ({ sub, maxPoints }) => {
   if (sub.status !== 'graded') return null;
   if (sub.score === null || sub.score === undefined) return null;
   return (
-    <span dir="ltr" className="font-mono-tabular font-semibold text-[#065F46]">
+    <span dir="ltr" className="font-mono-tabular font-semibold text-success">
       {sub.score}/{maxPoints}
     </span>
   );
@@ -71,32 +72,26 @@ const SubmissionRowScore = ({ sub, maxPoints }) => {
 const SubmissionRowBadges = ({ sub, t }) => (
   <>
     {sub.isLate && (
-      <span className="rounded bg-[#FEF2F2] px-1.5 py-0.5 font-semibold text-[#DC2626]">
-        {t('submission.lateBadge')}
-      </span>
+      <Badge variant="destructive">{t('submission.lateBadge')}</Badge>
     )}
     {sub.isEnrolled === false && (
-      <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-semibold text-[#334155] ring-1 ring-[#CBD5E1]">
-        {t('grading.unenrolledBadge')}
-      </span>
+      <Badge variant="default">{t('grading.unenrolledBadge')}</Badge>
     )}
     {sub.student?.isActive === false && (
-      <span className="rounded bg-[#FEF2F2] px-1.5 py-0.5 font-semibold text-[#991B1B] ring-1 ring-[#FECACA]">
-        {t('grading.suspendedBadge')}
-      </span>
+      <Badge variant="destructive">{t('grading.suspendedBadge')}</Badge>
     )}
   </>
 );
 
 const SubmissionRowMeta = ({ sub, maxPoints, lang, t }) => (
-  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#4A6F70]">
+  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
     <SubmissionRowBadges sub={sub} t={t} />
     <SubmissionRowScore sub={sub} maxPoints={maxPoints} />
     <span dir="ltr" className="font-mono-tabular">
       #{sub.submissionCount ?? 1}
     </span>
     {sub.submittedAt && (
-      <span dir="ltr" className="font-mono-tabular">
+      <span className="tabular-nums">
         {formatAssignmentDate(sub.submittedAt, lang)}
       </span>
     )}
@@ -113,24 +108,25 @@ const SubmissionRowButton = ({ sub, isSelected, maxPoints, onSelect, lang, t }) 
       <button
         type="button"
         onClick={() => onSelect(subId)}
-        className={`w-full rounded-xl border p-3 text-start transition-colors ${
+        aria-current={isSelected ? 'true' : undefined}
+        className={`w-full p-3.5 text-start transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-valley-ink ${
           isSelected
-            ? 'border-[#0D9488] bg-[#CCFBF1]/50'
-            : 'border-[#CCFBF1] bg-white hover:bg-[#F0FDFA]'
+            ? 'bg-valley ring-1 ring-inset ring-valley-line'
+            : 'bg-surface hover:bg-elevated/70'
         }`}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-[#0D2E2F]">
-              <bdi>{studentName}</bdi>
+            <p dir="auto" className="truncate text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+              {studentName}
             </p>
             {sub.student?.email && (
-              <p dir="ltr" className="truncate text-xs text-[#4A6F70]">
+              <p dir="ltr" className="truncate text-xs text-ink-muted">
                 {sub.student.email}
               </p>
             )}
           </div>
-          <span className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}>
+          <span className={`shrink-0 rounded-xs px-2 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
             {t(statusMeta.key)}
           </span>
         </div>
@@ -154,8 +150,8 @@ const buildEditorKey = (selected) => {
 const GradingLoadingSkeleton = ({ t }) => (
   <div className="space-y-3 py-4" role="status" aria-busy="true">
     <span className="sr-only">{t('common.loading')}</span>
-    <div className="h-16 animate-pulse rounded-xl bg-white" />
-    <div className="h-16 animate-pulse rounded-xl bg-white" />
+    <Skeleton className="h-16 w-full" />
+    <Skeleton className="h-16 w-full" />
   </div>
 );
 
@@ -173,18 +169,18 @@ const GradingPanelBody = ({
   }
   if (state.submissions.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-[#99F6E4] bg-white p-6 text-center text-sm text-[#4A6F70]">
+      <p className="rounded-sm border border-dashed border-strong bg-recessed p-6 text-center text-sm text-ink-muted">
         {t('grading.noSubmissions')}
       </p>
     );
   }
   const selected = state.selectedSubmission;
   const listClass = state.loading
-    ? 'space-y-2 opacity-60 transition-opacity lg:col-span-5'
-    : 'space-y-2 lg:col-span-5';
+    ? 'divide-y divide-mountain overflow-hidden rounded-sm border border-mountain bg-surface opacity-60 transition-opacity lg:col-span-5'
+    : 'divide-y divide-mountain overflow-hidden rounded-sm border border-mountain bg-surface lg:col-span-5';
 
   return (
-    <div className="grid gap-4 lg:grid-cols-12">
+    <div className="grid items-start gap-4 lg:grid-cols-12">
       <ul className={listClass} aria-busy={state.loading}>
         {state.submissions.map((sub) => {
           const subId = getEntityId(sub);
@@ -248,9 +244,9 @@ export const InstructorGradingPanel = ({
   const state = useInstructorGrading({ assignmentId, initialSubmissionId, onInvalidSubmission });
 
   return (
-    <div className="space-y-4 rounded-2xl border border-[#99F6E4] bg-[#F0FDFA]/40 p-5">
+    <div className="space-y-4 border-t border-mountain pt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-base font-semibold text-[#0D2E2F]">
+        <h3 className="font-display text-base font-semibold text-ink">
           {t('grading.panelHeading')}
         </h3>
       </div>

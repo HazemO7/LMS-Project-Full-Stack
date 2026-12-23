@@ -4,6 +4,10 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { modulesAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -69,69 +73,68 @@ export const CreateModuleModal = ({
         {error && <AlertBanner variant="error">{tServer(error)}</AlertBanner>}
 
         <div>
-          <label htmlFor="create-module-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+          <Label htmlFor="create-module-title" className="mb-1.5">
             {t('modal.moduleTitleLabel')}
-          </label>
-          <input
+          </Label>
+          <Input
             id="create-module-title"
             type="text"
             name="title"
+            dir={moduleData.title ? 'auto' : undefined}
             required
             value={moduleData.title}
             onChange={handleChange}
             placeholder={t('modal.moduleTitlePh')}
-            className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
           />
         </div>
 
         <div>
-          <label htmlFor="create-module-desc" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+          <Label htmlFor="create-module-desc" className="mb-1.5">
             {t('modal.moduleSummaryLabel')}
-          </label>
-          <input
+          </Label>
+          <Input
             id="create-module-desc"
             type="text"
             name="description"
+            dir={moduleData.description ? 'auto' : undefined}
             required
             value={moduleData.description}
             onChange={handleChange}
             placeholder={t('modal.moduleSummaryPh')}
-            className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
           />
         </div>
 
         <div>
-          <label htmlFor="create-module-content" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+          <Label htmlFor="create-module-content" className="mb-1.5">
             {t('modal.moduleOverviewLabel')}
-          </label>
-          <textarea
+          </Label>
+          <Textarea
             id="create-module-content"
             name="content"
+            dir={moduleData.content ? 'auto' : undefined}
             rows={3}
             required
             value={moduleData.content}
             onChange={handleChange}
             placeholder={t('modal.moduleOverviewPh')}
-            className="w-full rounded-lg border border-[#99F6E4] px-3.5 py-2 text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20"
           />
         </div>
 
-        <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-          <button
+        <div className="flex flex-wrap justify-end gap-3 border-t border-mountain pt-4">
+          <Button
             type="button"
+            variant="outline"
             onClick={onHide}
             disabled={loading}
-            className="rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA]"
           >
             {t('common.cancel')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
             disabled={loading}
-            className="rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:opacity-60"
           >
             {loading ? t('common.saving') : t('modal.saveModule')}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

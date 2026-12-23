@@ -23,31 +23,43 @@ export const AuthShell = ({ title, subtitle, asideTitle, asideBody, asidePoints 
   const { t } = useLanguage();
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:items-stretch lg:py-16 lg:px-8">
-      <div className="ocean-grid-bg flex flex-col justify-between rounded-2xl border border-[#1E6466] p-8 text-white shadow-lg lg:col-span-5 lg:p-10">
-        <div>
+    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:items-stretch lg:gap-8 lg:px-8 lg:py-16">
+      <div className="relative flex flex-col justify-between overflow-hidden rounded-sm border border-[#2D3340] bg-[#13161C] p-8 text-[#F3F3EE] shadow-[var(--shadow-sheet-sm)] lg:col-span-5 lg:p-10">
+        <svg
+          viewBox="0 0 420 520"
+          fill="none"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full rtl:-scale-x-100"
+        >
+          <path d="M-20 420L210 140L440 280" stroke="#2D3340" strokeOpacity="0.35" strokeWidth="1" />
+          <path d="M210 140L280 -20" stroke="#2D3340" strokeOpacity="0.3" strokeWidth="1" />
+          <path d="M120 540L265 215L440 85" stroke="#DFB94C" strokeOpacity="0.28" strokeWidth="1" />
+        </svg>
+
+        <div className="relative z-10">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 py-1 text-xs font-medium text-[#99F6E4] transition-colors hover:text-[#FBBF24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xs py-1.5 text-xs font-medium text-[#C2C7D1] transition-colors hover:text-[#DFB94C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8BC0F5] sm:min-h-9"
           >
             <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
             {t('auth.backHome')}
           </Link>
 
-          <div className="mt-8">
+          <div className="mt-6">
             <BrandMark invert />
-            <h2 className="mt-6 font-display text-2xl font-bold tracking-tight text-white">
+            <h2 className="mt-6 font-display text-2xl font-bold tracking-tight text-[#F3F3EE]">
               {asideTitle}
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#CCFBF1]/90">{asideBody}</p>
+            <p className="mt-3 text-sm leading-relaxed text-[#C2C7D1]">{asideBody}</p>
           </div>
         </div>
 
         {asidePoints.length > 0 && (
-          <ul className="mt-8 space-y-3 border-t border-[#1E6466] pt-6">
+          <ul className="relative z-10 mt-8 space-y-3 border-t border-[#2D3340] pt-6">
             {asidePoints.map((point) => (
-              <li key={point} className="flex items-start gap-2.5 text-sm text-[#CCFBF1]">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#F59E0B]" />
+              <li key={point} className="flex items-start gap-2.5 text-sm text-[#C2C7D1]">
+                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-xs bg-gold" />
                 <span>{point}</span>
               </li>
             ))}
@@ -55,16 +67,14 @@ export const AuthShell = ({ title, subtitle, asideTitle, asideBody, asidePoints 
         )}
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-[#99F6E4] border-t-4 border-t-[#0F766E] bg-white shadow-sm lg:col-span-7">
-        <div className="p-6 sm:p-8 lg:p-10">
-          <div className="mb-6 border-b border-[#CCFBF1] pb-5">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-[#0D2E2F] sm:text-3xl">
-              {title}
-            </h1>
-            <p className="mt-1.5 text-sm text-[#335C5D]">{subtitle}</p>
-          </div>
-          {children}
+      <div className="rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8 lg:col-span-7 lg:p-10">
+        <div className="mb-6 border-b border-mountain pb-5">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            {title}
+          </h1>
+          <p className="mt-1.5 text-sm text-ink-secondary">{subtitle}</p>
         </div>
+        {children}
       </div>
     </div>
   );

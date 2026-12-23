@@ -12,6 +12,8 @@ import {
   Play,
   Trash,
 } from '@phosphor-icons/react';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 
 const formatTimeBadge = (quiz, formatCount, t) => {
   if (!quiz.timeLimitMinutes) return t('quiz.untimedShort');
@@ -40,22 +42,22 @@ const resolveQuestionCount = (quiz) => {
  */
 export const QuizMetadataStrip = ({ quiz, formatCount, t }) => (
   <div className="flex flex-wrap gap-2 text-xs">
-    <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0D2E2F]">
+    <span className="rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium tabular-nums text-ink-secondary">
       {formatCount(resolveQuestionCount(quiz), 'question')}
     </span>
-    <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0D2E2F]">
+    <span className="rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium tabular-nums text-ink-secondary">
       {formatCount(quiz.totalPoints ?? 0, 'point')}
     </span>
-    <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0D2E2F]">
+    <span className="rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium tabular-nums text-ink-secondary">
       {formatTimeBadge(quiz, formatCount, t)}
     </span>
-    <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0D2E2F]">
+    <span className="rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium text-ink-secondary">
       {t('quiz.passingThresholdLabel')}{' '}
-      <span dir="ltr" className="font-mono-tabular font-semibold">
+      <span dir="ltr" className="font-mono-tabular font-semibold text-ink">
         {quiz.passingScore ?? 70}%
       </span>
     </span>
-    <span className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3 py-1.5 font-medium text-[#0D2E2F]">
+    <span className="rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium tabular-nums text-ink-secondary">
       {formatAttemptsBadge(quiz, formatCount, t)}
     </span>
   </div>
@@ -63,23 +65,19 @@ export const QuizMetadataStrip = ({ quiz, formatCount, t }) => (
 
 const QuizHeaderBadges = ({ quiz, moduleTitle, canManage, t }) => (
   <div className="flex flex-wrap items-center gap-2">
-    <span className="inline-block rounded-md bg-[#CCFBF1] px-2.5 py-0.5 text-xs font-semibold text-[#0F766E]">
-      <bdi>{moduleTitle || t('quiz.courseFinalTitle')}</bdi>
-    </span>
+    <Badge variant="valley" dir="auto">
+      {moduleTitle || t('quiz.courseFinalTitle')}
+    </Badge>
     {canManage && (
-      <span
-        className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${
-          quiz.isPublished ? 'bg-[#D1FAE5] text-[#065F46]' : 'bg-[#FEF3C7] text-[#92400E]'
-        }`}
-      >
+      <Badge variant={quiz.isPublished ? 'success' : 'warning'}>
         {quiz.isPublished ? t('courseStatus.published') : t('courseStatus.draft')}
-      </span>
+      </Badge>
     )}
     {canManage && quiz.hasAttempts && (
-      <span className="inline-flex items-center gap-1 rounded-md bg-[#FEF3C7] px-2.5 py-0.5 text-xs font-semibold text-[#92400E]">
+      <Badge variant="warning">
         <Lock size={12} aria-hidden="true" />
         {t('quiz.hasAttemptsBadge')}
-      </span>
+      </Badge>
     )}
   </div>
 );
@@ -96,37 +94,37 @@ const QuizHeaderBadges = ({ quiz, moduleTitle, canManage, t }) => (
  * @returns {React.ReactElement} Quiz workspace header.
  */
 export const QuizHeaderSection = ({ quiz, moduleTitle, canManage, onEdit, onDelete, t }) => (
-  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#CCFBF1] pb-5">
+  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-mountain pb-5">
     <div className="min-w-0 flex-1 text-start">
       <QuizHeaderBadges quiz={quiz} moduleTitle={moduleTitle} canManage={canManage} t={t} />
-      <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#0D2E2F]">
-        <bdi>{quiz.title}</bdi>
+      <h2
+        dir="auto"
+        className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right"
+      >
+        {quiz.title}
       </h2>
       {quiz.description && (
-        <p className="mt-1.5 text-sm text-[#335C5D]">
-          <bdi>{quiz.description}</bdi>
+        <p dir="auto" className="mt-1.5 text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right">
+          {quiz.description}
         </p>
       )}
     </div>
 
     {canManage && (
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onEdit(quiz)}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-3.5 py-2 text-xs font-medium text-[#0D2E2F] hover:bg-[#CCFBF1]"
-        >
-          <PencilSimple size={14} aria-hidden="true" />
+        <Button type="button" variant="outline" onClick={() => onEdit(quiz)}>
+          <PencilSimple size={15} aria-hidden="true" />
           {t('quiz.editBtn')}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
           onClick={() => onDelete(quiz)}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2 text-xs font-medium text-[#DC2626] hover:bg-[#FEE2E2]"
+          className="border-danger-border bg-danger-bg text-danger hover:bg-danger-bg/80"
         >
-          <Trash size={14} aria-hidden="true" />
+          <Trash size={15} aria-hidden="true" />
           {t('common.delete')}
-        </button>
+        </Button>
       </div>
     )}
   </div>
@@ -135,29 +133,30 @@ export const QuizHeaderSection = ({ quiz, moduleTitle, canManage, onEdit, onDele
 const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
   const options = question.options || [];
   return (
-    <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-[#0D2E2F]">
-          <span className="me-2 font-mono-tabular text-[#0F766E]">
+    <div className="rounded-sm border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p dir="auto" className="text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+          <span className="me-2 tabular-nums text-valley-ink">
             {t('quiz.questionNum', { num: qIdx + 1 })}
           </span>
-          <bdi>{question.prompt}</bdi>
+          {question.prompt}
         </p>
-        <span dir="ltr" className="font-mono-tabular text-xs font-semibold text-[#0F766E]">
+        <span className="shrink-0 text-xs font-semibold tabular-nums text-ink-secondary">
           {formatCount(question.points ?? 1, 'point')}
         </span>
       </div>
-      <ul className="mt-2.5 space-y-1.5">
+      <ul className="mt-3 space-y-1.5">
         {options.map((opt, oIdx) => (
           <li
             key={opt._id || oIdx}
-            className={`rounded-lg border px-3 py-1.5 text-xs ${
+            dir="auto"
+            className={`rounded-xs border px-3 py-2 text-xs ltr:text-left rtl:text-right ${
               opt.isCorrect
-                ? 'border-[#6EE7B7] bg-[#ECFDF5] font-semibold text-[#065F46]'
-                : 'border-[#CCFBF1] bg-white text-[#335C5D]'
+                ? 'border-success-border bg-success-bg font-semibold text-success'
+                : 'border-mountain bg-recessed text-ink-secondary'
             }`}
           >
-            <bdi>{opt.text}</bdi>
+            {opt.text}
             {opt.isCorrect && (
               <span className="ms-2 font-semibold">({t('quiz.correctAnswerTag')})</span>
             )}
@@ -165,9 +164,12 @@ const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
         ))}
       </ul>
       {question.explanation && (
-        <p className="mt-2 text-xs text-[#4A6F70]">
-          <span className="font-semibold text-[#0F766E]">{t('quiz.explanationLabel')}: </span>
-          <bdi>{question.explanation}</bdi>
+        <p
+          dir="auto"
+          className="mt-3 border-t border-mountain pt-2.5 text-xs leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+        >
+          <span className="font-semibold text-valley-ink">{t('quiz.explanationLabel')}: </span>
+          {question.explanation}
         </p>
       )}
     </div>
@@ -184,7 +186,7 @@ const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
  */
 export const InstructorQuestionPreviewList = ({ questions = [], formatCount, t }) => (
   <div className="space-y-3">
-    <h3 className="font-display text-sm font-semibold text-[#0D2E2F]">
+    <h3 className="font-display text-sm font-semibold text-ink">
       {t('quiz.questionsPreviewHeading')}
     </h3>
     {questions.map((question, qIdx) => (
@@ -209,26 +211,26 @@ export const InstructorQuestionPreviewList = ({ questions = [], formatCount, t }
  * @returns {React.ReactElement} Footer navigation buttons.
  */
 export const QuizNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) => (
-  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#CCFBF1] pt-6">
+  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-mountain pt-6">
     <div className="flex items-center gap-2">
-      <button
+      <Button
         type="button"
+        variant="outline"
         disabled={!prevItem}
         onClick={() => prevItem && onSelectItem(prevItem.type, prevItem.id, true)}
-        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#CCFBF1] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
         {t('player.prevLesson')}
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
+        variant="outline"
         disabled={!nextItem}
         onClick={() => nextItem && onSelectItem(nextItem.type, nextItem.id, true)}
-        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#CCFBF1] disabled:cursor-not-allowed disabled:opacity-40"
       >
         {t('player.nextLesson')}
         <ArrowRight size={15} aria-hidden="true" className="rtl:rotate-180" />
-      </button>
+      </Button>
     </div>
   </div>
 );
@@ -244,20 +246,21 @@ export const QuizNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) =>
  * @returns {React.ReactElement} Student start-quiz card.
  */
 export const StudentIntroCard = ({ quiz, startingAttempt, onStartAttempt, formatCount, t }) => (
-  <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-6 text-center">
-    <p className="text-sm text-[#335C5D]">
+  <div className="rounded-sm border border-mountain bg-recessed p-6 text-center">
+    <p className="text-sm text-ink-secondary">
       {quiz.timeLimitMinutes
         ? t('quiz.readyTimedHint', { duration: formatCount(quiz.timeLimitMinutes, 'minute') })
         : t('quiz.readyUntimedHint')}
     </p>
-    <button
+    <Button
       type="button"
+      variant="default"
       disabled={startingAttempt}
       onClick={onStartAttempt}
-      className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#115E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] disabled:opacity-60"
+      className="mt-4 px-5"
     >
       <Play size={16} weight="fill" aria-hidden="true" />
       {startingAttempt ? t('quiz.startingAttempt') : t('quiz.startBtn')}
-    </button>
+    </Button>
   </div>
 );

@@ -17,11 +17,11 @@ export const DEFAULT_GRADEBOOK_LIMIT = 25;
 export const DEFAULT_EXPORT_LIMIT = 5000;
 
 export const GRADEBOOK_TONE_CLASSES = {
-  neutral: 'bg-[#E6F7F5] text-[#335C5D]',
-  info: 'bg-[#CCFBF1] text-[#0F766E]',
-  warning: 'bg-[#FEF3C7] text-[#92400E]',
-  success: 'bg-[#D1FAE5] text-[#065F46]',
-  danger: 'bg-[#FEF2F2] text-[#991B1B] ring-1 ring-[#FECACA]',
+  neutral: 'border border-mountain bg-recessed text-ink-secondary',
+  info: 'border border-valley-line bg-valley text-valley-ink',
+  warning: 'border border-warning-border bg-warning-bg text-warning',
+  success: 'border border-success-border bg-success-bg text-success',
+  danger: 'border border-danger-border bg-danger-bg text-danger',
 };
 
 const ASSIGNMENT_VALID_STATUSES = new Set([

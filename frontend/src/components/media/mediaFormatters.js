@@ -12,15 +12,15 @@ const SIZE_UNITS = ['B', 'KB', 'MB', 'GB'];
 const COURSE_STATUS_META = {
   draft: {
     key: 'courseStatus.draft',
-    badgeClass: 'bg-[#FEF3C7] text-[#92400E] ring-1 ring-[#FDE68A]',
+    badgeClass: 'border border-warning-border bg-warning-bg text-warning',
   },
   published: {
     key: 'courseStatus.published',
-    badgeClass: 'bg-[#D1FAE5] text-[#065F46] ring-1 ring-[#A7F3D0]',
+    badgeClass: 'border border-success-border bg-success-bg text-success',
   },
   archived: {
     key: 'courseStatus.archived',
-    badgeClass: 'bg-[#E2E8F0] text-[#334155] ring-1 ring-[#CBD5E1]',
+    badgeClass: 'border border-mountain bg-recessed text-ink-secondary',
   },
 };
 

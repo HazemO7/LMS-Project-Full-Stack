@@ -12,7 +12,7 @@ const LessonStatusIcon = ({ done, active }) => {
         size={17}
         weight="fill"
         aria-hidden="true"
-        className="mt-0.5 shrink-0 text-[#059669]"
+        className="mt-0.5 shrink-0 text-success"
       />
     );
   }
@@ -22,7 +22,7 @@ const LessonStatusIcon = ({ done, active }) => {
         size={16}
         weight="fill"
         aria-hidden="true"
-        className="mt-0.5 shrink-0 text-[#D97706]"
+        className="mt-0.5 shrink-0 text-valley-ink"
       />
     );
   }
@@ -30,7 +30,7 @@ const LessonStatusIcon = ({ done, active }) => {
     <Circle
       size={16}
       aria-hidden="true"
-      className="mt-0.5 shrink-0 text-[#5EEAD4]"
+      className="mt-0.5 shrink-0 text-ink-muted"
     />
   );
 };
@@ -39,7 +39,7 @@ const LessonListItem = ({ lessonObj, selectedLessonId, isLessonCompleted, onSele
   // Keep unpopulated lesson ID references visible instead of omitting them from the module list.
   if (typeof lessonObj === 'string') {
     return (
-      <li className="px-4 py-2.5 text-xs text-[#4A6F70]">
+      <li className="px-4 py-2.5 text-xs text-ink-muted">
         Lesson ID: {lessonObj}
       </li>
     );
@@ -53,24 +53,27 @@ const LessonListItem = ({ lessonObj, selectedLessonId, isLessonCompleted, onSele
       ? Boolean(lessonObj.videoFile)
       : Boolean(lessonObj.videoUrl);
   const buttonStyle = active
-    ? 'border-s-4 border-s-[#0F766E] bg-[#CCFBF1]/60 text-[#0B3B3C]'
-    : 'bg-white text-[#335C5D] hover:bg-[#F0FDFA]';
+    ? 'bg-valley text-valley-ink ring-1 ring-inset ring-valley-line'
+    : 'bg-surface text-ink-secondary hover:bg-recessed hover:text-ink';
 
   return (
     <li>
       <button
         type="button"
         onClick={() => onSelectLesson(lId)}
-        className={`flex min-h-[48px] w-full items-start gap-2.5 px-4 py-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D9488] ${buttonStyle}`}
+        className={`flex min-h-12 w-full items-start gap-2.5 px-4 py-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-valley-ink ${buttonStyle}`}
       >
         <LessonStatusIcon done={done} active={active} />
         <div className="min-w-0 flex-1 text-start">
-          <p className={`text-sm leading-snug ${active ? 'font-semibold text-[#0B3B3C]' : 'font-medium'}`}>
-            <bdi>{lessonObj.title}</bdi>
+          <p
+            dir="auto"
+            className={`text-sm leading-snug ltr:text-left rtl:text-right ${active ? 'font-semibold text-valley-ink' : 'font-medium text-ink'}`}
+          >
+            {lessonObj.title}
           </p>
           {hasVideo && (
-            <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#4A6F70]">
-              <FilmSlate size={12} aria-hidden="true" className="text-[#0D9488]" />
+            <span className={`mt-1 inline-flex items-center gap-1 text-xs ${active ? 'text-valley-ink/85' : 'text-ink-muted'}`}>
+              <FilmSlate size={12} aria-hidden="true" className={active ? 'text-valley-ink' : 'text-ink-muted'} />
               {t('player.videoIncluded')}
             </span>
           )}
@@ -100,14 +103,14 @@ export const ModuleLessonsList = ({
 }) => {
   if (lessons.length === 0) {
     return (
-      <p className="px-4 py-3 text-xs text-[#4A6F70]">
+      <p className="px-4 py-3 text-xs text-ink-muted">
         {t('player.noLessonsInModule')}
       </p>
     );
   }
 
   return (
-    <ul className="divide-y divide-[#CCFBF1]">
+    <ul className="divide-y divide-mountain">
       {lessons.map((lessonObj, lIdx) => {
         const key = typeof lessonObj === 'string'
           ? lessonObj

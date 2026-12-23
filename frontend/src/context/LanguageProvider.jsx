@@ -1,8 +1,9 @@
 /**
  * @file Localization provider persisting language preference in `localStorage` (`foundry_lang`),
- * defaulting to Arabic (`'ar'`) with RTL layout, and exposing translation helpers.
+ * defaulting to Arabic (`'ar'`) with RTL layout, syncing Radix `DirectionProvider`, and exposing helpers.
  */
 import React, { useCallback, useEffect, useState } from 'react';
+import { DirectionProvider } from '@radix-ui/react-direction';
 import { LanguageContext } from './LanguageContext';
 import {
   TRANSLATIONS,
@@ -10,38 +11,39 @@ import {
   translateServerError,
 } from '../i18n/translations';
 
-// Persisted UI language preference (`'ar'` default RTL unless explicitly saved as `'en'`).
 const STORAGE_KEY = 'foundry_lang';
 
-/**
- * Provides EN/AR translation helpers, Arabic/English plural formatting, server error
- * localization, and keeps `<html lang>`, `<html dir>`, and `document.title` in sync.
- * @param {{ children: React.ReactNode }} props
- * @returns {React.ReactElement}
- */
-export const LanguageProvider = ({ children }) => {
-  const [lang, setLang] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved === 'en' ? 'en' : 'ar';
-  });
+const readStoredLanguage = () => {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'ar';
+  } catch {
+    return 'ar';
+  }
+};
 
+export const LanguageProvider = ({ children }) => {
+  const [lang, setLang] = useState(readStoredLanguage);
   const isRtl = lang === 'ar';
+  const dir = isRtl ? 'rtl' : 'ltr';
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, lang);
+    try {
+      localStorage.setItem(STORAGE_KEY, lang);
+    } catch {
+      // Ignore storage write errors in restricted browsing contexts.
+    }
     document.documentElement.lang = lang;
-    document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+    document.documentElement.dir = dir;
     document.title =
       lang === 'ar'
         ? 'Foundry — منصة التعليم الهندسي والتقني'
         : 'Foundry — Engineering & Technical Learning';
-  }, [lang, isRtl]);
+  }, [lang, dir]);
 
   const toggleLanguage = useCallback(() => {
     setLang((prev) => (prev === 'ar' ? 'en' : 'ar'));
   }, []);
 
-  // Fall back from active language -> English -> raw key, then replace `{{param}}` tokens.
   const t = useCallback(
     (key, params = {}) => {
       const dict = TRANSLATIONS[lang] || TRANSLATIONS.ar;
@@ -65,10 +67,12 @@ export const LanguageProvider = ({ children }) => {
   );
 
   return (
-    <LanguageContext.Provider
-      value={{ lang, setLang, toggleLanguage, isRtl, t, formatCount, tServer }}
-    >
-      {children}
-    </LanguageContext.Provider>
+    <DirectionProvider dir={dir}>
+      <LanguageContext.Provider
+        value={{ lang, setLang, toggleLanguage, isRtl, t, formatCount, tServer }}
+      >
+        {children}
+      </LanguageContext.Provider>
+    </DirectionProvider>
   );
 };

@@ -95,6 +95,7 @@ export const Courses = () => {
         searchInput={catalog.searchInput}
         searchQuery={catalog.searchQuery}
         canCreate={canCreate}
+        isAuthenticated={Boolean(userToken)}
         onInputChange={catalog.setSearchInput}
         onSearch={catalog.handleSearch}
         onClearSearch={catalog.clearSearch}

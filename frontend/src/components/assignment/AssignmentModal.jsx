@@ -6,6 +6,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { AlertBanner } from '../ui/AlertBanner';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
 import { FileUploader } from '../media/FileUploader';
 import { MarkdownNotesField } from '../media/LessonResourcesEditor';
 import { useLanguage } from '../../context/LanguageContext';
@@ -16,43 +19,39 @@ import {
 } from './assignmentHelpers';
 import { useAssignmentModalForm } from './useAssignmentModalForm';
 
-const INPUT_CLASS =
-  'w-full rounded-lg border border-[#99F6E4] px-3.5 py-2.5 text-start text-sm text-[#0D2E2F] focus:border-[#0D9488] focus:outline-none focus:ring-2 focus:ring-[#0D9488]/20';
+const SELECT_CLASS =
+  'min-h-11 w-full rounded-sm border border-strong bg-surface px-3.5 py-2 text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60';
 
 const AssignmentBasicFields = ({ formState, modules, disabled, setField, t }) => (
   <div className="space-y-4">
     <div>
-      <label htmlFor="assignment-title" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+      <Label htmlFor="assignment-title" className="mb-1.5">
         {t('assignment.titleLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="assignment-title"
         type="text"
-        dir="auto"
+        dir={formState.title ? 'auto' : undefined}
         required
         maxLength={200}
         disabled={disabled}
         value={formState.title}
         onChange={(e) => setField('title', e.target.value)}
         placeholder={t('assignment.titlePlaceholder')}
-        className={`min-h-[44px] ${INPUT_CLASS}`}
       />
     </div>
 
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
-        <label
-          htmlFor="assignment-module"
-          className="mb-1.5 block text-sm font-medium text-[#0D2E2F]"
-        >
+        <Label htmlFor="assignment-module" className="mb-1.5">
           {t('quiz.placementLabel')}
-        </label>
+        </Label>
         <select
           id="assignment-module"
           disabled={disabled}
           value={formState.module}
           onChange={(e) => setField('module', e.target.value)}
-          className={`min-h-[44px] bg-white ${INPUT_CLASS}`}
+          className={SELECT_CLASS}
         >
           <option value="">{t('quiz.courseFinalOption')}</option>
           {modules.map((mod) => {
@@ -67,10 +66,10 @@ const AssignmentBasicFields = ({ formState, modules, disabled, setField, t }) =>
       </div>
 
       <div>
-        <label htmlFor="assignment-order" className="mb-1.5 block text-sm font-medium text-[#0D2E2F]">
+        <Label htmlFor="assignment-order" className="mb-1.5">
           {t('quiz.orderLabel')}
-        </label>
-        <input
+        </Label>
+        <Input
           id="assignment-order"
           type="number"
           min="0"
@@ -78,7 +77,7 @@ const AssignmentBasicFields = ({ formState, modules, disabled, setField, t }) =>
           disabled={disabled}
           value={formState.order}
           onChange={(e) => setField('order', e.target.value)}
-          className={`min-h-[44px] font-mono-tabular ${INPUT_CLASS}`}
+          className="font-mono-tabular"
         />
       </div>
     </div>
@@ -88,13 +87,10 @@ const AssignmentBasicFields = ({ formState, modules, disabled, setField, t }) =>
 const AssignmentScheduleFields = ({ formState, disabled, setField, t }) => (
   <div className="grid gap-4 sm:grid-cols-2">
     <div>
-      <label
-        htmlFor="assignment-max-points"
-        className="mb-1.5 block text-sm font-medium text-[#0D2E2F]"
-      >
+      <Label htmlFor="assignment-max-points" className="mb-1.5">
         {t('assignment.maxPointsLabel')}
-      </label>
-      <input
+      </Label>
+      <Input
         id="assignment-max-points"
         type="number"
         min="1"
@@ -105,59 +101,59 @@ const AssignmentScheduleFields = ({ formState, disabled, setField, t }) => (
         disabled={disabled}
         value={formState.maxPoints}
         onChange={(e) => setField('maxPoints', e.target.value)}
-        className={`min-h-[44px] font-mono-tabular ${INPUT_CLASS}`}
+        className="font-mono-tabular"
       />
     </div>
 
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <label htmlFor="assignment-due-date" className="block text-sm font-medium text-[#0D2E2F]">
+        <Label htmlFor="assignment-due-date">
           {t('assignment.dueDateLabel')}{' '}
-          <span className="font-normal text-[#4A6F70]">{t('modal.optional')}</span>
-        </label>
+          <span className="text-xs font-normal text-ink-muted">{t('modal.optional')}</span>
+        </Label>
         {formState.dueDate && (
           <button
             type="button"
             disabled={disabled}
             onClick={() => setField('dueDate', '')}
-            className="text-xs font-semibold text-[#0F766E] hover:underline disabled:opacity-50"
+            className="text-xs font-semibold text-valley-ink hover:underline focus-visible:outline-2 focus-visible:outline-valley-ink disabled:opacity-50"
           >
             {t('assignment.clearDueDate')}
           </button>
         )}
       </div>
-      <input
+      <Input
         id="assignment-due-date"
         type="datetime-local"
         dir="ltr"
         disabled={disabled}
         value={formState.dueDate}
         onChange={(e) => setField('dueDate', e.target.value)}
-        className={`min-h-[44px] font-mono-tabular ${INPUT_CLASS}`}
+        className="font-mono-tabular"
       />
     </div>
   </div>
 );
 
 const AssignmentPolicyCheckboxes = ({ formState, disabled, setField, t }) => (
-  <div className="space-y-2.5 rounded-xl border border-[#CCFBF1] bg-[#F0FDFA]/50 p-4">
-    <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#0D2E2F]">
+  <div className="space-y-2.5 rounded-sm border border-mountain bg-recessed p-4">
+    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink">
       <input
         type="checkbox"
         disabled={disabled}
         checked={formState.allowLateSubmission}
         onChange={(e) => setField('allowLateSubmission', e.target.checked)}
-        className="h-4 w-4 rounded border-[#99F6E4] text-[#0F766E] focus:ring-[#0D9488]"
+        className="h-4 w-4 accent-valley-ink"
       />
       <span>{t('assignment.allowLateLabel')}</span>
     </label>
-    <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#0D2E2F]">
+    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink">
       <input
         type="checkbox"
         disabled={disabled}
         checked={formState.isPublished}
         onChange={(e) => setField('isPublished', e.target.checked)}
-        className="h-4 w-4 rounded border-[#99F6E4] text-[#0F766E] focus:ring-[#0D9488]"
+        className="h-4 w-4 accent-valley-ink"
       />
       <span>{t('assignment.publishImmediatelyLabel')}</span>
     </label>
@@ -169,22 +165,18 @@ const AssignmentModalFooter = ({ onCancel, saving, isUploading, isEdit, t }) => 
   if (saving) submitLabel = t('common.saving');
 
   return (
-    <div className="flex justify-end gap-3 border-t border-[#CCFBF1] pt-4">
-      <button
+    <div className="flex justify-end gap-3 border-t border-mountain pt-4">
+      <Button
         type="button"
+        variant="outline"
         onClick={onCancel}
         disabled={saving || isUploading}
-        className="inline-flex min-h-[44px] items-center rounded-lg border border-[#99F6E4] bg-white px-4 py-2 text-sm font-medium text-[#0D2E2F] hover:bg-[#F0FDFA] disabled:opacity-50"
       >
         {t('common.cancel')}
-      </button>
-      <button
-        type="submit"
-        disabled={saving || isUploading}
-        className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
-      >
+      </Button>
+      <Button type="submit" variant="default" disabled={saving || isUploading}>
         {submitLabel}
-      </button>
+      </Button>
     </div>
   );
 };
@@ -268,7 +260,7 @@ const AssignmentModalForm = ({
         t={t}
       />
 
-      <div className="rounded-xl border border-[#CCFBF1] bg-[#F0FDFA]/40 p-4">
+      <div className="rounded-sm border border-mountain bg-recessed p-4">
         <FileUploader
           courseId={courseId}
           accept={PROMPT_ATTACHMENT_ACCEPT}

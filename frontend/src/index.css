@@ -1,45 +1,200 @@
 @import "tailwindcss";
 
-@theme {
-  --font-display: "Plus Jakarta Sans", "Alexandria", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", "Readex Pro", ui-sans-serif, system-ui, sans-serif;
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-display: "Archivo", "Noto Kufi Arabic", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Schibsted Grotesk", "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #F0FDFA;
-  --color-surface: #FFFFFF;
-  --color-surface-subtle: #E6F7F5;
-  --color-ocean: #0B3B3C;
-  --color-ocean-elevated: #114B4D;
-  --color-ink-primary: #0D2E2F;
-  --color-ink-secondary: #335C5D;
-  --color-ink-muted: #4A6F70;
-  --color-primary: #0F766E;
-  --color-primary-accent: #0D9488;
-  --color-primary-hover: #115E59;
-  --color-accent: #F59E0B;
-  --color-accent-hover: #FBBF24;
-  --color-border: #99F6E4;
-  --color-border-subtle: #CCFBF1;
-  --color-danger: #DC2626;
+  /* Folded Sheet semantic surface & ink utilities */
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-recessed: var(--bg-recessed);
+  --color-elevated: var(--bg-elevated);
+
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+
+  --color-gold: var(--accent-gold);
+  --color-gold-deep: var(--accent-gold-deep);
+  --color-gold-soft: var(--accent-gold-soft);
+  --color-gold-ink: var(--accent-gold-ink);
+  --color-on-gold: var(--accent-on-gold);
+
+  --color-valley: var(--accent-valley-wash);
+  --color-valley-ink: var(--accent-valley-ink);
+  --color-valley-line: var(--accent-valley-line);
+
+  --color-mountain: var(--border-mountain);
+  --color-strong: var(--border-strong);
+
+  --color-success: var(--status-success);
+  --color-success-bg: var(--status-success-bg);
+  --color-success-border: var(--status-success-border);
+  --color-warning: var(--status-warning);
+  --color-warning-bg: var(--status-warning-bg);
+  --color-warning-border: var(--status-warning-border);
+  --color-danger: var(--status-danger);
+  --color-danger-bg: var(--status-danger-bg);
+  --color-danger-border: var(--status-danger-border);
+  --color-info: var(--status-info);
+  --color-info-bg: var(--status-info-bg);
+  --color-info-border: var(--status-info-border);
+
+  /* shadcn/ui standard semantic aliases */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --shadow-sheet-sm: 0 1px 2px rgba(14, 15, 18, 0.06);
+  --shadow-sheet-md: 0 10px 28px -8px rgba(14, 15, 18, 0.14);
 }
 
 :root {
-  --bg-canvas: #F0FDFA;
+  color-scheme: light;
+  --header-height: 64px;
+
+  /* Light Mode — Matte Archival Engineering Sheet */
+  --bg-canvas: #F7F7F5;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #E6F7F5;
-  --bg-ocean: #0B3B3C;
-  --bg-ocean-elevated: #114B4D;
-  --ink-primary: #0D2E2F;
-  --ink-secondary: #335C5D;
-  --ink-muted: #4A6F70;
-  --accent-primary: #0F766E;
-  --accent-hover: #115E59;
-  --accent-amber: #D97706;
-  --accent-amber-bright: #F59E0B;
-  --status-complete: #059669;
-  --status-danger: #DC2626;
-  --border-teal: #B8EAE3;
-  --header-height: 68px;
+  --bg-recessed: #EFEFEC;
+  --bg-elevated: #FFFFFF;
+
+  --ink-primary: #0E0F12;
+  --ink-secondary: #3A3E47;
+  --ink-muted: #575C66;
+
+  --accent-gold: #C9A131;
+  --accent-gold-deep: #9E7A16;
+  --accent-gold-soft: #FBF3DC;
+  --accent-gold-ink: #6F530B;
+  --accent-on-gold: #0E0F12;
+
+  --accent-valley-wash: #E5EFF9;
+  --accent-valley-ink: #1E4D7B;
+  --accent-valley-line: #B8D2EC;
+
+  --border-mountain: #D1D1CA;
+  --border-strong: #85888E;
+
+  --status-success: #047857;
+  --status-success-bg: #ECFDF5;
+  --status-success-border: #86EFAC;
+  --status-warning: #92400E;
+  --status-warning-bg: #FFFBEB;
+  --status-warning-border: #FCD34D;
+  --status-danger: #B91C1C;
+  --status-danger-bg: #FEF2F2;
+  --status-danger-border: #FCA5A5;
+  --status-info: #1E4D7B;
+  --status-info-bg: #EBF4FC;
+  --status-info-border: #B8D2EC;
+
+  /* shadcn/ui bindings */
+  --background: var(--bg-canvas);
+  --foreground: var(--ink-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--ink-primary);
+  --popover: var(--bg-elevated);
+  --popover-foreground: var(--ink-primary);
+  --primary: var(--accent-gold);
+  --primary-foreground: var(--accent-on-gold);
+  --secondary: var(--accent-valley-wash);
+  --secondary-foreground: var(--accent-valley-ink);
+  --muted: var(--bg-recessed);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--bg-recessed);
+  --accent-foreground: var(--ink-primary);
+  --destructive: #B91C1C;
+  --destructive-foreground: #FFFFFF;
+  --border: var(--border-mountain);
+  --input: var(--border-strong);
+  --ring: var(--accent-valley-ink);
+  --radius: 4px;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Dark Study Mode — Anodized Graphite Sheet (monotonic elevation) */
+  --bg-canvas: #0D0F13;
+  --bg-recessed: #13161C;
+  --bg-surface: #181C24;
+  --bg-elevated: #212632;
+
+  --ink-primary: #F3F3EE;
+  --ink-secondary: #C2C7D1;
+  --ink-muted: #939AA7;
+
+  --accent-gold: #DFB94C;
+  --accent-gold-deep: #C49B2A;
+  --accent-gold-soft: #2A2311;
+  --accent-gold-ink: #F2D372;
+  --accent-on-gold: #0E0F12;
+
+  --accent-valley-wash: #162436;
+  --accent-valley-ink: #8BC0F5;
+  --accent-valley-line: #2F5075;
+
+  --border-mountain: #2D3340;
+  --border-strong: #636B7A;
+
+  --status-success: #6EE7B7;
+  --status-success-bg: #0D281E;
+  --status-success-border: #1C5E44;
+  --status-warning: #FCD34D;
+  --status-warning-bg: #2A200B;
+  --status-warning-border: #6E5116;
+  --status-danger: #FCA5A5;
+  --status-danger-bg: #2C1417;
+  --status-danger-border: #7F262E;
+  --status-info: #8BC0F5;
+  --status-info-bg: #162436;
+  --status-info-border: #2F5075;
+
+  /* shadcn/ui dark bindings */
+  --background: var(--bg-canvas);
+  --foreground: var(--ink-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--ink-primary);
+  --popover: var(--bg-elevated);
+  --popover-foreground: var(--ink-primary);
+  --primary: var(--accent-gold);
+  --primary-foreground: var(--accent-on-gold);
+  --secondary: var(--accent-valley-wash);
+  --secondary-foreground: var(--accent-valley-ink);
+  --muted: var(--bg-recessed);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--bg-elevated);
+  --accent-foreground: var(--ink-primary);
+  --destructive: #DC2626;
+  --destructive-foreground: #FFFFFF;
+  --border: var(--border-mountain);
+  --input: var(--border-strong);
+  --ring: var(--accent-valley-ink);
 }
 
 html {
@@ -47,10 +202,11 @@ html {
   font-family: var(--font-sans);
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
+  accent-color: var(--accent-gold-deep);
 }
 
 html[dir="rtl"] {
-  font-family: "Readex Pro", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Vazirmatn", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
@@ -59,6 +215,12 @@ body {
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   overflow-x: hidden;
+  caret-color: var(--accent-valley-ink);
+}
+
+::selection {
+  background-color: var(--accent-valley-wash);
+  color: var(--accent-valley-ink);
 }
 
 h1, h2, h3, h4, .font-display {
@@ -70,7 +232,7 @@ html[dir="rtl"] h2,
 html[dir="rtl"] h3,
 html[dir="rtl"] h4,
 html[dir="rtl"] .font-display {
-  font-family: "Alexandria", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Noto Kufi Arabic", "Archivo", ui-sans-serif, system-ui, sans-serif;
   letter-spacing: 0;
 }
 
@@ -79,169 +241,301 @@ html[dir="rtl"] .font-display {
   font-variant-numeric: tabular-nums;
 }
 
-.ocean-grid-bg {
-  background-color: #0B3B3C;
-  background-image:
-    linear-gradient(to right, rgba(45, 212, 191, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(45, 212, 191, 0.08) 1px, transparent 1px);
-  background-size: 40px 40px;
+/* Architectural Overdrive Material Layer — Brushed Gold Foil & Miura Seam */
+@property --foil-shift {
+  syntax: '<percentage>';
+  initial-value: 22%;
+  inherits: false;
 }
 
-/* Uniform focus indicator for controls without breaking custom ring utilities */
+.btn-foil {
+  --foil-shift: 22%;
+  background-image: linear-gradient(
+    112deg,
+    #B68C1E 0%,
+    #E2C25E var(--foil-shift),
+    #C9A131 58%,
+    #AC8218 100%
+  );
+  color: var(--accent-on-gold);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 224, 0.56),
+    inset 0 -1px 0 rgba(88, 63, 6, 0.36),
+    var(--shadow-sheet-sm);
+  transition:
+    --foil-shift 340ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease-out;
+}
+
+.btn-foil:hover {
+  --foil-shift: 76%;
+  filter: brightness(1.03);
+}
+
+.dark .btn-foil {
+  background-image: linear-gradient(
+    112deg,
+    #C49B2A 0%,
+    #F0D578 var(--foil-shift),
+    #DFB94C 58%,
+    #BA9020 100%
+  );
+  color: #0E0F12;
+}
+
+/* Crisp scored double-crease horizontal fold seam with centered gold diamond notch. */
+.miura-seam {
+  position: relative;
+  height: 12px;
+  border-top: 1px solid var(--border-mountain);
+  border-bottom: 1px solid var(--border-mountain);
+  background-color: var(--bg-recessed);
+}
+
+.miura-seam::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  background-color: var(--accent-gold);
+  border: 1px solid var(--accent-gold-deep);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+/* Balanced hero sheet backdrop: perceptible Miura paper texture fading smoothly into the canvas. */
+.hero-miura-bg {
+  background-size: 560px 560px;
+  background-position: top center;
+  opacity: 0.48;
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(14, 15, 18, 0.96) 0%,
+    rgba(14, 15, 18, 0.65) 62%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(14, 15, 18, 0.96) 0%,
+    rgba(14, 15, 18, 0.65) 62%,
+    transparent 100%
+  );
+}
+
+.hero-ambient-glow {
+  background-image:
+    radial-gradient(
+      ellipse 52% 64% at 74% 24%,
+      color-mix(in srgb, var(--accent-gold) 10%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 46% 58% at 18% 72%,
+      color-mix(in srgb, var(--accent-valley-ink) 6%, transparent) 0%,
+      transparent 72%
+    );
+}
+
+html[dir="rtl"] .hero-ambient-glow {
+  background-image:
+    radial-gradient(
+      ellipse 52% 64% at 26% 24%,
+      color-mix(in srgb, var(--accent-gold) 10%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 46% 58% at 82% 72%,
+      color-mix(in srgb, var(--accent-valley-ink) 6%, transparent) 0%,
+      transparent 72%
+    );
+}
+
+.dark .hero-ambient-glow {
+  background-image:
+    radial-gradient(
+      ellipse 52% 64% at 74% 26%,
+      rgba(223, 185, 76, 0.11) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 46% 58% at 18% 74%,
+      rgba(139, 192, 245, 0.08) 0%,
+      transparent 70%
+    );
+}
+
+html[dir="rtl"].dark .hero-ambient-glow {
+  background-image:
+    radial-gradient(
+      ellipse 52% 64% at 26% 26%,
+      rgba(223, 185, 76, 0.11) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 46% 58% at 82% 74%,
+      rgba(139, 192, 245, 0.08) 0%,
+      transparent 70%
+    );
+}
+
+.hero-fold-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(14, 15, 18, 1) 0%,
+    rgba(14, 15, 18, 0.75) 68%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(14, 15, 18, 1) 0%,
+    rgba(14, 15, 18, 0.75) 68%,
+    transparent 100%
+  );
+}
+
+/* Same-document View Transitions for crisp theme/language sheet flips. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Simple 6-vertex architectural fold chamfer echoed from the Miura-fold packet tab.
+ * Uses ::before for the clipped fill so keyboard :focus-visible outline stays 100% unclipped. */
+.chamfer-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+
+.chamfer-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(
+    0 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
+  background-image: linear-gradient(
+    112deg,
+    #B68C1E 0%,
+    #E2C25E var(--foil-shift, 22%),
+    #C9A131 58%,
+    #AC8218 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 224, 0.56),
+    inset 0 -1px 0 rgba(88, 63, 6, 0.36);
+  transition:
+    --foil-shift 340ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.chamfer-cta:hover::before {
+  --foil-shift: 76%;
+  filter: brightness(1.03);
+}
+
+.dark .chamfer-cta::before {
+  background-image: linear-gradient(
+    112deg,
+    #C49B2A 0%,
+    #F0D578 var(--foil-shift, 22%),
+    #DFB94C 58%,
+    #BA9020 100%
+  );
+}
+
+.chamfer-cta:focus-visible {
+  outline: 2px solid var(--accent-valley-ink);
+  outline-offset: 3px;
+}
+
+/* Clean fold-corner notch utility for featured engineering sheet tabs. */
+.fold-corner-start {
+  position: relative;
+}
+
+.fold-corner-start::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 14px 14px 0 0;
+  border-color: var(--accent-gold) transparent transparent transparent;
+}
+
+html[dir="rtl"] .fold-corner-start::before {
+  border-width: 0 14px 14px 0;
+  border-color: transparent var(--accent-gold) transparent transparent;
+}
+
+/* Uniform focus indicator for keyboard controls */
 button:focus-visible,
 a:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid #0D9488;
+  outline: 2px solid var(--accent-valley-ink);
   outline-offset: 2px;
 }
 
-.ocean-grid-bg button:focus-visible,
-.ocean-grid-bg a:focus-visible,
-footer button:focus-visible,
-footer a:focus-visible {
-  outline-color: #FBBF24;
+/* Subtle custom scrollbars matching the matte sheet palette */
+* {
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
 }
 
+/* Intentional reduced-motion fallback preserving state clarity without global 0.01ms kill */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .btn-foil {
+    --foil-shift: 35%;
+    transition: opacity 120ms ease-out, filter 120ms ease-out;
+  }
+
+  .btn-foil:hover {
+    --foil-shift: 35%;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 90ms;
+  }
+
+  .animate-spin {
+    animation-duration: 1.6s;
+    animation-timing-function: steps(8, end);
+  }
+
+  .animate-pulse {
+    animation: none;
+    opacity: 0.72;
+  }
+
   *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+    transition-property: opacity, background-color, border-color, color;
+    transition-duration: 120ms;
+    transition-timing-function: ease-out;
   }
 }
 
-/* Dark Study Mode (html.dark) — high-contrast deep ocean palette */
-html.dark {
-  color-scheme: dark;
-  background-color: #071e1f;
-  color: #f0fdfa;
-}
-
-html.dark body {
-  background-color: #071e1f;
-  color: #f0fdfa;
-}
-
-html.dark .bg-\[\#F0FDFA\]:not(footer):not(.ocean-grid-bg) {
-  background-color: #071e1f;
-}
-
-html.dark header {
-  background-color: rgba(11, 59, 60, 0.96);
-  border-color: #1e5255;
-}
-
-html.dark header .bg-white,
-html.dark main .bg-white,
-html.dark [role="dialog"].bg-white,
-html.dark section.bg-white {
-  background-color: #0d2c2e;
-}
-
-html.dark main [class*="bg-[#E6F7F5]"],
-html.dark main [class*="bg-[#F0FDFA]"],
-html.dark header [class*="bg-[#F0FDFA]"],
-html.dark [role="dialog"] [class*="bg-[#F0FDFA]"] {
-  background-color: #113739;
-}
-
-html.dark header [class*="bg-[#CCFBF1]"],
-html.dark main [class*="bg-[#CCFBF1]"],
-html.dark [role="dialog"] [class*="bg-[#CCFBF1]"] {
-  background-color: #164245;
-}
-
-html.dark main .bg-\[\#99F6E4\] {
-  background-color: #1e5255;
-}
-
-html.dark .border-\[\#99F6E4\],
-html.dark .border-\[\#CCFBF1\],
-html.dark .divide-\[\#CCFBF1\] > :not(:last-child) {
-  border-color: #1e5255;
-}
-
-html.dark main .text-\[\#0D2E2F\],
-html.dark main .text-\[\#134E4A\],
-html.dark main .text-\[\#0B3B3C\]:not(.bg-\[\#F59E0B\]):not(.bg-\[\#FDE68A\]):not(.bg-\[\#CCFBF1\]),
-html.dark header .text-\[\#0D2E2F\],
-html.dark header .text-\[\#0B3B3C\],
-html.dark [role="dialog"] .text-\[\#0D2E2F\],
-html.dark [role="dialog"] .text-\[\#134E4A\] {
-  color: #f0fdfa;
-}
-
-html.dark main .text-\[\#335C5D\],
-html.dark header .text-\[\#335C5D\],
-html.dark [role="dialog"] .text-\[\#335C5D\] {
-  color: #b2dfdb;
-}
-
-html.dark main [class*="hover:bg-white"]:hover {
-  background-color: #164245;
-  color: #f0fdfa;
-}
-
-html.dark main .text-\[\#4A6F70\],
-html.dark main .text-\[\#52797A\],
-html.dark header .text-\[\#4A6F70\],
-html.dark [role="dialog"] .text-\[\#4A6F70\] {
-  color: #80cbc4;
-}
-
-html.dark main .text-\[\#0F766E\]:not(.bg-\[\#F59E0B\]):not(.bg-\[\#FDE68A\]),
-html.dark header .text-\[\#0F766E\],
-html.dark [role="dialog"] .text-\[\#0F766E\] {
-  color: #5eead4;
-}
-
-html.dark main .text-\[\#115E59\],
-html.dark header .text-\[\#115E59\],
-html.dark [role="dialog"] .text-\[\#115E59\] {
-  color: #99f6e4;
-}
-
-html.dark .ocean-grid-bg .text-\[\#F0FDFA\],
-html.dark .bg-\[\#0B3B3C\] .text-\[\#F0FDFA\],
-html.dark .bg-\[\#0F766E\],
-html.dark .bg-\[\#0F766E\] * {
-  color: #ffffff;
-}
-
-html.dark main .bg-\[\#F59E0B\],
-html.dark main .bg-\[\#F59E0B\] * {
-  color: #0b3b3c;
-}
-
-html.dark main input:not([type="checkbox"]):not([type="radio"]),
-html.dark main select,
-html.dark main textarea,
-html.dark [role="dialog"] input:not([type="checkbox"]):not([type="radio"]),
-html.dark [role="dialog"] select,
-html.dark [role="dialog"] textarea {
-  background-color: #092426;
-  color: #f0fdfa;
-  border-color: #1e5255;
-}
-
-html.dark main input::placeholder,
-html.dark main textarea::placeholder,
-html.dark [role="dialog"] input::placeholder,
-html.dark [role="dialog"] textarea::placeholder {
-  color: #80cbc4;
-}
-
-html.dark a:focus-visible,
-html.dark button:focus-visible,
-html.dark input:focus-visible,
-html.dark select:focus-visible,
-html.dark textarea:focus-visible {
-  outline: 2px solid #2dd4bf;
-  outline-offset: 2px;
-}
-
-html.dark .pdf-badge-icon {
-  background-color: rgba(220, 38, 38, 0.22);
-  color: #fca5a5;
+.pdf-badge-icon {
+  background-color: var(--status-danger-bg);
+  color: var(--status-danger);
 }
