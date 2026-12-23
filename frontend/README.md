@@ -9,6 +9,7 @@ React 19 + Vite 8 + Tailwind CSS (`@tailwindcss/vite`) single-page client packag
 - `[Dockerfile]`: Multi-stage build (`node:22-alpine` build stage with `ARG VITE_API_URL=/api` -> `nginx:alpine` runtime serving `/usr/share/nginx/html` on port `80`).
 - `[nginx.conf]`: Production Nginx config serving the SPA (`try_files`) and reverse-proxying `/api/` to `http://backend:8000` via Docker DNS (`127.0.0.11`).
 - `[.env.example]`: Documents the optional build-time `VITE_API_URL` override (commented out by default to preserve same-origin `/api` proxying).
+- `[index.html]` & `[public/theme-init.js]`: Loads the externalized anti-FOUC theme/RTL initialization script (`<script src="/theme-init.js"></script>`) so strict `script-src 'self'` CSP works without `'unsafe-inline'`.
 - [src](./src/README.md): React 19 entry point (`main.jsx`, `App.jsx`), router shell, and 7 application subpackages (`components`, `context`, `hooks`, `i18n`, `pages`, `services`, `utils`).
 
 ## Invariants

@@ -242,11 +242,15 @@ const resolveReadTtlSeconds = () => {
     return Math.min(Math.max(Math.floor(parsed), MIN_S3_READ_TTL_SECONDS), MAX_S3_READ_TTL_SECONDS);
 };
 
-const shouldProxyS3Asset = (asset) => {
+const shouldProxyS3Asset = (asset, isPublic) => {
     // Always proxy private submission assets so live DB/enrollment revocation has zero redirect window.
     if (asset.visibility === "submission") return true;
     const mode = storageService.getS3DeliveryMode();
-    return mode === "proxy" || (mode === "hybrid" && asset.mimeType === "application/pdf");
+    if (mode === "proxy") return true;
+    if (mode !== "hybrid") return false;
+    // Proxy PDFs (for inline CSP headers) and non-public images (so credentialed fetch() in
+    // useProtectedCoverUrl does not fail on S3 lacking Access-Control-Allow-Credentials).
+    return asset.mimeType === "application/pdf" || (!isPublic && asset.kind === "image");
 };
 
 const isS3NotFoundError = (err) =>
@@ -364,7 +368,7 @@ const proxyS3Stream = async ({ req, res, asset, isPublic }) => {
 };
 
 const deliverS3File = ({ req, res, asset, isPublic }) => {
-    if (!shouldProxyS3Asset(asset)) {
+    if (!shouldProxyS3Asset(asset, isPublic)) {
         return redirectToPresignedS3({ req, res, asset, isPublic });
     }
     return proxyS3Stream({ req, res, asset, isPublic });

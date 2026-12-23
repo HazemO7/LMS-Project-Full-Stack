@@ -33,9 +33,11 @@ morgan.token('user-id', (req) => req.user ? req.user.id : 'unauthenticated');
 morgan.token('client-ip', (req) => req.ip);
 morgan.token('cleanUrl', (req) => sanitizeUrlForLog(req.originalUrl || req.url));
 
+const SKIPPED_LOG_PATHS = new Set(['/favicon.ico', '/api/health', '/api/health/ready']);
+
 /**
  * Morgan middleware writing redacted HTTP access logs to the application logger,
- * skipping `/favicon.ico` requests.
+ * skipping `/favicon.ico` and health-probe requests.
  */
 const requestLogger = morgan(
     ':client-ip - :user-id [:id] ":method :cleanUrl HTTP/:http-version" :status :res[content-length] - :response-time ms',
@@ -46,8 +48,8 @@ const requestLogger = morgan(
             },
         },
         skip: (req) => {
-            // Skip logging for static assets or health checks if needed
-            return sanitizeUrlForLog(req.originalUrl) === '/favicon.ico';
+            // Skip logging for static assets and load-balancer health probes
+            return SKIPPED_LOG_PATHS.has(sanitizeUrlForLog(req.originalUrl || req.url));
         }
     }
 );

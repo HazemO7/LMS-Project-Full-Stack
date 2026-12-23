@@ -489,6 +489,21 @@ describe("S3 Direct Upload: Staff Presign & Complete", () => {
         expect(mockStore.size).toBe(0);
         expect(await FileAsset.countDocuments({})).toBe(0);
     });
+
+    it("rejects valid content whose staged size differs from presigned size (400) and deletes staging object", async () => {
+        enableS3Env();
+        const { user: inst, token } = await createUserWithToken({ role: "instructor" });
+        const course = await Course.create({ title: "SizeMismatch", description: "d", instructor: inst._id });
+        const presignRes = await request(app).post("/api/files/presign").set("Authorization", `Bearer ${token}`)
+            .send({ courseId: String(course._id), originalName: "cover.png", size: PNG_BYTES.length });
+        putMockStagingObject(presignRes.body.data, Buffer.concat([PNG_BYTES, Buffer.from([1, 2, 3, 4])]));
+
+        const completeRes = await request(app).post("/api/files/complete").set("Authorization", `Bearer ${token}`)
+            .send({ uploadTicket: presignRes.body.data.uploadTicket });
+        expect(completeRes.statusCode).toBe(400);
+        expect(mockStore.size).toBe(0);
+        expect(await FileAsset.countDocuments({})).toBe(0);
+    });
 });
 
 describe("S3 Direct Upload: Student Submissions", () => {
@@ -556,6 +571,25 @@ describe("S3 Delivery Modes, Deletion & Reaper", () => {
         expect(pdfRes.headers["content-security-policy"]).toBe("default-src 'none'; frame-ancestors 'self'; object-src 'self'");
         expect(pdfRes.headers["x-content-type-options"]).toBe("nosniff");
         expect(pdfRes.headers["content-range"]).toBe(`bytes 0-7/${PDF_BYTES.length}`);
+    });
+
+    it("hybrid proxies non-public draft course cover images while redirecting public thumbnails", async () => {
+        enableS3Env({ S3_DELIVERY_MODE: "hybrid" });
+        const { user: inst, token: instToken } = await createUserWithToken({ role: "instructor" });
+        const draftCourse = await Course.create({ title: "DraftCover", description: "d", instructor: inst._id, status: "draft" });
+        const draftThumbId = (await completeDirectUpload({ token: instToken, courseId: draftCourse._id, buffer: PNG_BYTES, filename: "draft.png" })).completeRes.body.data._id;
+        await Course.updateOne({ _id: draftCourse._id }, { $set: { thumbnail: draftThumbId } });
+        await FileAsset.updateOne({ _id: draftThumbId }, { $set: { status: "attached", visibility: "enrolled" } });
+        const instSess = await createSessionCookie(instToken, draftCourse._id);
+
+        const draftRes = await request(app).get(`/api/files/${draftThumbId}`).set("Cookie", instSess);
+        expect(draftRes.statusCode).toBe(200);
+        expect(draftRes.headers["cache-control"]).toBe("private, no-store");
+        expect(draftRes.headers["content-type"]).toBe("image/png");
+
+        const { thumbId } = await setupDeliveryAssets();
+        const pubRes = await request(app).get(`/api/files/${thumbId}`);
+        expect(pubRes.statusCode).toBe(302);
     });
 
     it("supports redirect mode for PDFs (?download=1) and proxy mode with 206/416 for videos", async () => {

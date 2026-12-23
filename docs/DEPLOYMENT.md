@@ -72,7 +72,7 @@ Note that `docker-compose.yml` sets explicit `environment:` overrides on `backen
 
 All variables below are verified directly against `process.env.*` references in `backend/app.js`, `backend/src/**`, `backend/scripts/createAdmin.js`, and `import.meta.env.*` in `frontend/src/services/api.js`.
 
-### Backend Variables (26 total)
+### Backend Variables (29 total)
 
 | Variable | Required | Default in Code | Example / Compose Value | Purpose |
 | --- | --- | --- | --- | --- |
@@ -90,11 +90,14 @@ All variables below are verified directly against `process.env.*` references in 
 | `AWS_REGION` | When `s3` | None | `eu-central-1` | AWS region for the S3 client (required when `STORAGE_DRIVER=s3`). |
 | `AWS_S3_BUCKET` | When `s3` | None | `my-lms-media-bucket` | Private S3 bucket holding `staging/` and `files/` prefixes (required when `STORAGE_DRIVER=s3`). |
 | `S3_KEY_PREFIX` | No | `""` | `lms` | Optional prefix prepended before `staging/` and `files/` keys. |
-| `S3_DELIVERY_MODE` | No | `hybrid` | `hybrid` / `redirect` / `proxy` | S3 read strategy for `GET /api/files/:id` (`hybrid`: 302 video/image, proxy PDF). |
+| `S3_DELIVERY_MODE` | No | `hybrid` | `hybrid` / `redirect` / `proxy` | S3 read strategy for `GET /api/files/:id` (`hybrid`: `302` videos & public thumbnails; proxy PDFs, submissions, and non-public images). |
 | `S3_PRESIGN_UPLOAD_TTL_SECONDS` | No | `300` | `300` | Presigned PUT URL lifetime in seconds (clamped to `60..3600`). |
 | `S3_PRESIGN_READ_TTL_SECONDS` | No | `900` | `900` | Presigned GET URL lifetime in seconds (clamped to `60..3600`). |
 | `AWS_S3_ENDPOINT` | No | None | `http://localhost:9000` | Optional S3-compatible endpoint (e.g., MinIO / LocalStack). |
 | `AWS_S3_FORCE_PATH_STYLE` | No | `false` | `true` (MinIO) | Forces path-style addressing when `AWS_S3_ENDPOINT` is set. |
+| `MONGO_MAX_POOL_SIZE` | No | `20` | `20` | Maximum Mongoose connection pool size per Node process (`backend/app.js`). |
+| `LOG_TO_FILE` | No | `true` | `false` (read-only containers) | When `'false'`, omits rotating Winston file transports (`error.log`/`combined.log`) so `readonlyRootFilesystem = true` succeeds without `EROFS`. |
+| `LOG_FORMAT` | No | `text` | `json` (CloudWatch Logs) | When `'json'`, emits ISO-8601 structured JSON without ANSI color codes on stdout (preserving `service: "lms-backend"`). |
 | `TRUST_PROXY` | Behind proxy | `false` | `1` (Compose) or `loopback,uniquelocal` | Configures Express `trust proxy` via `parseTrustProxy` (`app.js`). Accepts `false`/`0`, `true`, positive integer hop counts (`1`, `2`, ...), or comma-separated Express presets (`loopback`, `linklocal`, `uniquelocal`). |
 | `COOKIE_SECURE` | HTTPS | `false` | `true` (behind TLS) | When `'true'`, forces `Secure` attribute on the `lms_media` cookie even if `NODE_ENV !== 'production'`. Must remain `false` on plain HTTP. |
 | `SMTP_HOST` | Optional | None | `smtp.example.com` | SMTP server hostname. All four of `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` must be set to enable real email delivery. |
@@ -326,15 +329,15 @@ Behavior: connects strictly to `process.env.DB_URL`, looks up `ADMIN_EMAIL`, pro
 
 - **Levels**: `info` when `NODE_ENV=production`, `debug` otherwise.
 - **Outputs**:
-  - `backend/logs/error.log` (`error` level only, `10 MB` max size, `5` rotated tailable files).
-  - `backend/logs/combined.log` (all logs at current level, `10 MB` max size, `5` rotated tailable files).
-  - Console stdout/stderr (enabled in both dev and prod for `docker compose logs`).
+  - `backend/logs/error.log` (`error` level only, `10 MB` max size, `5` rotated tailable files; omitted when `LOG_TO_FILE=false`).
+  - `backend/logs/combined.log` (all logs at current level, `10 MB` max size, `5` rotated tailable files; omitted when `LOG_TO_FILE=false`).
+  - Console stdout/stderr (enabled in both dev and prod; emits ISO-8601 JSON with `service: "lms-backend"` and zero ANSI codes when `LOG_FORMAT=json`).
 - **Request Correlation** (`backend/src/middleware/requestLogger.js`):
   - Every request receives a UUID (`req.id = crypto.randomUUID()`), logged in Morgan HTTP entries and propagated to auth, RBAC, stream, and upload error logs:
     ```text
     :client-ip - :user-id [:id] ":method :cleanUrl HTTP/:http-version" :status :res[content-length] - :response-time ms
     ```
-  - Static `/favicon.ico` requests are skipped.
+  - Static `/favicon.ico` and health probes (`/api/health`, `/api/health/ready`, including query strings) are skipped.
 - **Sensitive Data Redaction**:
   - [`sanitizeUrlForLog.js`](../backend/src/utils/sanitizeUrlForLog.js) strips query strings (`?...`) and replaces `/reset-password/<token>` with `/reset-password/[REDACTED]` in HTTP logs, auth error logs, and `mustChangePassword` checks.
   - `requestLogger.js` additionally scrubs `authorization` and `cookie` header patterns (`authorization=[REDACTED]`, `cookie=[REDACTED]`).
@@ -366,7 +369,8 @@ docker compose logs --tail=200 backend | Select-String "error|MOCK|Media reaper"
   3. Recover unqueued `deleting` assets (`> 60 seconds`),
   4. Retry due `PendingDeletion` tombstones,
   5. Remove orphaned files in `files/` not referenced in `FileAsset` or `PendingDeletion` (`> 1 hour`).
-- On `SIGTERM` or `SIGINT`, `app.js` calls `mediaReaperService.stopMediaReaper()` (clearing the interval) and `server.close(() => process.exit(0))` so in-flight HTTP requests drain cleanly.
+- On startup, `backend/app.js` sets `keepAliveTimeout = 70000` and `headersTimeout = 71000` (`> 65s` ALB idle timeout) and exits with code `1` if the initial `DBconnected()` call fails (enabling container orchestrator rollback).
+- On `SIGTERM` or `SIGINT`, `app.js` runs a re-entrancy-guarded async shutdown (`40s` unref'd force-exit timer, matched by `stop_grace_period: 45s` in `docker-compose.yml`): flips `/api/health` and `/api/health/ready` to `503 shutting_down`, calls `mediaReaperService.stopMediaReaper()`, waits `5s` for load-balancer deregistration propagation, awaits `server.close()` (calling `closeIdleConnections()`), closes Mongoose, and exits cleanly.
 
 ---
 

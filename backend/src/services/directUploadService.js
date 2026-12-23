@@ -256,6 +256,12 @@ const mapCompletionError = (error) =>
         ? new AppError("Upload ticket has already been finalized", 409)
         : error;
 
+const assertMatchesExpectedSize = (headSize, expectedSize) => {
+    if (Number.isFinite(expectedSize) && headSize !== expectedSize) {
+        throw new AppError("Uploaded file size does not match presigned upload metadata.", 400);
+    }
+};
+
 const validateAndPromoteStagedFile = async ({ ticket, head, mode, state }) => {
     const settings = await PlatformSettings.getSingleton();
     const headBuffer = await storageService.readStagingHeadBytes(
@@ -270,6 +276,7 @@ const validateAndPromoteStagedFile = async ({ ticket, head, mode, state }) => {
         settings,
         allowedKinds: resolveAllowedKinds(mode),
     });
+    assertMatchesExpectedSize(head.size, ticket.expectedSize);
     const storageKey = `${ticket.fileUuid}${validated.ext}`;
     state.storageKey = storageKey;
 

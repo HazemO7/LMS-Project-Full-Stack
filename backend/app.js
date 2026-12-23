@@ -7,12 +7,31 @@ const cors = require("cors");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
 
+require("dotenv").config();
+
 const app = express();
 const mongoose = require("mongoose");
 const logger = require("./src/utils/logger");
 const { assignId, requestLogger } = require("./src/middleware/requestLogger");
 
-require("dotenv").config();
+const DEFAULT_MONGO_MAX_POOL_SIZE = 20;
+const SERVER_KEEP_ALIVE_TIMEOUT_MS = 70000;
+const SERVER_HEADERS_TIMEOUT_MS = 71000;
+const SHUTDOWN_DRAIN_DELAY_MS = 5000;
+const SHUTDOWN_FORCE_EXIT_MS = 40000;
+const MONGO_READY_STATES = {
+    0: "disconnected",
+    1: "connected",
+    2: "connecting",
+    3: "disconnecting",
+};
+
+let isShuttingDown = false;
+
+const parseMongoMaxPoolSize = (rawValue) => {
+    const parsed = Number(rawValue);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MONGO_MAX_POOL_SIZE;
+};
 
 // Fail-closed allowlist for TRUST_PROXY parsing (booleans, positive hop counts, or Express IP presets).
 const TRUST_PROXY_LITERALS = {
@@ -95,6 +114,25 @@ const mediaReaperService = require("./src/services/mediaReaperService");
 // import error middleware
 const globalErrorHandler = require("./src/middleware/errorMiddleware");
 
+// Liveness and readiness probes (exempt from auth and rate limiting).
+app.get("/api/health", (_req, res) => {
+    if (isShuttingDown) {
+        return res.status(503).json({ status: "shutting_down" });
+    }
+    return res.status(200).json({ status: "ok", uptime: process.uptime() });
+});
+
+app.get("/api/health/ready", (_req, res) => {
+    if (isShuttingDown) {
+        return res.status(503).json({ status: "shutting_down" });
+    }
+    const state = mongoose.connection.readyState;
+    if (state === 1) {
+        return res.status(200).json({ status: "ready", db: "connected" });
+    }
+    return res.status(503).json({ status: "not_ready", db: MONGO_READY_STATES[state] || "unknown" });
+});
+
 // use routes
 app.use("/api/courses", courseRoutes);
 app.use("/api/users", userRoutes);
@@ -134,7 +172,9 @@ async function DBconnected() {
             throw new Error("DB_URL is not configured");
         }
 
-        await mongoose.connect(dbUrl)
+        await mongoose.connect(dbUrl, {
+            maxPoolSize: parseMongoMaxPoolSize(process.env.MONGO_MAX_POOL_SIZE),
+        });
         logger.info("Data Base Connected");
         await seedAll(); // run the seed orchestrator
         return true;
@@ -144,28 +184,82 @@ async function DBconnected() {
     }
 }
 
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const closeHttpServer = (server) =>
+    new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeIdleConnections?.();
+    });
+
+const exitAfterFailedBootstrap = (server) => {
+    logger.error("Initial database connection failed; exiting process");
+    const forceTimer = setTimeout(() => process.exit(1), SHUTDOWN_DRAIN_DELAY_MS);
+    forceTimer.unref?.();
+    server.close(() => {
+        clearTimeout(forceTimer);
+        process.exit(1);
+    });
+    server.closeIdleConnections?.();
+};
+
+const createGracefulShutdown = (server) => {
+    let shutdownStarted = false;
+    return async () => {
+        if (shutdownStarted) return;
+        shutdownStarted = true;
+        isShuttingDown = true;
+        mediaReaperService.stopMediaReaper();
+
+        const forceTimer = setTimeout(() => {
+            logger.error("Graceful shutdown timed out; forcing exit");
+            process.exit(1);
+        }, SHUTDOWN_FORCE_EXIT_MS);
+        forceTimer.unref?.();
+
+        let exitCode = 0;
+        try {
+            await delay(SHUTDOWN_DRAIN_DELAY_MS);
+            await closeHttpServer(server);
+            await mongoose.connection.close(false);
+        } catch (error) {
+            exitCode = 1;
+            logger.error("Error during graceful shutdown", { error: error?.message });
+        } finally {
+            clearTimeout(forceTimer);
+            process.exit(exitCode);
+        }
+    };
+};
+
 // Register Error Middleware as the last middleware
 app.use(globalErrorHandler);
 
 // Start DB, HTTP server, and background media reaper only when run as the main process.
 if (require.main === module) {
-    DBconnected().then((connected) => {
-        if (connected && mongoose.connection.readyState === 1) {
-            mediaReaperService.startMediaReaper();
-        }
-    });
     const server = app.listen(port, () => {
         logger.info(`server is listning on port ${port}`);
     });
-    // Stop periodic reaper sweeps before draining open HTTP connections.
-    const shutdown = () => {
-        mediaReaperService.stopMediaReaper();
-        server.close(() => process.exit(0));
-    };
+    server.keepAliveTimeout = SERVER_KEEP_ALIVE_TIMEOUT_MS;
+    server.headersTimeout = SERVER_HEADERS_TIMEOUT_MS;
+
+    DBconnected().then((connected) => {
+        if (connected && mongoose.connection.readyState === 1) {
+            mediaReaperService.startMediaReaper();
+            return;
+        }
+        exitAfterFailedBootstrap(server);
+    });
+
+    // Stop periodic reaper sweeps, propagate draining state, and drain connections before exit.
+    const shutdown = createGracefulShutdown(server);
     process.once("SIGTERM", shutdown);
     process.once("SIGINT", shutdown);
 }
 
 app.parseTrustProxy = parseTrustProxy;
+app.setShuttingDown = (flag) => {
+    isShuttingDown = Boolean(flag);
+};
 
 module.exports = app;
