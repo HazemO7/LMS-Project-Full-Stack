@@ -53,6 +53,8 @@ jobs:
         run: npm ci
       - name: Run ESLint
         run: npm run lint
+      - name: Run frontend unit tests
+        run: npm test
       - name: Build production bundle
         run: npm run build
       - name: Check EN/AR translation key parity

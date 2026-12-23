@@ -376,6 +376,6 @@ Automated checks run on every push and pull request targeting `main`:
 
 | Workflow / Config | Trigger | Jobs & Checks |
 | --- | --- | --- |
-| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Push / PR to `main` | **Backend Tests** (`node 22`, `npm ci`, `JWT_SECRET=ci-test-jwt-secret`, `NODE_ENV=test`, `npm run test:coverage` -> Codecov upload flag `backend`). **Frontend Lint, Build & i18n Parity** (`node 22`, `npm ci`, `npm run lint`, `npm run build`, EN/AR key parity script against `frontend/src/i18n/translations.js`). |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Push / PR to `main` | **Backend Tests** (`node 22`, `npm ci`, `JWT_SECRET=ci-test-jwt-secret`, `NODE_ENV=test`, `npm run test:coverage` -> Codecov upload flag `backend`). **Frontend Lint, Build & i18n Parity** (`node 22`, `npm ci`, `npm run lint`, `npm test`, `npm run build`, EN/AR key parity script against `frontend/src/i18n/translations.js`). |
 | [`.github/workflows/docker-image.yml`](../.github/workflows/docker-image.yml) | Push / PR to `main` | Builds both `./backend/Dockerfile` (`lms-backend:<timestamp>`) and `./frontend/Dockerfile` (`lms-frontend:<timestamp>`) to verify container builds remain green. |
 | [`codecov.yml`](../codecov.yml) | Upload from `ci.yml` | Tracks `backend/` coverage (`range: "60...90"`, `carryforward: true`, informational project/patch checks, ignores `backend/src/tests/**`, `backend/scripts/**`, `frontend/dist/**`). |

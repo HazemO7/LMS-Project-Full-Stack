@@ -15,7 +15,7 @@ Application entry point, root React provider hierarchy, and client-side router s
   - [hooks](./hooks/README.md) — Custom React hook (`useMediaSession`) and queue module (`mediaSessionQueue`) managing serialized course-scoped media cookie sessions and proactive refreshes.
   - [i18n](./i18n/README.md) — Bilingual (`en`/`ar`) `TRANSLATIONS`, `formatPluralCount`, and `translateServerError` helpers.
   - [pages](./pages/README.md) — Route-level page components (`Home`, `About`, `Contact`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Courses`, `CourseDetails`, `CreateCourse`, `Profile`, `InstructorDashboard`, `AdminDashboard`).
-  - [services](./services/README.md) — Centralized HTTP client wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `quizzesAPI`, `assignmentsAPI`, `instructorAPI`, `gradebookAPI`, `progressAPI`, `usersAPI`, `adminAPI`) and blob download helper (`downloadBlob`).
+  - [services](./services/README.md) — Centralized HTTP client wrappers (`authAPI`, `filesAPI`, `coursesAPI`, `modulesAPI`, `lessonsAPI`, `quizzesAPI`, `assignmentsAPI`, `instructorAPI`, `gradebookAPI`, `progressAPI`, `usersAPI`, `adminAPI`), dual-mode upload client (`directUploadClient.js` + `uploadTransport.js`), and blob download helper (`downloadBlob`).
   - [utils](./utils/README.md) — Pure helpers for password validation rules, role-based access predicates/badges, and YouTube URL parsing.
 
 ## Invariants
