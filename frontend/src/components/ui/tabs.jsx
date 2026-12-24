@@ -24,7 +24,7 @@ const TabsTrigger = React.forwardRef(({ className, ...props }, ref) => (
       'hover:bg-surface/70 hover:text-ink',
       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink',
       'disabled:pointer-events-none disabled:opacity-50',
-      'data-[state=active]:bg-elevated data-[state=active]:text-ink data-[state=active]:shadow-[var(--shadow-sheet-sm)] data-[state=active]:ring-1 data-[state=active]:ring-mountain',
+      'data-[state=active]:bg-surface data-[state=active]:text-cobalt-ink data-[state=active]:shadow-[0_1px_3px_rgba(15,23,42,0.10)] data-[state=active]:ring-1 data-[state=active]:ring-mountain dark:data-[state=active]:bg-elevated dark:data-[state=active]:text-cobalt-ink',
       className
     )}
     {...props}

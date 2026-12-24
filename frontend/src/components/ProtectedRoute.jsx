@@ -40,12 +40,22 @@ const isRoleDenied = (allowedRoles, currentUser) => {
  * @param {object} params.location - React Router location object preserved in login state.
  * @returns {{ to: string, state?: object }|null} Redirect descriptor, or null to allow rendering.
  */
+const readLogoutMarker = () => {
+  try {
+    return sessionStorage.getItem('foundry_just_logged_out');
+  } catch {
+    return null;
+  }
+};
+
 const getRedirectTarget = ({ userToken, currentUser, allowedRoles, pathname, location }) => {
   if (!userToken) {
-    // Explicit logout clears the return URL so the next user doesn't land on the previous page.
-    const justLoggedOut = sessionStorage.getItem('foundry_just_logged_out') === '1';
-    if (justLoggedOut) {
-      sessionStorage.removeItem('foundry_just_logged_out');
+    // Keep the marker until /login mounts so React StrictMode double-renders don't drop it.
+    const logoutMarker = readLogoutMarker();
+    if (logoutMarker === 'password_changed') {
+      return { to: '/login', state: { passwordChanged: true } };
+    }
+    if (logoutMarker === '1') {
       return { to: '/login', state: undefined };
     }
     return { to: '/login', state: { from: location } };

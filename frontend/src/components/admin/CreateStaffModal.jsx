@@ -103,6 +103,8 @@ const StaffPasswordOptions = ({
   <div className="space-y-3 rounded-sm border border-mountain bg-recessed/60 p-3.5">
     <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink">
       <input
+        id="staff-auto-generate-password"
+        name="autoGeneratePassword"
         type="checkbox"
         checked={autoGeneratePassword}
         onChange={(e) => onToggleAutoGenerate(e.target.checked)}
@@ -133,6 +135,8 @@ const StaffPasswordOptions = ({
 
     <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-xs font-medium text-ink-secondary">
       <input
+        id="staff-send-email"
+        name="sendEmail"
         type="checkbox"
         checked={sendEmail}
         onChange={(e) => onToggleSendEmail(e.target.checked)}

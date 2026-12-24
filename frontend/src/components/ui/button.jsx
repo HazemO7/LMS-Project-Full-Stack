@@ -4,17 +4,18 @@ import { cva } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xs text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'btn-foil text-on-gold border border-gold-deep/60 active:translate-y-px',
+        default: 'bg-cobalt text-on-cobalt shadow-[var(--shadow-cta)] hover:bg-cobalt-hover',
+        accent: 'btn-accent border border-gold-deep/30 font-bold',
         ink: 'bg-ink text-canvas hover:opacity-90',
-        secondary: 'bg-valley text-valley-ink border border-valley-line hover:brightness-95 dark:hover:brightness-110',
-        outline: 'border border-strong bg-surface text-ink hover:bg-recessed',
+        secondary: 'bg-cobalt-soft text-cobalt-ink border border-valley-line hover:brightness-95 dark:hover:brightness-110',
+        outline: 'border border-strong bg-surface text-ink shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:bg-recessed',
         ghost: 'text-ink-secondary hover:bg-recessed hover:text-ink',
-        destructive: 'bg-destructive text-destructive-foreground hover:opacity-90',
-        link: 'text-valley-ink underline-offset-4 hover:underline',
+        destructive: 'bg-destructive text-destructive-foreground shadow-[0_2px_6px_rgba(185,28,28,0.22)] hover:opacity-90',
+        link: 'text-cobalt-ink underline-offset-4 hover:underline',
       },
       size: {
         default: 'min-h-11 px-4 py-2',

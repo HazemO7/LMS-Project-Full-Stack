@@ -24,7 +24,7 @@ const MARKDOWN_COMPONENTS = {
   ),
   li: ({ children }) => <li className="leading-relaxed">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="my-4 border-s-2 border-valley-ink bg-valley px-4 py-2.5 text-sm text-ink-secondary">
+    <blockquote className="my-4 border-s-2 border-cobalt bg-cobalt-soft/55 px-4 py-2.5 text-sm text-ink-secondary">
       {children}
     </blockquote>
   ),
@@ -36,7 +36,7 @@ const MARKDOWN_COMPONENTS = {
   pre: ({ children }) => (
     <pre
       dir="ltr"
-      className="my-4 overflow-x-auto rounded-sm border border-[#2D3340] bg-[#13161C] p-3.5 text-[#F3F3EE] [&_code]:block [&_code]:rounded-none [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-[#F3F3EE]"
+      className="my-4 overflow-x-auto rounded-md border border-[#253552] bg-[#0F172A] p-3.5 text-[#F8FAFC] [&_code]:block [&_code]:rounded-none [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-[#F8FAFC]"
     >
       {children}
     </pre>
@@ -49,18 +49,19 @@ const MARKDOWN_COMPONENTS = {
       // Keep GFM task-list checkboxes read-only so Markdown content cannot behave like interactive form state.
       return (
         <input
+          name="markdown-task-item"
           type="checkbox"
           checked={Boolean(checked)}
           readOnly
           disabled
-          className="me-2 h-4 w-4 rounded-xs border-strong align-middle accent-valley-ink"
+          className="me-2 h-4 w-4 rounded-xs border-strong align-middle accent-cobalt"
         />
       );
     }
     return <input type={type} {...rest} />;
   },
   table: ({ children }) => (
-    <div className="my-4 overflow-x-auto rounded-sm border border-mountain">
+    <div className="my-4 overflow-x-auto rounded-md border border-mountain">
       <table className="min-w-full divide-y divide-mountain text-start text-sm">{children}</table>
     </div>
   ),
@@ -81,7 +82,7 @@ const MARKDOWN_COMPONENTS = {
         href={safeHref}
         target="_blank"
         rel="noopener noreferrer"
-        className="font-medium text-valley-ink underline decoration-valley-line underline-offset-2 transition-colors hover:text-gold-ink"
+        className="font-medium text-cobalt-ink underline decoration-valley-line underline-offset-2 transition-colors hover:text-cobalt dark:hover:text-cobalt-ink"
       >
         {children}
       </a>

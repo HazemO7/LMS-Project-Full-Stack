@@ -1,11 +1,11 @@
 /**
  * @file Home landing page for route `/` (public access).
- * Folded Sheet — Architectural Ribbon Overdrive:
- *  1. Panoramic hero + interactive 4-facet Miura-fold ribbon
- *  2. Published courses architectural index rows + instant public Syllabus Overview drawer
- *  3. Asymmetric Role Architecture band (Radix Tabs: Learner Flow / Instructor Studio)
+ * Academic Cobalt & Gold visual system:
+ *  1. Deep cobalt panoramic hero + interactive Course Player preview
+ *  2. Published courses elevated 3-column card grid + instant public Syllabus Overview drawer
+ *  3. Role Architecture band (Radix Tabs: Learner Flow / Instructor Studio)
  *  4. Grounded capabilities FAQ (native details/summary)
- *  5. Obsidian closing band
+ *  5. Deep cobalt closing band
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -31,7 +31,7 @@ import { CourseIndexRows } from '@/components/home/CourseIndexRows';
 import { SyllabusOverviewDrawer } from '@/components/home/SyllabusOverviewDrawer';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import miuraSheetTile from '@/assets/miura-sheet-tile.webp';
+import heroCobaltBg from '@/assets/hero-cobalt-bg.webp';
 
 /**
  * Normalizes API responses, prioritizes courses with populated modules, and caps to 3 items.
@@ -50,67 +50,44 @@ const selectFeaturedCourses = (res) => {
 
 const HeroBackdrop = () => (
   <>
+    <img
+      src={heroCobaltBg}
+      alt=""
+      aria-hidden="true"
+      decoding="async"
+      fetchPriority="high"
+      className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center rtl:-scale-x-100"
+    />
+    <div aria-hidden="true" className="hero-image-scrim pointer-events-none absolute inset-0" />
     <div
       aria-hidden="true"
-      className="hero-miura-bg pointer-events-none absolute inset-0 dark:hidden"
-      style={{ backgroundImage: `url(${miuraSheetTile})` }}
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-cobalt-deep/65 via-cobalt-deep/25 to-transparent"
     />
-    <div
-      aria-hidden="true"
-      className="hero-ambient-glow pointer-events-none absolute inset-0"
-    />
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 1440 720"
-      preserveAspectRatio="xMidYMin slice"
-      fill="none"
-      className="hero-fold-fade pointer-events-none absolute inset-0 h-full w-full dark:hidden rtl:-scale-x-100"
-    >
-      <polygon points="880,0 1440,0 1440,540 1080,310" fill="#EFEFEC" fillOpacity="0.45" />
-      <polygon points="0,460 540,720 0,720" fill="#E5EFF9" fillOpacity="0.28" />
-      <path d="M880 0L1080 310L1440 540" stroke="#C6C6BE" strokeOpacity="0.7" strokeWidth="1" />
-      <path d="M1080 310L1440 120" stroke="#C9A131" strokeOpacity="0.38" strokeWidth="1.1" />
-      <path d="M0 460L540 720" stroke="#1E4D7B" strokeOpacity="0.18" strokeWidth="1" />
-    </svg>
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 1440 720"
-      preserveAspectRatio="xMidYMin slice"
-      fill="none"
-      className="hero-fold-fade pointer-events-none absolute inset-0 hidden h-full w-full dark:block rtl:-scale-x-100"
-    >
-      <polygon points="840,0 1440,0 1440,460 1050,290" fill="#131823" />
-      <polygon points="1050,290 1440,460 1440,720 760,720" fill="#10141D" />
-      <polygon points="0,440 520,720 0,720" fill="#111620" />
-      <path d="M840 0L1050 290L1440 460" stroke="#2D3648" strokeOpacity="0.85" strokeWidth="1" />
-      <path d="M1050 290L1440 110" stroke="#DFB94C" strokeOpacity="0.34" strokeWidth="1.1" />
-      <path d="M0 440L520 720" stroke="#8BC0F5" strokeOpacity="0.18" strokeWidth="1" />
-    </svg>
   </>
 );
 
 const HeroSpecStrip = ({ t }) => (
-  <dl className="mt-9 grid grid-cols-1 gap-4 border-t border-mountain pt-5 sm:grid-cols-3 lg:mt-11">
+  <dl className="mt-9 grid grid-cols-1 gap-4 border-t border-white/15 pt-5 sm:grid-cols-3 lg:mt-11">
     <div>
-      <dt className="flex items-center gap-2 text-xs font-medium text-ink-muted">
-        <BookOpen size={16} weight="duotone" aria-hidden="true" className="shrink-0 text-gold-ink dark:text-gold" />
+      <dt className="flex items-center gap-2 text-xs font-medium text-blue-200">
+        <BookOpen size={16} weight="duotone" aria-hidden="true" className="shrink-0 text-gold-bright" />
         {t('home.specStructureLabel')}
       </dt>
-      <dd className="mt-1 ps-6 text-sm font-semibold text-ink">{t('home.specStructureValue')}</dd>
+      <dd className="mt-1 ps-6 text-sm font-semibold text-white">{t('home.specStructureValue')}</dd>
     </div>
     <div>
-      <dt className="flex items-center gap-2 text-xs font-medium text-ink-muted">
-        <CheckSquareOffset size={16} weight="duotone" aria-hidden="true" className="shrink-0 text-valley-ink" />
+      <dt className="flex items-center gap-2 text-xs font-medium text-blue-200">
+        <CheckSquareOffset size={16} weight="duotone" aria-hidden="true" className="shrink-0 text-blue-200" />
         {t('home.specProgressLabel')}
       </dt>
-      <dd className="mt-1 ps-6 text-sm font-semibold text-ink">{t('home.specProgressValue')}</dd>
+      <dd className="mt-1 ps-6 text-sm font-semibold text-white">{t('home.specProgressValue')}</dd>
     </div>
     <div>
-      <dt className="flex items-center gap-2 text-xs font-medium text-ink-muted">
-        <ShieldCheck size={16} weight="duotone" aria-hidden="true" className="shrink-0 text-gold-ink dark:text-gold" />
+      <dt className="flex items-center gap-2 text-xs font-medium text-blue-200">
+        <ShieldCheck size={16} weight="duotone" aria-hidden="true" className="shrink-0 text-gold-bright" />
         {t('home.specPermissionsLabel')}
       </dt>
-      <dd className="mt-1 ps-6 text-sm font-semibold text-ink">{t('home.specPermissionsValue')}</dd>
+      <dd className="mt-1 ps-6 text-sm font-semibold text-white">{t('home.specPermissionsValue')}</dd>
     </div>
   </dl>
 );
@@ -120,25 +97,30 @@ const HeroSection = ({ userToken, t }) => {
   const secondaryLabel = userToken ? t('home.viewAccount') : t('home.createStudent');
 
   return (
-    <section className="relative overflow-hidden border-b border-mountain bg-canvas">
+    <section className="cobalt-band relative overflow-hidden border-b border-cobalt-deep/30 text-white">
       <HeroBackdrop />
       <div className="relative z-10 mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          <div className="lg:col-span-5">
-            <h1 className="font-display text-3xl font-bold text-ink text-balance sm:text-4xl lg:text-5xl ltr:tracking-[-0.025em] ltr:leading-[1.08] rtl:leading-[1.28]">
+        <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
+          <div className="lg:col-span-5 lg:pt-10">
+            <h1 className="font-display text-3xl font-bold text-white text-balance sm:text-4xl lg:text-5xl ltr:tracking-[-0.025em] ltr:leading-[1.08] rtl:leading-[1.28]">
               {t('home.heroTitle')}
             </h1>
-            <p className="mt-4 max-w-[46ch] text-sm leading-relaxed text-ink-secondary text-pretty sm:text-base">
+            <p className="mt-4 max-w-[46ch] text-sm leading-relaxed text-blue-100 text-pretty sm:text-base">
               {t('home.heroBody')}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Button asChild size="lg" className="border-0 chamfer-cta">
+              <Button asChild variant="accent" size="lg" className="focus-visible:outline-white">
                 <Link to="/courses">
                   {t('home.browseCourses')}
                   <ArrowRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="lg">
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="border-white/35 bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:outline-white"
+              >
                 <Link to={secondaryTo}>{secondaryLabel}</Link>
               </Button>
             </div>
@@ -155,19 +137,25 @@ const HeroSection = ({ userToken, t }) => {
   );
 };
 
+const WORKFLOW_ICON_TONES = [
+  'bg-cobalt-soft text-cobalt-ink',
+  'bg-indigo-soft text-indigo-ink',
+  'bg-gold-soft text-gold-ink',
+];
+
 const RoleWorkflowCard = ({ rows, ctaTo, ctaLabel }) => (
-  <div className="rounded-sm border border-mountain bg-surface p-6 sm:p-8">
+  <div className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8">
     <div className="divide-y divide-mountain">
-      {rows.map((item) => {
+      {rows.map((item, idx) => {
         const Icon = item.icon;
+        const iconTone = WORKFLOW_ICON_TONES[idx % WORKFLOW_ICON_TONES.length];
         return (
           <div key={item.title} className="flex items-start gap-4 py-4 first:pt-0 last:pb-0">
-            <Icon
-              size={20}
-              weight="duotone"
-              aria-hidden="true"
-              className="mt-0.5 shrink-0 text-valley-ink"
-            />
+            <span
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-sm ${iconTone}`}
+            >
+              <Icon size={20} weight="duotone" aria-hidden="true" />
+            </span>
             <div>
               <h3 className="font-display text-base font-bold text-ink">{item.title}</h3>
               <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-ink-secondary text-pretty">
@@ -200,7 +188,7 @@ const RoleArchitectureSection = ({ userToken, currentUser, t }) => {
   ];
 
   return (
-    <section className="border-y border-mountain bg-recessed">
+    <section className="border-y border-mountain bg-recessed/70">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
         <Tabs defaultValue="learner" className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-4">
@@ -210,18 +198,12 @@ const RoleArchitectureSection = ({ userToken, currentUser, t }) => {
             <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
               {t('home.rolesSubtitle')}
             </p>
-            <TabsList className="mt-6 grid w-full grid-cols-2 border-strong bg-recessed">
-              <TabsTrigger
-                value="learner"
-                className="cursor-pointer gap-1.5 data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:ring-1 data-[state=active]:ring-strong dark:data-[state=active]:bg-elevated"
-              >
+            <TabsList className="mt-6 grid w-full grid-cols-2 border-strong/50">
+              <TabsTrigger value="learner" className="cursor-pointer gap-1.5">
                 <ClipboardText size={16} weight="duotone" aria-hidden="true" />
                 {t('home.roleLearnerTab')}
               </TabsTrigger>
-              <TabsTrigger
-                value="instructor"
-                className="cursor-pointer gap-1.5 data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:ring-1 data-[state=active]:ring-strong dark:data-[state=active]:bg-elevated"
-              >
+              <TabsTrigger value="instructor" className="cursor-pointer gap-1.5">
                 <ChalkboardTeacher size={16} weight="duotone" aria-hidden="true" />
                 {t('home.roleInstructorTab')}
               </TabsTrigger>
@@ -266,15 +248,15 @@ const FaqSection = ({ t }) => {
           </p>
         </div>
 
-        <div className="divide-y divide-mountain border-y border-mountain bg-surface lg:col-span-8">
+        <div className="divide-y divide-mountain overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] lg:col-span-8">
           {items.map((item) => (
             <details key={item.q} className="group px-5 py-1 sm:px-6">
-              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:text-base [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:text-base dark:focus-visible:outline-cobalt-ink [&::-webkit-details-marker]:hidden">
                 <span>{item.q}</span>
                 <CaretDown
                   size={16}
                   aria-hidden="true"
-                  className="shrink-0 text-ink-muted transition-transform duration-150 group-open:rotate-180"
+                  className="shrink-0 text-ink-muted transition-transform duration-150 group-open:rotate-180 group-open:text-cobalt"
                 />
               </summary>
               <p className="max-w-[65ch] pb-4 text-sm leading-relaxed text-ink-secondary">
@@ -293,19 +275,19 @@ const ClosingBand = ({ userToken, t }) => {
   const secondaryLabel = userToken ? t('home.viewAccount') : t('home.createStudent');
 
   return (
-    <section className="border-t border-[#2D3340] bg-[#13161C] text-[#F3F3EE] dark:border-t-gold/40 dark:bg-[#0B0D11]">
+    <section className="cobalt-band border-t border-cobalt-deep/40 text-white">
       <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-12 sm:px-6 md:flex-row md:items-center lg:px-8">
         <div className="max-w-xl">
-          <h2 className="font-display text-2xl font-bold text-[#F3F3EE] text-balance sm:text-3xl">
+          <h2 className="font-display text-2xl font-bold text-white text-balance sm:text-3xl">
             {t('home.closingTitle')}
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#C2C7D1] sm:text-base">
+          <p className="mt-2 text-sm leading-relaxed text-blue-100 sm:text-base">
             {t('home.closingBody')}
           </p>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <Button asChild size="lg" className="border-0 chamfer-cta">
+          <Button asChild variant="accent" size="lg" className="focus-visible:outline-white">
             <Link to="/courses">
               {t('home.browseCourses')}
               <ArrowRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
@@ -315,7 +297,7 @@ const ClosingBand = ({ userToken, t }) => {
             asChild
             variant="outline"
             size="lg"
-            className="border-[#636B7A] bg-[#181C24] text-[#F3F3EE] hover:bg-[#212632] hover:text-[#F3F3EE]"
+            className="border-white/35 bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:outline-white"
           >
             <Link to={secondaryTo}>{secondaryLabel}</Link>
           </Button>
@@ -404,7 +386,6 @@ export const Home = () => {
   return (
     <div>
       <HeroSection userToken={userToken} t={t} />
-      <div aria-hidden="true" className="miura-seam" />
 
       <PublishedCoursesSection
         loading={loadingCourses}

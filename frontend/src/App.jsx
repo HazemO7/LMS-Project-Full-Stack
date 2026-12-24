@@ -60,7 +60,7 @@ const RouteFallback = () => {
   return (
     <div className="flex min-h-screen items-center justify-center">
       <div
-        className="h-7 w-7 animate-spin rounded-full border-2 border-mountain border-t-gold-deep"
+        className="h-7 w-7 animate-spin rounded-full border-2 border-mountain border-t-cobalt"
         role="status"
         aria-label={t('common.loadingPage')}
       />
@@ -72,7 +72,7 @@ const NotFound = () => {
   const { t } = useLanguage();
   return (
     <section className="mx-auto flex max-w-xl flex-col items-center px-4 py-24 text-center">
-      <Badge variant="gold" className="font-mono-tabular px-2.5 py-1">
+      <Badge variant="cobalt" className="font-mono-tabular px-2.5 py-1">
         404
       </Badge>
       <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-ink">
@@ -82,7 +82,7 @@ const NotFound = () => {
         {t('notFound.body')}
       </p>
       <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-        <Button asChild className="chamfer-cta px-6">
+        <Button asChild className="px-6">
           <Link to="/courses">{t('notFound.cta')}</Link>
         </Button>
         <Button asChild variant="outline">

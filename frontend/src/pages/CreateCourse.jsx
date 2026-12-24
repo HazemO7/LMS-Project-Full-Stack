@@ -20,14 +20,14 @@ import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
 
 /**
- * Builds Tailwind classes for native select controls matching the Folded Sheet Input token styling.
+ * Builds Tailwind classes for native select controls matching the Input component focus rings.
  * @param {boolean} hasError - Whether the field failed validation.
  * @returns {string} Combined class string.
  */
 const getCourseSelectClass = (hasError) => {
   const stateClass = hasError
     ? 'border-danger bg-danger-bg/40 focus-visible:border-danger focus-visible:ring-danger/25'
-    : 'border-strong bg-surface focus-visible:border-valley-ink focus-visible:ring-valley-ink/25';
+    : 'border-strong bg-surface focus-visible:border-cobalt focus-visible:ring-cobalt/20';
   return `min-h-11 w-full rounded-sm border px-3.5 py-2 text-start text-sm text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60 ${stateClass}`;
 };
 
@@ -49,7 +49,7 @@ const CreateCourseTopBar = ({ t }) => (
     />
     <Link
       to="/courses"
-      className="inline-flex min-h-9 items-center gap-1.5 py-1 text-xs font-medium text-valley-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink"
+      className="inline-flex min-h-9 items-center gap-1.5 py-1 text-xs font-medium text-cobalt-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
     >
       <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
       {t('createCourse.back')}
@@ -65,7 +65,7 @@ const CreateCourseTopBar = ({ t }) => (
  */
 const CreateCourseCardHeader = ({ t }) => (
   <div className="flex items-start gap-3.5 border-b border-mountain pb-6">
-    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink">
+    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
       <BookBookmark size={22} weight="duotone" aria-hidden="true" />
     </div>
     <div>
@@ -185,7 +185,7 @@ const CoverUploadProgress = ({ fileName, progress, t }) => (
     <Progress
       value={progress}
       aria-label={t('media.uploadProgressAria', { name: fileName })}
-      indicatorClassName="bg-valley-ink"
+      indicatorClassName="bg-cobalt"
     />
   </div>
 );
@@ -532,7 +532,7 @@ export const CreateCourse = () => {
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:py-12 lg:px-8">
       <CreateCourseTopBar t={t} />
 
-      <div className="mt-4 overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+      <div className="mt-4 overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
         <div className="p-6 sm:p-8">
           <CreateCourseCardHeader t={t} />
 

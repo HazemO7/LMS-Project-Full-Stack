@@ -1,19 +1,21 @@
 /**
- * @file Split two-column layout shell for authentication pages (login, register, password reset).
+ * @file Split two-column layout shell for authentication pages (login, register, password reset)
+ * featuring an atmospheric Academic Cobalt & Gold backdrop and editorial studio aside artwork.
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { useLanguage } from '../context/LanguageContext';
 import { BrandMark } from './BrandMark';
+import authCobaltBg from '../assets/auth-cobalt-bg.webp';
 
 /**
- * Renders the branded left aside panel alongside the authentication form card.
+ * Renders the atmospheric auth page wrapper with branded aside artwork and elevated form card.
  *
  * @param {object} props - Component props.
  * @param {string} props.title - Primary heading displayed above the form.
  * @param {string} props.subtitle - Supporting subtitle below the heading.
- * @param {string} props.asideTitle - Heading inside the dark branded aside panel.
+ * @param {string} props.asideTitle - Heading inside the branded aside panel.
  * @param {string} props.asideBody - Descriptive copy inside the aside panel.
  * @param {string[]} [props.asidePoints=[]] - Optional bullet highlights rendered below the aside body.
  * @param {React.ReactNode} props.children - Form content rendered inside the card body.
@@ -23,59 +25,87 @@ export const AuthShell = ({ title, subtitle, asideTitle, asideBody, asidePoints 
   const { t } = useLanguage();
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:items-stretch lg:gap-8 lg:px-8 lg:py-16">
-      <div className="relative flex flex-col justify-between overflow-hidden rounded-sm border border-[#2D3340] bg-[#13161C] p-8 text-[#F3F3EE] shadow-[var(--shadow-sheet-sm)] lg:col-span-5 lg:p-10">
-        <svg
-          viewBox="0 0 420 520"
-          fill="none"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full rtl:-scale-x-100"
-        >
-          <path d="M-20 420L210 140L440 280" stroke="#2D3340" strokeOpacity="0.35" strokeWidth="1" />
-          <path d="M210 140L280 -20" stroke="#2D3340" strokeOpacity="0.3" strokeWidth="1" />
-          <path d="M120 540L265 215L440 85" stroke="#DFB94C" strokeOpacity="0.28" strokeWidth="1" />
-        </svg>
+    <section className="auth-page-bg relative flex min-h-[calc(100vh-4rem)] items-center overflow-hidden">
+      <svg
+        viewBox="0 0 1440 900"
+        fill="none"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full rtl:-scale-x-100"
+      >
+        <path
+          d="M-80 760 Q 320 420 760 560 T 1560 180"
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.10"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M-60 220 Q 480 40 980 280 T 1540 620"
+          stroke="var(--accent-gold)"
+          strokeOpacity="0.14"
+          strokeWidth="1.2"
+        />
+        <circle
+          cx="1260"
+          cy="140"
+          r="210"
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.07"
+          strokeWidth="1.2"
+        />
+      </svg>
 
-        <div className="relative z-10">
-          <Link
-            to="/"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xs py-1.5 text-xs font-medium text-[#C2C7D1] transition-colors hover:text-[#DFB94C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8BC0F5] sm:min-h-9"
-          >
-            <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
-            {t('auth.backHome')}
-          </Link>
+      <div className="relative z-10 mx-auto grid w-full max-w-6xl gap-6 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:items-stretch lg:gap-8 lg:px-8 lg:py-14">
+        <div className="cobalt-band relative flex min-h-[420px] flex-col justify-between overflow-hidden rounded-md border border-cobalt-deep/30 p-8 text-white shadow-[var(--shadow-sheet-md)] lg:col-span-5 lg:p-10">
+          <img
+            src={authCobaltBg}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center rtl:-scale-x-100"
+          />
+          <div aria-hidden="true" className="auth-aside-scrim pointer-events-none absolute inset-0" />
 
-          <div className="mt-6">
-            <BrandMark invert />
-            <h2 className="mt-6 font-display text-2xl font-bold tracking-tight text-[#F3F3EE]">
-              {asideTitle}
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#C2C7D1]">{asideBody}</p>
+          <div className="relative z-10">
+            <Link
+              to="/"
+              className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-blue-50 backdrop-blur-[2px] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-9"
+            >
+              <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
+              {t('auth.backHome')}
+            </Link>
+
+            <div className="mt-7">
+              <BrandMark invert />
+              <h2 className="mt-6 font-display text-2xl font-bold tracking-tight text-white">
+                {asideTitle}
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-blue-100">{asideBody}</p>
+            </div>
           </div>
+
+          {asidePoints.length > 0 && (
+            <ul className="relative z-10 mt-10 space-y-3 border-t border-white/20 pt-6">
+              {asidePoints.map((point) => (
+                <li key={point} className="flex items-start gap-2.5 text-sm text-blue-50">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gold-bright shadow-[0_0_0_3px_rgba(251,191,36,0.20)]" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        {asidePoints.length > 0 && (
-          <ul className="relative z-10 mt-8 space-y-3 border-t border-[#2D3340] pt-6">
-            {asidePoints.map((point) => (
-              <li key={point} className="flex items-start gap-2.5 text-sm text-[#C2C7D1]">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-xs bg-gold" />
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8 lg:col-span-7 lg:p-10">
-        <div className="mb-6 border-b border-mountain pb-5">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            {title}
-          </h1>
-          <p className="mt-1.5 text-sm text-ink-secondary">{subtitle}</p>
+        <div className="rounded-md border border-mountain bg-surface/98 p-6 shadow-[var(--shadow-sheet-md)] backdrop-blur-xs sm:p-8 lg:col-span-7 lg:p-10">
+          <div className="mb-6 border-b border-mountain pb-5">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              {title}
+            </h1>
+            <p className="mt-1.5 text-sm text-ink-secondary">{subtitle}</p>
+          </div>
+          {children}
         </div>
-        {children}
       </div>
-    </div>
+    </section>
   );
 };

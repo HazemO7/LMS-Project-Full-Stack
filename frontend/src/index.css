@@ -7,7 +7,7 @@
   --font-sans: "Schibsted Grotesk", "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Folded Sheet semantic surface & ink utilities */
+  /* Academic Cobalt & Gold semantic surface & ink utilities */
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
   --color-recessed: var(--bg-recessed);
@@ -17,12 +17,28 @@
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);
 
+  /* Brand primary — Academic Cobalt */
+  --color-cobalt: var(--brand-primary);
+  --color-cobalt-hover: var(--brand-primary-hover);
+  --color-cobalt-deep: var(--brand-primary-deep);
+  --color-cobalt-soft: var(--brand-primary-soft);
+  --color-cobalt-ink: var(--brand-primary-ink);
+  --color-on-cobalt: var(--brand-on-primary);
+
+  /* Secondary milestone accent — Warm Gold */
   --color-gold: var(--accent-gold);
   --color-gold-deep: var(--accent-gold-deep);
+  --color-gold-bright: var(--accent-gold-bright);
   --color-gold-soft: var(--accent-gold-soft);
   --color-gold-ink: var(--accent-gold-ink);
   --color-on-gold: var(--accent-on-gold);
 
+  /* Supporting role accent — Academic Indigo */
+  --color-indigo: var(--accent-indigo);
+  --color-indigo-soft: var(--accent-indigo-soft);
+  --color-indigo-ink: var(--accent-indigo-ink);
+
+  /* Interactive & wayfinding tokens (kept for full component compatibility) */
   --color-valley: var(--accent-valley-wash);
   --color-valley-ink: var(--accent-valley-ink);
   --color-valley-line: var(--accent-valley-line);
@@ -31,6 +47,7 @@
   --color-strong: var(--border-strong);
 
   --color-success: var(--status-success);
+  --color-success-fill: var(--status-success-fill);
   --color-success-bg: var(--status-success-bg);
   --color-success-border: var(--status-success-border);
   --color-warning: var(--status-warning);
@@ -64,54 +81,75 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
 
-  --shadow-sheet-sm: 0 1px 2px rgba(14, 15, 18, 0.06);
-  --shadow-sheet-md: 0 10px 28px -8px rgba(14, 15, 18, 0.14);
+  --shadow-sheet-sm: var(--elev-card);
+  --shadow-sheet-hover: var(--elev-card-hover);
+  --shadow-sheet-md: var(--elev-floating);
+  --shadow-cta: var(--elev-cta);
 }
 
 :root {
   color-scheme: light;
   --header-height: 64px;
 
-  /* Light Mode — Matte Archival Engineering Sheet */
-  --bg-canvas: #F7F7F5;
+  /* Light Mode — Academic Cobalt & Gold (crisp canvas-vs-card contrast) */
+  --bg-canvas: #EEF2F7;
   --bg-surface: #FFFFFF;
-  --bg-recessed: #EFEFEC;
+  --bg-recessed: #E4EBF3;
   --bg-elevated: #FFFFFF;
 
-  --ink-primary: #0E0F12;
-  --ink-secondary: #3A3E47;
-  --ink-muted: #575C66;
+  --ink-primary: #0F172A;
+  --ink-secondary: #334155;
+  --ink-muted: #52637A;
 
-  --accent-gold: #C9A131;
-  --accent-gold-deep: #9E7A16;
-  --accent-gold-soft: #FBF3DC;
-  --accent-gold-ink: #6F530B;
-  --accent-on-gold: #0E0F12;
+  --brand-primary: #1D4ED8;
+  --brand-primary-hover: #1E40AF;
+  --brand-primary-deep: #0F295C;
+  --brand-primary-mid: #1E3A8A;
+  --brand-primary-soft: #DBEAFE;
+  --brand-primary-ink: #1E3A8A;
+  --brand-on-primary: #FFFFFF;
 
-  --accent-valley-wash: #E5EFF9;
-  --accent-valley-ink: #1E4D7B;
-  --accent-valley-line: #B8D2EC;
+  --accent-gold: #D97706;
+  --accent-gold-deep: #B45309;
+  --accent-gold-bright: #F59E0B;
+  --accent-gold-soft: #FEF3C7;
+  --accent-gold-ink: #92400E;
+  --accent-on-gold: #0F172A;
 
-  --border-mountain: #D1D1CA;
-  --border-strong: #85888E;
+  --accent-indigo: #4F46E5;
+  --accent-indigo-soft: #E0E7FF;
+  --accent-indigo-ink: #3730A3;
+
+  --accent-valley-wash: #DBEAFE;
+  --accent-valley-ink: #1D4ED8;
+  --accent-valley-line: #93C5FD;
+
+  --border-mountain: #D5DFEC;
+  --border-strong: #788CA6;
 
   --status-success: #047857;
-  --status-success-bg: #ECFDF5;
-  --status-success-border: #86EFAC;
+  --status-success-fill: #059669;
+  --status-success-bg: #D1FAE5;
+  --status-success-border: #6EE7B7;
   --status-warning: #92400E;
-  --status-warning-bg: #FFFBEB;
+  --status-warning-bg: #FEF3C7;
   --status-warning-border: #FCD34D;
   --status-danger: #B91C1C;
-  --status-danger-bg: #FEF2F2;
+  --status-danger-bg: #FEE2E2;
   --status-danger-border: #FCA5A5;
-  --status-info: #1E4D7B;
-  --status-info-bg: #EBF4FC;
-  --status-info-border: #B8D2EC;
+  --status-info: #1D4ED8;
+  --status-info-bg: #DBEAFE;
+  --status-info-border: #93C5FD;
+
+  --elev-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px -6px rgba(15, 23, 42, 0.10);
+  --elev-card-hover: 0 4px 10px rgba(15, 23, 42, 0.08), 0 16px 32px -8px rgba(29, 78, 216, 0.16);
+  --elev-floating: 0 12px 32px -6px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08);
+  --elev-cta: 0 2px 6px rgba(29, 78, 216, 0.28);
 
   /* shadcn/ui bindings */
   --background: var(--bg-canvas);
@@ -120,10 +158,10 @@
   --card-foreground: var(--ink-primary);
   --popover: var(--bg-elevated);
   --popover-foreground: var(--ink-primary);
-  --primary: var(--accent-gold);
-  --primary-foreground: var(--accent-on-gold);
-  --secondary: var(--accent-valley-wash);
-  --secondary-foreground: var(--accent-valley-ink);
+  --primary: var(--brand-primary);
+  --primary-foreground: var(--brand-on-primary);
+  --secondary: var(--brand-primary-soft);
+  --secondary-foreground: var(--brand-primary-ink);
   --muted: var(--bg-recessed);
   --muted-foreground: var(--ink-muted);
   --accent: var(--bg-recessed);
@@ -132,38 +170,52 @@
   --destructive-foreground: #FFFFFF;
   --border: var(--border-mountain);
   --input: var(--border-strong);
-  --ring: var(--accent-valley-ink);
-  --radius: 4px;
+  --ring: var(--brand-primary);
+  --radius: 10px;
 }
 
 .dark {
   color-scheme: dark;
 
-  /* Dark Study Mode — Anodized Graphite Sheet (monotonic elevation) */
-  --bg-canvas: #0D0F13;
-  --bg-recessed: #13161C;
-  --bg-surface: #181C24;
-  --bg-elevated: #212632;
+  /* Dark Study Mode — Deep Midnight Cobalt (monotonic elevation) */
+  --bg-canvas: #0B1120;
+  --bg-recessed: #10182B;
+  --bg-surface: #152038;
+  --bg-elevated: #1E2D4D;
 
-  --ink-primary: #F3F3EE;
-  --ink-secondary: #C2C7D1;
-  --ink-muted: #939AA7;
+  --ink-primary: #F8FAFC;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
 
-  --accent-gold: #DFB94C;
-  --accent-gold-deep: #C49B2A;
-  --accent-gold-soft: #2A2311;
-  --accent-gold-ink: #F2D372;
-  --accent-on-gold: #0E0F12;
+  --brand-primary: #2563EB;
+  --brand-primary-hover: #1D4ED8;
+  --brand-primary-deep: #071024;
+  --brand-primary-mid: #132852;
+  --brand-primary-soft: #172B4F;
+  --brand-primary-ink: #93C5FD;
+  --brand-on-primary: #FFFFFF;
 
-  --accent-valley-wash: #162436;
-  --accent-valley-ink: #8BC0F5;
-  --accent-valley-line: #2F5075;
+  --accent-gold: #F59E0B;
+  --accent-gold-deep: #D97706;
+  --accent-gold-bright: #FBBF24;
+  --accent-gold-soft: #2D2109;
+  --accent-gold-ink: #FCD34D;
+  --accent-on-gold: #0B1120;
 
-  --border-mountain: #2D3340;
-  --border-strong: #636B7A;
+  --accent-indigo: #818CF8;
+  --accent-indigo-soft: #1E1F47;
+  --accent-indigo-ink: #C7D2FE;
 
-  --status-success: #6EE7B7;
-  --status-success-bg: #0D281E;
+  --accent-valley-wash: #172B4F;
+  --accent-valley-ink: #93C5FD;
+  --accent-valley-line: #2F548F;
+
+  --border-mountain: #253552;
+  --border-strong: #566E94;
+
+  --status-success: #34D399;
+  --status-success-fill: #10B981;
+  --status-success-bg: #0B2920;
   --status-success-border: #1C5E44;
   --status-warning: #FCD34D;
   --status-warning-bg: #2A200B;
@@ -171,9 +223,14 @@
   --status-danger: #FCA5A5;
   --status-danger-bg: #2C1417;
   --status-danger-border: #7F262E;
-  --status-info: #8BC0F5;
-  --status-info-bg: #162436;
-  --status-info-border: #2F5075;
+  --status-info: #93C5FD;
+  --status-info-bg: #172B4F;
+  --status-info-border: #2F548F;
+
+  --elev-card: 0 1px 2px rgba(0, 0, 0, 0.40), 0 10px 26px -8px rgba(0, 0, 0, 0.52);
+  --elev-card-hover: 0 6px 14px rgba(0, 0, 0, 0.52), 0 18px 34px -8px rgba(37, 99, 235, 0.25);
+  --elev-floating: 0 16px 40px -8px rgba(0, 0, 0, 0.65), 0 4px 14px rgba(0, 0, 0, 0.45);
+  --elev-cta: 0 2px 10px rgba(37, 99, 235, 0.36);
 
   /* shadcn/ui dark bindings */
   --background: var(--bg-canvas);
@@ -182,10 +239,10 @@
   --card-foreground: var(--ink-primary);
   --popover: var(--bg-elevated);
   --popover-foreground: var(--ink-primary);
-  --primary: var(--accent-gold);
-  --primary-foreground: var(--accent-on-gold);
-  --secondary: var(--accent-valley-wash);
-  --secondary-foreground: var(--accent-valley-ink);
+  --primary: var(--brand-primary);
+  --primary-foreground: var(--brand-on-primary);
+  --secondary: var(--brand-primary-soft);
+  --secondary-foreground: var(--brand-primary-ink);
   --muted: var(--bg-recessed);
   --muted-foreground: var(--ink-muted);
   --accent: var(--bg-elevated);
@@ -194,7 +251,7 @@
   --destructive-foreground: #FFFFFF;
   --border: var(--border-mountain);
   --input: var(--border-strong);
-  --ring: var(--accent-valley-ink);
+  --ring: var(--brand-primary-ink);
 }
 
 html {
@@ -202,7 +259,7 @@ html {
   font-family: var(--font-sans);
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
-  accent-color: var(--accent-gold-deep);
+  accent-color: var(--brand-primary);
 }
 
 html[dir="rtl"] {
@@ -215,12 +272,12 @@ body {
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   overflow-x: hidden;
-  caret-color: var(--accent-valley-ink);
+  caret-color: var(--brand-primary);
 }
 
 ::selection {
-  background-color: var(--accent-valley-wash);
-  color: var(--accent-valley-ink);
+  background-color: var(--brand-primary-soft);
+  color: var(--brand-primary-ink);
 }
 
 h1, h2, h3, h4, .font-display {
@@ -241,276 +298,182 @@ html[dir="rtl"] .font-display {
   font-variant-numeric: tabular-nums;
 }
 
-/* Architectural Overdrive Material Layer — Brushed Gold Foil & Miura Seam */
-@property --foil-shift {
-  syntax: '<percentage>';
-  initial-value: 22%;
-  inherits: false;
+/* Deep Academic Cobalt header & hero band with balanced depth in Light & Dark modes */
+.cobalt-band {
+  background-image: linear-gradient(128deg, #0F295C 0%, #1E3A8A 52%, #1D4ED8 100%);
+  color: #FFFFFF;
 }
 
-.btn-foil {
-  --foil-shift: 22%;
+.dark .cobalt-band {
+  background-image: linear-gradient(128deg, #071024 0%, #10244D 55%, #1A3A78 100%);
+  color: #F8FAFC;
+}
+
+/* Directional cobalt scrim over editorial Hero photography for AAA white-text contrast */
+.hero-image-scrim {
   background-image: linear-gradient(
-    112deg,
-    #B68C1E 0%,
-    #E2C25E var(--foil-shift),
-    #C9A131 58%,
-    #AC8218 100%
+    96deg,
+    rgba(10, 26, 66, 0.86) 0%,
+    rgba(15, 41, 92, 0.62) 48%,
+    rgba(15, 41, 92, 0.30) 100%
   );
+}
+
+html[dir="rtl"] .hero-image-scrim {
+  background-image: linear-gradient(
+    264deg,
+    rgba(10, 26, 66, 0.86) 0%,
+    rgba(15, 41, 92, 0.62) 48%,
+    rgba(15, 41, 92, 0.30) 100%
+  );
+}
+
+.dark .hero-image-scrim {
+  background-image: linear-gradient(
+    96deg,
+    rgba(7, 16, 36, 0.88) 0%,
+    rgba(11, 24, 54, 0.66) 48%,
+    rgba(11, 24, 54, 0.36) 100%
+  );
+}
+
+html[dir="rtl"].dark .hero-image-scrim {
+  background-image: linear-gradient(
+    264deg,
+    rgba(7, 16, 36, 0.88) 0%,
+    rgba(11, 24, 54, 0.66) 48%,
+    rgba(11, 24, 54, 0.36) 100%
+  );
+}
+
+/* Vertical-diagonal cobalt scrim for the Auth aside panel letting the warm brass lamp glow mid-frame */
+.auth-aside-scrim {
+  background-image: linear-gradient(
+    165deg,
+    rgba(10, 26, 66, 0.86) 0%,
+    rgba(15, 41, 92, 0.44) 48%,
+    rgba(10, 26, 66, 0.88) 100%
+  );
+}
+
+.dark .auth-aside-scrim {
+  background-image: linear-gradient(
+    165deg,
+    rgba(7, 16, 36, 0.90) 0%,
+    rgba(11, 24, 54, 0.48) 48%,
+    rgba(7, 16, 36, 0.92) 100%
+  );
+}
+
+/* Atmospheric Academic Cobalt & Gold page backdrop for Auth screens (Login/Register/Reset) */
+.auth-page-bg {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(ellipse 60% 55% at 88% 12%, rgba(29, 78, 216, 0.14) 0%, transparent 70%),
+    radial-gradient(ellipse 52% 48% at 10% 88%, rgba(245, 158, 11, 0.10) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 44% at 50% 45%, rgba(79, 70, 229, 0.06) 0%, transparent 75%);
+}
+
+html[dir="rtl"] .auth-page-bg {
+  background-image:
+    radial-gradient(ellipse 60% 55% at 12% 12%, rgba(29, 78, 216, 0.14) 0%, transparent 70%),
+    radial-gradient(ellipse 52% 48% at 90% 88%, rgba(245, 158, 11, 0.10) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 44% at 50% 45%, rgba(79, 70, 229, 0.06) 0%, transparent 75%);
+}
+
+.dark .auth-page-bg {
+  background-image:
+    radial-gradient(ellipse 60% 55% at 88% 12%, rgba(37, 99, 235, 0.22) 0%, transparent 70%),
+    radial-gradient(ellipse 52% 48% at 10% 88%, rgba(245, 158, 11, 0.10) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 44% at 50% 45%, rgba(129, 140, 248, 0.08) 0%, transparent 75%);
+}
+
+html[dir="rtl"].dark .auth-page-bg {
+  background-image:
+    radial-gradient(ellipse 60% 55% at 12% 12%, rgba(37, 99, 235, 0.22) 0%, transparent 70%),
+    radial-gradient(ellipse 52% 48% at 90% 88%, rgba(245, 158, 11, 0.10) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 44% at 50% 45%, rgba(129, 140, 248, 0.08) 0%, transparent 75%);
+}
+
+/* Elevated interactive card hover lift */
+.card-lift {
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms ease,
+    border-color 180ms ease;
+}
+
+.card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--elev-card-hover);
+  border-color: var(--border-strong);
+}
+
+/* Warm Gold accent button with high-contrast dark slate ink (7.7:1+ AAA) */
+.btn-accent,
+.btn-foil {
+  background-color: var(--accent-gold-bright);
   color: var(--accent-on-gold);
   box-shadow:
-    inset 0 1px 0 rgba(255, 250, 224, 0.56),
-    inset 0 -1px 0 rgba(88, 63, 6, 0.36),
-    var(--shadow-sheet-sm);
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 2px 8px rgba(217, 119, 6, 0.30);
   transition:
-    --foil-shift 340ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 180ms ease-out;
+    background-color 160ms ease,
+    box-shadow 180ms ease,
+    transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.btn-accent:hover,
 .btn-foil:hover {
-  --foil-shift: 76%;
-  filter: brightness(1.03);
-}
-
-.dark .btn-foil {
-  background-image: linear-gradient(
-    112deg,
-    #C49B2A 0%,
-    #F0D578 var(--foil-shift),
-    #DFB94C 58%,
-    #BA9020 100%
-  );
-  color: #0E0F12;
-}
-
-/* Crisp scored double-crease horizontal fold seam with centered gold diamond notch. */
-.miura-seam {
-  position: relative;
-  height: 12px;
-  border-top: 1px solid var(--border-mountain);
-  border-bottom: 1px solid var(--border-mountain);
-  background-color: var(--bg-recessed);
-}
-
-.miura-seam::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 8px;
-  height: 8px;
   background-color: var(--accent-gold);
-  border: 1px solid var(--accent-gold-deep);
-  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 12px rgba(217, 119, 6, 0.38);
 }
 
-/* Balanced hero sheet backdrop: perceptible Miura paper texture fading smoothly into the canvas. */
-.hero-miura-bg {
-  background-size: 560px 560px;
-  background-position: top center;
-  opacity: 0.48;
-  mask-image: linear-gradient(
-    to bottom,
-    rgba(14, 15, 18, 0.96) 0%,
-    rgba(14, 15, 18, 0.65) 62%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    rgba(14, 15, 18, 0.96) 0%,
-    rgba(14, 15, 18, 0.65) 62%,
-    transparent 100%
-  );
+.dark .btn-accent:hover,
+.dark .btn-foil:hover {
+  background-color: var(--accent-gold-bright);
+  filter: brightness(1.06);
 }
 
-.hero-ambient-glow {
-  background-image:
-    radial-gradient(
-      ellipse 52% 64% at 74% 24%,
-      color-mix(in srgb, var(--accent-gold) 10%, transparent) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      ellipse 46% 58% at 18% 72%,
-      color-mix(in srgb, var(--accent-valley-ink) 6%, transparent) 0%,
-      transparent 72%
-    );
-}
-
-html[dir="rtl"] .hero-ambient-glow {
-  background-image:
-    radial-gradient(
-      ellipse 52% 64% at 26% 24%,
-      color-mix(in srgb, var(--accent-gold) 10%, transparent) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      ellipse 46% 58% at 82% 72%,
-      color-mix(in srgb, var(--accent-valley-ink) 6%, transparent) 0%,
-      transparent 72%
-    );
-}
-
-.dark .hero-ambient-glow {
-  background-image:
-    radial-gradient(
-      ellipse 52% 64% at 74% 26%,
-      rgba(223, 185, 76, 0.11) 0%,
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 46% 58% at 18% 74%,
-      rgba(139, 192, 245, 0.08) 0%,
-      transparent 70%
-    );
-}
-
-html[dir="rtl"].dark .hero-ambient-glow {
-  background-image:
-    radial-gradient(
-      ellipse 52% 64% at 26% 26%,
-      rgba(223, 185, 76, 0.11) 0%,
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 46% 58% at 82% 74%,
-      rgba(139, 192, 245, 0.08) 0%,
-      transparent 70%
-    );
-}
-
-.hero-fold-fade {
-  mask-image: linear-gradient(
-    to bottom,
-    rgba(14, 15, 18, 1) 0%,
-    rgba(14, 15, 18, 0.75) 68%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    rgba(14, 15, 18, 1) 0%,
-    rgba(14, 15, 18, 0.75) 68%,
-    transparent 100%
-  );
-}
-
-/* Same-document View Transitions for crisp theme/language sheet flips. */
+/* Same-document View Transitions for crisp theme/language flips */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 180ms;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Simple 6-vertex architectural fold chamfer echoed from the Miura-fold packet tab.
- * Uses ::before for the clipped fill so keyboard :focus-visible outline stays 100% unclipped. */
-.chamfer-cta {
-  position: relative;
-  isolation: isolate;
-  overflow: visible;
-  background: transparent;
-  background-image: none;
-  box-shadow: none;
+/* Uniform focus indicator for keyboard controls (layered so utility outline overrides win on .cobalt-band) */
+@layer base {
+  button:focus-visible,
+  a:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+
+  .dark button:focus-visible,
+  .dark a:focus-visible,
+  .dark [tabindex]:focus-visible {
+    outline-color: var(--brand-primary-ink);
+  }
 }
 
-.chamfer-cta::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: polygon(
-    0 0,
-    calc(100% - 10px) 0,
-    100% 10px,
-    100% 100%,
-    10px 100%,
-    0 calc(100% - 10px)
-  );
-  background-image: linear-gradient(
-    112deg,
-    #B68C1E 0%,
-    #E2C25E var(--foil-shift, 22%),
-    #C9A131 58%,
-    #AC8218 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 224, 0.56),
-    inset 0 -1px 0 rgba(88, 63, 6, 0.36);
-  transition:
-    --foil-shift 340ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 180ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.chamfer-cta:hover::before {
-  --foil-shift: 76%;
-  filter: brightness(1.03);
-}
-
-.dark .chamfer-cta::before {
-  background-image: linear-gradient(
-    112deg,
-    #C49B2A 0%,
-    #F0D578 var(--foil-shift, 22%),
-    #DFB94C 58%,
-    #BA9020 100%
-  );
-}
-
-.chamfer-cta:focus-visible {
-  outline: 2px solid var(--accent-valley-ink);
-  outline-offset: 3px;
-}
-
-/* Clean fold-corner notch utility for featured engineering sheet tabs. */
-.fold-corner-start {
-  position: relative;
-}
-
-.fold-corner-start::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  inset-inline-start: 0;
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 14px 14px 0 0;
-  border-color: var(--accent-gold) transparent transparent transparent;
-}
-
-html[dir="rtl"] .fold-corner-start::before {
-  border-width: 0 14px 14px 0;
-  border-color: transparent var(--accent-gold) transparent transparent;
-}
-
-/* Uniform focus indicator for keyboard controls */
-button:focus-visible,
-a:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid var(--accent-valley-ink);
-  outline-offset: 2px;
-}
-
-/* Subtle custom scrollbars matching the matte sheet palette */
+/* Subtle custom scrollbars matching the Academic Cobalt & Gold palette */
 * {
   scrollbar-color: var(--border-strong) transparent;
   scrollbar-width: thin;
 }
 
-/* Intentional reduced-motion fallback preserving state clarity without global 0.01ms kill */
+/* Intentional reduced-motion fallback preserving state clarity */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
 
-  .btn-foil {
-    --foil-shift: 35%;
-    transition: opacity 120ms ease-out, filter 120ms ease-out;
-  }
-
-  .btn-foil:hover {
-    --foil-shift: 35%;
+  .card-lift:hover {
+    transform: none;
   }
 
   ::view-transition-old(root),

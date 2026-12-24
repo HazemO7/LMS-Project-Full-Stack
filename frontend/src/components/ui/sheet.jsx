@@ -12,7 +12,7 @@ const SheetPortal = SheetPrimitive.Portal;
 const SheetOverlay = React.forwardRef(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     ref={ref}
-    className={cn('fixed inset-0 z-50 bg-[#0D0F13]/60 backdrop-blur-[1px]', className)}
+    className={cn('fixed inset-0 z-50 bg-[#0B1120]/65 backdrop-blur-[2px]', className)}
     {...props}
   />
 ));

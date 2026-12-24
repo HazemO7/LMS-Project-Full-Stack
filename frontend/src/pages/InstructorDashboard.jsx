@@ -28,24 +28,24 @@ import { useInstructorDashboard } from '../components/instructor/useInstructorDa
 const ScopeToggle = ({ scope, onScopeChange, t }) => {
   const mineClass =
     scope === 'mine'
-      ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
-      : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
+      ? 'bg-white text-cobalt-deep shadow-xs'
+      : 'text-blue-100 hover:bg-white/15 hover:text-white';
   const allClass =
     scope === 'all'
-      ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
-      : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
+      ? 'bg-white text-cobalt-deep shadow-xs'
+      : 'text-blue-100 hover:bg-white/15 hover:text-white';
 
   return (
     <div
       role="group"
       aria-label={t('instructor.scopeAria')}
-      className="inline-flex rounded-sm border border-mountain bg-recessed p-1"
+      className="inline-flex rounded-sm border border-white/25 bg-white/10 p-1"
     >
       <button
         type="button"
         aria-pressed={scope === 'mine'}
         onClick={() => onScopeChange('mine')}
-        className={`inline-flex min-h-11 items-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9 ${mineClass}`}
+        className={`inline-flex min-h-11 items-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-9 ${mineClass}`}
       >
         {t('instructor.scopeMine')}
       </button>
@@ -53,7 +53,7 @@ const ScopeToggle = ({ scope, onScopeChange, t }) => {
         type="button"
         aria-pressed={scope === 'all'}
         onClick={() => onScopeChange('all')}
-        className={`inline-flex min-h-11 items-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9 ${allClass}`}
+        className={`inline-flex min-h-11 items-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-9 ${allClass}`}
       >
         {t('instructor.scopeAll')}
       </button>
@@ -76,22 +76,22 @@ const ScopeToggle = ({ scope, onScopeChange, t }) => {
 const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, isRefreshing, onRefresh, t }) => {
   const roleKey = callerRole || 'instructor';
   return (
-    <section className="border-b border-mountain bg-surface">
+    <section className="cobalt-band border-b border-cobalt-deep/25">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm border border-white/25 bg-white/15 text-white">
             <ChalkboardTeacher size={26} weight="duotone" aria-hidden="true" />
           </div>
           <div className="text-start">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
                 {t('instructor.title')}
               </h1>
-              <Badge className={cn('border-0 ring-1', getRoleBadgeClass(roleKey))}>
+              <Badge className={cn('border-0 shadow-xs ring-1', getRoleBadgeClass(roleKey))}>
                 {t(`role.${roleKey}`)}
               </Badge>
             </div>
-            <p className="mt-1 text-sm text-ink-secondary">
+            <p className="mt-1 text-sm text-blue-100">
               {canUseAllScope ? t('instructor.adminSubtitle') : t('instructor.subtitle')}
             </p>
           </div>
@@ -106,6 +106,7 @@ const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, is
             variant="outline"
             onClick={onRefresh}
             disabled={isRefreshing}
+            className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:outline-white"
           >
             <ArrowsClockwise
               size={16}
@@ -115,7 +116,7 @@ const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, is
             />
             {t('instructor.refreshBtn')}
           </Button>
-          <Button asChild>
+          <Button asChild variant="accent" className="focus-visible:outline-white">
             <Link to="/course/new">
               <Plus size={16} weight="bold" aria-hidden="true" />
               {t('nav.createCourse')}

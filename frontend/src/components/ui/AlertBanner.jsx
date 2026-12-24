@@ -43,7 +43,7 @@ export const AlertBanner = ({
     <div
       role={style.role}
       className={cn(
-        'flex items-start gap-3 rounded-sm border px-4 py-3 text-sm leading-relaxed',
+        'flex items-start gap-3 rounded-md border px-4 py-3 text-sm leading-relaxed shadow-[0_1px_2px_rgba(15,23,42,0.04)]',
         style.container,
         className
       )}

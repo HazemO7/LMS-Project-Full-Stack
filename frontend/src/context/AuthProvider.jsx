@@ -152,6 +152,11 @@ export const AuthProvider = ({ children }) => {
 
   const loginUser = useCallback(
     (token) => {
+      try {
+        sessionStorage.removeItem('foundry_just_logged_out');
+      } catch {
+        // Ignore restricted storage environments.
+      }
       localStorage.setItem('token', token);
       // Re-fetch in place if the same token is re-applied; otherwise reset state and drafts for the new session.
       if (tokenRef.current === token) {

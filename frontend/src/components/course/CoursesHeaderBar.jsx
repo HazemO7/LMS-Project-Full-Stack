@@ -19,25 +19,27 @@ const CoursesSearchForm = ({ searchInput, searchQuery, onInputChange, onSubmit, 
         className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-ink-muted"
       />
       <Input
+        id="courses-search-input"
+        name="search"
         type="text"
         aria-label={t('courses.searchAria')}
         placeholder={t('courses.searchPlaceholder')}
         value={searchInput}
         onChange={(e) => onInputChange(e.target.value)}
-        className="ps-9 pe-11"
+        className="border-white/25 bg-surface ps-9 pe-11 text-ink shadow-[0_2px_8px_rgba(7,16,36,0.18)] focus-visible:border-white focus-visible:ring-white/30"
       />
       {(searchInput || searchQuery) && (
         <button
           type="button"
           onClick={onClear}
           aria-label={t('courses.clearSearch')}
-          className="absolute top-1/2 end-1 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
+          className="absolute top-1/2 end-1 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xs text-ink-muted transition-colors hover:bg-recessed hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
         >
           <X size={14} aria-hidden="true" />
         </button>
       )}
     </div>
-    <Button type="submit" variant="ink">
+    <Button type="submit" variant="accent" className="focus-visible:outline-white">
       {t('courses.searchBtn')}
     </Button>
   </form>
@@ -77,14 +79,14 @@ export const CoursesHeader = ({
         : 'courses.catalogSubtitle';
 
   return (
-    <section className="border-b border-mountain bg-surface">
+    <section className="cobalt-band border-b border-cobalt-deep/30 text-white">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10 lg:px-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
               {t(titleKey)}
             </h1>
-            <p className="mt-2 max-w-xl text-sm text-ink-secondary">{t(subKey)}</p>
+            <p className="mt-2 max-w-xl text-sm text-blue-100">{t(subKey)}</p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -100,7 +102,7 @@ export const CoursesHeader = ({
             )}
 
             {canCreate && (
-              <Button asChild>
+              <Button asChild variant="accent" className="focus-visible:outline-white">
                 <Link to="/course/new">
                   <Plus size={16} weight="bold" aria-hidden="true" />
                   {t('nav.createCourse')}
@@ -126,9 +128,9 @@ const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
   };
 
   const tabClass = (isSelected) =>
-    `min-h-11 rounded-xs px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-valley-ink ${
+    `min-h-11 rounded-xs px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-cobalt ${
       isSelected
-        ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
+        ? 'bg-surface text-cobalt-ink ring-1 ring-mountain shadow-[0_1px_3px_rgba(15,23,42,0.10)] dark:bg-elevated dark:text-cobalt-ink'
         : 'text-ink-secondary hover:text-ink'
     }`;
 
@@ -161,7 +163,7 @@ const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
       >
         {t('courses.tabEnrolled')}
         <Badge
-          variant={activeTab === 'enrolled' ? 'gold' : 'default'}
+          variant={activeTab === 'enrolled' ? 'cobalt' : 'default'}
           className="px-1.5 py-0 font-mono-tabular"
         >
           {enrolledCount}
@@ -219,7 +221,7 @@ export const ActiveSearchChip = ({ searchQuery, onClear, t }) => {
       <button
         type="button"
         onClick={onClear}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-xs border border-valley-line bg-valley px-3 py-1 text-xs font-semibold text-valley-ink transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-9 dark:hover:brightness-110"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-xs border border-valley-line bg-cobalt-soft px-3 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9 dark:hover:brightness-110"
       >
         <span>{t('common.activeSearch', { query: searchQuery })}</span>
         <X size={13} weight="bold" aria-hidden="true" />

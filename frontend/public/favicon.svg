@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
   <style>
-    .die-plate { fill: #0E0F12; stroke: #0E0F12; }
+    .die-plate { fill: #1D4ED8; stroke: #1E3A8A; }
     @media (prefers-color-scheme: dark) {
-      .die-plate { fill: #1D222C; stroke: #3A4252; }
+      .die-plate { fill: #2563EB; stroke: #60A5FA; }
     }
   </style>
   <defs>
     <linearGradient id="foundry-foil" x1="14" y1="3" x2="29" y2="19" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F4DA84" />
-      <stop offset="55%" stop-color="#DFB94C" />
-      <stop offset="100%" stop-color="#B38B1D" />
+      <stop offset="0%" stop-color="#FCD34D" />
+      <stop offset="55%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
     </linearGradient>
   </defs>
   <path class="die-plate" stroke-width="1" d="M5.5 3.5H21.3L28.5 10.7V26.5C28.5 27.6 27.6 28.5 26.5 28.5H5.5C4.4 28.5 3.5 27.6 3.5 26.5V5.5C3.5 4.4 4.4 3.5 5.5 3.5Z" />
   <path fill="url(#foundry-foil)" d="M21.5 3L29 10.5H22.9C22.13 10.5 21.5 9.87 21.5 9.1V3Z" />
-  <path fill="#F7F7F5" d="M8 8.5H19.7V12.5H12V24H8Z" />
+  <path fill="#FFFFFF" d="M8 8.5H19.7V12.5H12V24H8Z" />
   <path fill="url(#foundry-foil)" d="M13.8 15H19.7L16.3 19H13.8Z" />
 </svg>

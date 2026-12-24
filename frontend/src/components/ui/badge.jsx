@@ -8,7 +8,9 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: 'border-mountain bg-recessed text-ink-secondary',
-        gold: 'border-gold/50 bg-gold-soft text-gold-ink',
+        cobalt: 'border-valley-line bg-cobalt-soft text-cobalt-ink',
+        indigo: 'border-indigo/25 bg-indigo-soft text-indigo-ink',
+        gold: 'border-gold/45 bg-gold-soft text-gold-ink',
         valley: 'border-valley-line bg-valley text-valley-ink',
         success: 'border-success-border bg-success-bg text-success',
         warning: 'border-warning-border bg-warning-bg text-warning',

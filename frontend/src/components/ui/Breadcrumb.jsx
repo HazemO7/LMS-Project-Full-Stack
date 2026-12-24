@@ -10,10 +10,10 @@ export const Breadcrumb = ({ items = [], ariaLabel, invert = false, className = 
   if (!items.length) return null;
 
   const linkClass = invert
-    ? 'text-gold-ink hover:underline focus-visible:outline-2 focus-visible:outline-gold rounded-xs'
-    : 'text-valley-ink hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink rounded-xs';
+    ? 'text-blue-100 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-white rounded-xs'
+    : 'text-cobalt-ink hover:text-cobalt dark:hover:text-cobalt-ink dark:hover:underline focus-visible:outline-2 focus-visible:outline-cobalt rounded-xs';
   const currentClass = invert ? 'font-semibold text-white' : 'font-semibold text-ink';
-  const sepClass = invert ? 'text-white/50' : 'text-ink-muted';
+  const sepClass = invert ? 'text-blue-200/60' : 'text-ink-muted';
 
   return (
     <nav aria-label={ariaLabel} className={className}>

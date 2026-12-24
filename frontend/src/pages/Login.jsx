@@ -18,6 +18,47 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { PasswordInput } from '../components/ui/PasswordInput';
 
+const clearLogoutMarker = () => {
+  try {
+    sessionStorage.removeItem('foundry_just_logged_out');
+  } catch {
+    // Ignore restricted storage environments.
+  }
+};
+
+const formatRemainingTime = (lockedUntil) => {
+  const difference = new Date(lockedUntil).getTime() - Date.now();
+  if (difference <= 0) return null;
+  const minutes = Math.floor((difference / 1000 / 60) % 60);
+  const seconds = Math.floor((difference / 1000) % 60);
+  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+};
+
+const useLockoutCountdown = (lockedUntil, onExpire) => {
+  const [countdown, setCountdown] = useState('');
+
+  useEffect(() => {
+    if (!lockedUntil) return undefined;
+    const update = () => {
+      const next = formatRemainingTime(lockedUntil);
+      if (!next) {
+        setCountdown('');
+        onExpire();
+        return;
+      }
+      setCountdown(next);
+    };
+    const initialTimer = setTimeout(update, 0);
+    const interval = setInterval(update, 1000);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
+  }, [lockedUntil, onExpire]);
+
+  return lockedUntil ? countdown : '';
+};
+
 /**
  * Renders the sign-in form with remaining-attempt feedback and HTTP 423 lockout countdown.
  * @returns {JSX.Element} Login page layout.
@@ -38,7 +79,12 @@ export const Login = () => {
   const [loading, setLoading] = useState(false);
   const [remainingAttempts, setRemainingAttempts] = useState(null);
   const [lockedUntil, setLockedUntil] = useState(null);
-  const [countdown, setCountdown] = useState('');
+
+  const handleLockoutExpire = React.useCallback(() => {
+    setLockedUntil(null);
+    setError('');
+  }, []);
+  const countdown = useLockoutCountdown(lockedUntil, handleLockoutExpire);
 
   // Navigation state flags forwarded by ProtectedRoute, Register, and Profile password changes.
   const fromPath = location.state?.from?.pathname || '/courses';
@@ -46,38 +92,10 @@ export const Login = () => {
   const justRegistered = Boolean(location.state?.registered);
   const passwordChanged = Boolean(location.state?.passwordChanged);
 
-  // Tick a 1-second MM:SS countdown while locked out, then unlock and clear stale error state.
+  // Clear the logout marker once /login mounts so redirects don't flash a stale protected-route notice.
   useEffect(() => {
-    if (!lockedUntil) {
-      setCountdown('');
-      return;
-    }
-
-    const calculateTimeLeft = () => {
-      const difference = new Date(lockedUntil).getTime() - Date.now();
-      if (difference <= 0) {
-        setLockedUntil(null);
-        setCountdown('');
-        setError('');
-        return null;
-      }
-
-      const minutes = Math.floor((difference / 1000 / 60) % 60);
-      const seconds = Math.floor((difference / 1000) % 60);
-      return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-    };
-
-    const initial = calculateTimeLeft();
-    if (!initial) return;
-    setCountdown(initial);
-
-    const interval = setInterval(() => {
-      const next = calculateTimeLeft();
-      if (next) setCountdown(next);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [lockedUntil]);
+    clearLogoutMarker();
+  }, []);
 
   // Auto-dismiss transient errors, but keep lockout banners visible until the timer expires.
   useEffect(() => {

@@ -43,6 +43,8 @@ const SettingsForm = ({ form, saving, onFieldChange, onSubmit, t }) => (
     <fieldset disabled={saving} className="space-y-5 disabled:opacity-75">
       <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-sm border border-mountain bg-recessed/60 p-4">
         <input
+          id="admin-allow-public-registration"
+          name="allowPublicRegistration"
           type="checkbox"
           checked={form.allowPublicRegistration}
           onChange={(e) => onFieldChange('allowPublicRegistration', e.target.checked)}

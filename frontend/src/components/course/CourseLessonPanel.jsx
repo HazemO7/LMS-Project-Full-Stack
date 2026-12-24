@@ -48,11 +48,11 @@ const LessonVideoTheater = ({ lesson, courseId, mediaSession, t }) => {
 
   if (isDemoPlaceholderVideo(videoUrl)) {
     return (
-      <div className="mb-6 overflow-hidden rounded-sm border border-[#2D3340] bg-[#13161C]">
-        <div className="flex aspect-video flex-col items-center justify-center px-6 text-center text-[#F3F3EE]">
+      <div className="mb-6 overflow-hidden rounded-md border border-[#253552] bg-[#0F172A]">
+        <div className="flex aspect-video flex-col items-center justify-center px-6 text-center text-[#F8FAFC]">
           <FilmSlate size={36} weight="duotone" aria-hidden="true" className="text-gold" />
           <p className="mt-3 font-display text-base font-semibold">{t('player.placeholderTitle')}</p>
-          <p className="mt-1 max-w-md text-xs leading-relaxed text-[#F3F3EE]/75">
+          <p className="mt-1 max-w-md text-xs leading-relaxed text-[#F8FAFC]/75">
             {t('player.placeholderBody', { url: videoUrl })}
           </p>
         </div>
@@ -63,7 +63,7 @@ const LessonVideoTheater = ({ lesson, courseId, mediaSession, t }) => {
   const embedUrl = getYouTubeEmbedUrl(videoUrl);
   if (embedUrl) {
     return (
-      <div className="mb-6 overflow-hidden rounded-sm border border-[#2D3340] bg-[#13161C]">
+      <div className="mb-6 overflow-hidden rounded-md border border-[#253552] bg-[#0F172A]">
         <div className="aspect-video w-full">
           <iframe
             src={embedUrl}
@@ -78,11 +78,11 @@ const LessonVideoTheater = ({ lesson, courseId, mediaSession, t }) => {
   }
 
   return (
-    <div className="mb-6 overflow-hidden rounded-sm border border-[#2D3340] bg-[#13161C]">
-      <div className="flex aspect-video flex-col items-center justify-center px-6 text-center text-[#F3F3EE]">
-        <VideoCameraSlash size={34} weight="duotone" aria-hidden="true" className="text-[#F3F3EE]/70" />
+    <div className="mb-6 overflow-hidden rounded-md border border-[#253552] bg-[#0F172A]">
+      <div className="flex aspect-video flex-col items-center justify-center px-6 text-center text-[#F8FAFC]">
+        <VideoCameraSlash size={34} weight="duotone" aria-hidden="true" className="text-[#F8FAFC]/70" />
         <p className="mt-3 text-sm font-medium">{t('player.unsupportedVideo')}</p>
-        <p className="mt-1 text-xs text-[#F3F3EE]/70">{t('player.unsupportedVideoHint')}</p>
+        <p className="mt-1 text-xs text-[#F8FAFC]/70">{t('player.unsupportedVideoHint')}</p>
       </div>
     </div>
   );
@@ -91,7 +91,7 @@ const LessonVideoTheater = ({ lesson, courseId, mediaSession, t }) => {
 const LessonHeaderBar = ({ activeEntry, canManage, onEditLesson, onDeleteLesson, t }) => (
   <div className="flex flex-col gap-3 border-b border-mountain pb-5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4">
     <div className="min-w-0 flex-1 text-start">
-      <Badge variant="default" dir="auto">
+      <Badge variant="cobalt" dir="auto">
         {activeEntry.moduleTitle}
       </Badge>
       <h2 dir="auto" className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right">
@@ -203,7 +203,7 @@ const LessonNavigationBar = ({
 
 const LessonEmptySelection = ({ modulesEmpty, t }) => (
   <div className="py-12 text-center">
-    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink-secondary">
+    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
       <BookOpen size={24} weight="duotone" aria-hidden="true" />
     </div>
     <h2 className="mt-4 font-display text-lg font-semibold text-ink">

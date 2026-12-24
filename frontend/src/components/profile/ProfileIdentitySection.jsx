@@ -178,7 +178,7 @@ export const ProfileIdentitySection = ({ currentUser, mustRotatePw, refreshUser 
   return (
     <section
       aria-labelledby="profile-identity-heading"
-      className="rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6"
+      className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6"
     >
       <h2 id="profile-identity-heading" className="font-display text-lg font-semibold text-ink">
         {t('profile.detailsTitle')}

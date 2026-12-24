@@ -45,27 +45,27 @@ import {
 const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, t }) => {
   const roleKey = callerRole || 'admin';
   return (
-    <section className="border-b border-mountain bg-surface">
+    <section className="cobalt-band border-b border-cobalt-deep/25">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm border border-white/25 bg-white/15 text-white">
             <ShieldCheck size={26} weight="duotone" aria-hidden="true" />
           </div>
           <div className="text-start">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
                 {t('admin.title')}
               </h1>
-              <Badge className={cn('border-0 ring-1', getRoleBadgeClass(roleKey))}>
+              <Badge className={cn('border-0 shadow-xs ring-1', getRoleBadgeClass(roleKey))}>
                 {t(`role.${roleKey}`)}
               </Badge>
             </div>
-            <p className="mt-1 text-sm text-ink-secondary">
+            <p className="mt-1 text-sm text-blue-100">
               {isSuperAdmin ? t('admin.superSubtitle') : t('admin.adminSubtitle')}
             </p>
           </div>
         </div>
-        <Button type="button" onClick={onAddStaff}>
+        <Button type="button" variant="accent" onClick={onAddStaff} className="focus-visible:outline-white">
           <UserPlus size={17} weight="bold" aria-hidden="true" />
           {t('admin.addInstructorCta')}
         </Button>
@@ -122,7 +122,7 @@ const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;
         const tabStyle = active
-          ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
+          ? 'bg-surface text-cobalt-ink ring-1 ring-mountain shadow-[0_1px_3px_rgba(15,23,42,0.10)] dark:bg-elevated dark:text-cobalt-ink'
           : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
         return (
           <button
@@ -135,7 +135,7 @@ const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
             tabIndex={active ? 0 : -1}
             onClick={() => onSelectTab(tab.id)}
             onKeyDown={(e) => handleTabKeyDown(e, idx)}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xs px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9 ${tabStyle}`}
+            className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xs px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${tabStyle}`}
           >
             <Icon size={16} weight={active ? 'fill' : 'duotone'} aria-hidden="true" />
             {tab.label}

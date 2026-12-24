@@ -69,6 +69,8 @@ const UsersFilterBar = ({ filters, t }) => (
           className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-ink-muted"
         />
         <Input
+          id="admin-users-search"
+          name="search"
           type="text"
           aria-label={t('admin.searchUsersAria')}
           value={filters.searchInput}
@@ -78,6 +80,8 @@ const UsersFilterBar = ({ filters, t }) => (
         />
       </div>
       <select
+        id="admin-users-role-filter"
+        name="role"
         aria-label={t('admin.filterByRole')}
         value={filters.roleFilter}
         onChange={(e) => filters.onRoleFilterChange(e.target.value)}
@@ -90,6 +94,8 @@ const UsersFilterBar = ({ filters, t }) => (
         <option value="student">{t('role.student')}</option>
       </select>
       <select
+        id="admin-users-status-filter"
+        name="status"
         aria-label={t('admin.filterByStatus')}
         value={filters.statusFilter}
         onChange={(e) => filters.onStatusFilterChange(e.target.value)}

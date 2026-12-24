@@ -163,7 +163,7 @@ const FallbackRetryButton = ({ onRetry, t }) => {
     <button
       type="button"
       onClick={onRetry}
-      className="btn-foil mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-xs border border-gold-deep/60 px-3 py-1.5 text-xs font-semibold text-on-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+      className="btn-accent mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-xs border border-gold-deep/30 px-3 py-1.5 text-xs font-semibold text-on-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
     >
       <ArrowClockwise size={14} aria-hidden="true" />
       {t('common.retry')}
@@ -174,7 +174,7 @@ const FallbackRetryButton = ({ onRetry, t }) => {
 const ImageErrorFallback = ({ label, dark = false, onRetry = null, t = null }) => (
   <span
     className={`flex flex-col items-center justify-center px-4 text-center ${
-      dark ? 'h-64 w-full text-[#F3F3EE]/80' : 'h-40 w-full bg-recessed text-ink-muted'
+      dark ? 'h-64 w-full text-[#F8FAFC]/80' : 'h-40 w-full bg-recessed text-ink-muted'
     }`}
   >
     <ImageIcon size={28} weight="duotone" aria-hidden="true" />
@@ -184,19 +184,19 @@ const ImageErrorFallback = ({ label, dark = false, onRetry = null, t = null }) =
 );
 
 const LightboxHeader = ({ active, activeIndex, count, downloadUrl, onClose, t }) => (
-  <div className="flex items-center justify-between gap-3 border-b border-[#2D3340] px-4 py-3 text-[#F3F3EE]">
+  <div className="flex items-center justify-between gap-3 border-b border-[#253552] px-4 py-3 text-[#F8FAFC]">
     <div className="min-w-0 flex-1 text-start">
       <p dir="auto" className="truncate text-sm font-semibold ltr:text-left rtl:text-right">
         {active.originalName || t('media.imageAttachment')}
       </p>
-      <p className="font-mono-tabular text-xs text-[#F3F3EE]/70">
+      <p className="font-mono-tabular text-xs text-[#F8FAFC]/70">
         {activeIndex + 1} / {count} · {formatFileSize(active.size)}
       </p>
     </div>
     <div className="flex items-center gap-2">
       <a
         href={downloadUrl}
-        className="btn-foil inline-flex min-h-10 items-center gap-1.5 rounded-xs border border-gold-deep/60 px-3 py-1.5 text-xs font-semibold text-on-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+        className="btn-accent inline-flex min-h-10 items-center gap-1.5 rounded-xs border border-gold-deep/30 px-3 py-1.5 text-xs font-semibold text-on-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
       >
         <DownloadSimple size={14} aria-hidden="true" />
         {t('media.downloadFile')}
@@ -205,7 +205,7 @@ const LightboxHeader = ({ active, activeIndex, count, downloadUrl, onClose, t })
         type="button"
         onClick={onClose}
         aria-label={t('common.closeModal')}
-        className="inline-flex h-11 w-11 items-center justify-center rounded-xs text-[#F3F3EE]/80 transition-colors hover:bg-[#212632] hover:text-[#F3F3EE] focus-visible:outline-2 focus-visible:outline-gold"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-xs text-[#F8FAFC]/80 transition-colors hover:bg-[#1E2D4D] hover:text-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-gold"
       >
         <X size={18} aria-hidden="true" />
       </button>
@@ -225,13 +225,13 @@ const LightboxStage = ({
   onRetryImage,
   t,
 }) => (
-  <div className="relative flex flex-1 items-center justify-center bg-[#0D0F13] p-4">
+  <div className="relative flex flex-1 items-center justify-center bg-[#0B1120] p-4">
     {hasMultiple && (
       <button
         type="button"
         onClick={onPrev}
         aria-label={t('media.prevImage')}
-        className="absolute start-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#2D3340] bg-[#13161C]/90 text-[#F3F3EE] transition-colors hover:bg-[#212632] focus-visible:outline-2 focus-visible:outline-gold"
+        className="absolute start-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#253552] bg-[#0F172A]/90 text-[#F8FAFC] transition-colors hover:bg-[#1E2D4D] focus-visible:outline-2 focus-visible:outline-gold"
       >
         <CaretLeft size={20} aria-hidden="true" className="rtl:rotate-180" />
       </button>
@@ -259,7 +259,7 @@ const LightboxStage = ({
         type="button"
         onClick={onNext}
         aria-label={t('media.nextImage')}
-        className="absolute end-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#2D3340] bg-[#13161C]/90 text-[#F3F3EE] transition-colors hover:bg-[#212632] focus-visible:outline-2 focus-visible:outline-gold"
+        className="absolute end-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#253552] bg-[#0F172A]/90 text-[#F8FAFC] transition-colors hover:bg-[#1E2D4D] focus-visible:outline-2 focus-visible:outline-gold"
       >
         <CaretRight size={20} aria-hidden="true" className="rtl:rotate-180" />
       </button>
@@ -290,7 +290,7 @@ const LightboxDialog = ({
   return (
     // Listen on mousedown rather than click so text-selection drags ending on the backdrop do not close the dialog.
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0F13]/90 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1120]/90 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -301,7 +301,7 @@ const LightboxDialog = ({
         aria-modal="true"
         aria-label={active.originalName || t('media.lightboxAria')}
         tabIndex={-1}
-        className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-md border border-[#2D3340] bg-[#13161C] text-[#F3F3EE] shadow-2xl outline-none"
+        className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-md border border-[#253552] bg-[#0F172A] text-[#F8FAFC] shadow-2xl outline-none"
       >
         <LightboxHeader
           active={active}
@@ -350,7 +350,7 @@ const TilePreviewBody = ({
     <button
       type="button"
       onClick={() => onOpen(idx)}
-      className="block w-full overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-valley-ink"
+      className="block w-full overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cobalt"
     >
       {isFailed ? (
         <ImageErrorFallback label={t('media.imageLoadFailed')} />
@@ -375,7 +375,7 @@ const TileRetryAction = ({ isFailed, sessionReady, onRetry, t }) => {
       type="button"
       onClick={onRetry}
       aria-label={t('common.retry')}
-      className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xs text-valley-ink transition-colors hover:bg-elevated hover:text-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
+      className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xs text-cobalt-ink transition-colors hover:bg-elevated hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
     >
       <ArrowClockwise size={16} aria-hidden="true" />
     </button>
@@ -399,7 +399,7 @@ const TileDownloadAction = ({ imgId, name, sessionReady, t }) => {
     <a
       href={filesAPI.getFileUrl(imgId, { download: true })}
       aria-label={t('media.downloadNamed', { name })}
-      className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xs text-valley-ink transition-colors hover:bg-elevated hover:text-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
+      className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xs text-cobalt-ink transition-colors hover:bg-elevated hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
     >
       <DownloadSimple size={16} aria-hidden="true" />
     </a>
@@ -422,7 +422,7 @@ const GalleryImageTile = ({
   const displayName = img.originalName || t('media.imageAttachment');
 
   return (
-    <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+    <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <TilePreviewBody
         img={img}
         imgId={imgId}
@@ -434,7 +434,7 @@ const GalleryImageTile = ({
         onOpen={onOpen}
         t={t}
       />
-      <div className="flex items-center justify-between gap-2 border-t border-mountain bg-recessed/50 px-3 py-1.5">
+      <div className="flex items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-3 py-1.5">
         <span dir="auto" className="truncate text-xs font-medium text-ink ltr:text-left rtl:text-right">
           {displayName}
         </span>

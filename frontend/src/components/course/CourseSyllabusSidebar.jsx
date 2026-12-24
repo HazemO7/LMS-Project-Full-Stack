@@ -61,7 +61,7 @@ const ModuleActions = ({ mod, mId, onEditModule, onDeleteModule, t }) => (
       onClick={() => onEditModule(mod)}
       aria-label={t('player.editModuleAria', { title: mod.title })}
       title={t('modal.editModuleTitle')}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xs p-2 text-ink-secondary transition-colors hover:bg-elevated hover:text-ink focus-visible:outline-2 focus-visible:outline-valley-ink lg:min-h-9 lg:min-w-9"
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xs p-2 text-ink-secondary transition-colors hover:bg-elevated hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt lg:min-h-9 lg:min-w-9"
     >
       <PencilSimple size={16} aria-hidden="true" />
     </button>
@@ -85,7 +85,7 @@ const ModuleProgressBar = ({ doneInMod, total }) => {
     <Progress
       value={modPct}
       className="mt-2 h-1.5 bg-surface"
-      indicatorClassName={isComplete ? 'bg-success' : 'bg-gold'}
+      indicatorClassName={isComplete ? 'bg-success' : 'bg-cobalt'}
     />
   );
 };
@@ -105,7 +105,7 @@ const ModuleHeaderTop = ({
   <div className="flex items-start justify-between gap-2">
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="gold" className="tabular-nums">
+        <Badge variant="cobalt" className="tabular-nums">
           {t('player.moduleLabel', { num: String(mIdx + 1).padStart(2, '0') })}
         </Badge>
         {showProgress && (
@@ -151,7 +151,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddLesson(mId)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-valley-ink transition-colors hover:bg-elevated hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-9"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt dark:hover:text-cobalt-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('player.addLesson')}
@@ -159,7 +159,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddQuiz?.(mId)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-valley-ink transition-colors hover:bg-elevated hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-9"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt dark:hover:text-cobalt-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('quiz.addQuizBtn')}
@@ -167,7 +167,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddAssignment?.(mId)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-valley-ink transition-colors hover:bg-elevated hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink sm:min-h-9"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt dark:hover:text-cobalt-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('assignment.addAssignmentBtn')}
@@ -277,7 +277,7 @@ const ModuleCard = ({
   // Keep an unpopulated module ID visible rather than silently dropping curriculum entries.
   if (typeof mod === 'string') {
     return (
-      <div className="rounded-sm border border-mountain bg-surface p-3 text-xs text-ink-secondary">
+      <div className="rounded-md border border-mountain bg-surface p-3 text-xs text-ink-secondary shadow-[var(--shadow-sheet-sm)]">
         Module ID: {mod}
       </div>
     );
@@ -300,7 +300,7 @@ const ModuleCard = ({
     : 0;
 
   return (
-    <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+    <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <div className="border-b border-mountain bg-recessed px-4 py-3 text-start">
         <ModuleHeaderTop
           mod={mod}
@@ -353,7 +353,7 @@ const ModuleCard = ({
 };
 
 const EmptyModulesState = ({ canManage, onAddModule, t }) => (
-  <div className="rounded-sm border border-dashed border-strong bg-surface p-5 text-center">
+  <div className="rounded-md border border-dashed border-strong bg-surface p-5 text-center shadow-[var(--shadow-sheet-sm)]">
     <p className="text-sm font-medium text-ink">{t('player.noModulesTitle')}</p>
     <p className="mt-1 text-xs text-ink-secondary">
       {canManage ? t('player.noModulesAdmin') : t('player.noModulesStudent')}

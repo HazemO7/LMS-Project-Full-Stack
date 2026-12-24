@@ -79,18 +79,18 @@ const runSheetTransition = (callback) => {
 const desktopLinkClass = ({ isActive }) =>
   cn(
     'relative inline-flex min-h-10 items-center whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors',
-    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt',
     isActive
-      ? 'font-semibold text-ink after:absolute after:bottom-0 after:inset-x-2 after:h-0.5 after:bg-gold'
+      ? 'font-semibold text-cobalt-ink after:absolute after:bottom-0 after:inset-x-2 after:h-0.5 after:rounded-full after:bg-cobalt dark:text-cobalt-ink'
       : 'text-ink-secondary hover:bg-recessed/70 hover:text-ink'
   );
 
 const mobileLinkClass = ({ isActive }) =>
   cn(
     'flex min-h-11 w-full items-center gap-2.5 rounded-sm px-3.5 py-2.5 text-sm font-medium transition-colors',
-    'focus-visible:outline-2 focus-visible:outline-valley-ink',
+    'focus-visible:outline-2 focus-visible:outline-cobalt',
     isActive
-      ? 'bg-elevated font-semibold text-ink ring-1 ring-mountain'
+      ? 'bg-cobalt-soft font-semibold text-cobalt-ink ring-1 ring-valley-line'
       : 'text-ink-secondary hover:bg-recessed hover:text-ink'
   );
 
@@ -124,7 +124,7 @@ const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
           type="button"
           className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-sm border border-mountain bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
         >
-          <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-gold-ink dark:text-gold" />
+          <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
           <span className="max-w-[9rem] truncate">{profileLabel}</span>
           <CaretDown size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
         </button>
@@ -180,18 +180,6 @@ const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
     </DropdownMenu>
   );
 };
-
-const NavbarCreaseWing = () => (
-  <svg
-    aria-hidden="true"
-    viewBox="0 0 180 64"
-    fill="none"
-    className="pointer-events-none absolute top-0 start-0 hidden h-full w-44 opacity-70 lg:block rtl:-scale-x-100"
-  >
-    <path d="M0 0L78 64M46 0L124 64" stroke="var(--border-mountain)" strokeWidth="1" />
-    <path d="M22 64L84 0" stroke="var(--accent-gold)" strokeOpacity="0.45" strokeWidth="1" />
-  </svg>
-);
 
 const DesktopUtilityControls = ({
   langLabel,
@@ -264,7 +252,7 @@ const DesktopUtilityControls = ({
         >
           {t('nav.signIn')}
         </NavLink>
-        <Button asChild size="sm" className="min-h-10 border-0 chamfer-cta px-4">
+        <Button asChild size="sm" className="min-h-10 px-4">
           <Link to="/register">{t('nav.createAccount')}</Link>
         </Button>
       </div>
@@ -299,7 +287,7 @@ const MobileDrawerFooter = ({ userToken, currentUser, roleLabel, onClose, onLogo
           className="flex min-h-11 items-center justify-between gap-2 rounded-sm border border-mountain bg-recessed/70 px-3.5 py-2 text-sm font-medium text-ink"
         >
           <span className="inline-flex min-w-0 items-center gap-2">
-            <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-gold-ink dark:text-gold" />
+            <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
             <span className="truncate">{currentUser?.name || t('nav.profile')}</span>
           </span>
           {roleLabel && <Badge variant="gold">{roleLabel}</Badge>}
@@ -445,8 +433,7 @@ export const Navbar = () => {
 
   return (
     <TooltipProvider delayDuration={200}>
-      <header className="sticky top-0 z-40 h-16 overflow-x-clip border-b border-mountain bg-surface/95 backdrop-blur-xs">
-        <NavbarCreaseWing />
+      <header className="sticky top-0 z-40 h-16 overflow-x-clip border-b border-mountain bg-surface/95 shadow-[0_1px_3px_rgba(15,23,42,0.06)] backdrop-blur-sm">
         <div className="relative z-10 mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6 lg:gap-10">
             <Link
