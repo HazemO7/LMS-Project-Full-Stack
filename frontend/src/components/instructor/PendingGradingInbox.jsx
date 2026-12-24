@@ -65,7 +65,7 @@ const StudentIdentity = ({ student, t }) => (
 
 const CourseAssignmentInfo = ({ item, t }) => (
   <div className="text-start">
-    <p dir="auto" className="text-xs font-medium text-valley-ink ltr:text-left rtl:text-right">
+    <p dir="auto" className="text-xs font-medium text-cobalt-ink ltr:text-left rtl:text-right">
       {item.course?.title}
     </p>
     <p dir="auto" className="mt-0.5 font-medium text-ink ltr:text-left rtl:text-right">
@@ -316,7 +316,7 @@ export const PendingGradingInbox = ({
             id="studio-inbox-course-filter"
             value={courseFilter}
             onChange={(e) => onCourseFilterChange(e.target.value)}
-            className="min-h-11 max-w-[16rem] rounded-sm border border-strong bg-surface py-1.5 ps-3 pe-8 text-xs font-medium text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25"
+            className="min-h-11 max-w-[16rem] rounded-sm border border-strong bg-surface py-1.5 ps-3 pe-8 text-xs font-medium text-ink transition-colors focus-visible:border-cobalt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/20"
           >
             <option value="">{t('instructor.inboxAllCourses')}</option>
             {courseOptions.map((opt) => (
@@ -328,7 +328,7 @@ export const PendingGradingInbox = ({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+      <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
         <InboxContent
           loading={loading}
           error={error}

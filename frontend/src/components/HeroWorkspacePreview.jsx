@@ -96,8 +96,7 @@ const TASKS_BY_LANG = {
 };
 
 const INITIAL_SECONDS = 300;
-const TAB_TRIGGER_CLASS =
-  'cursor-pointer gap-1.5 text-xs data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:ring-1 data-[state=active]:ring-strong sm:text-sm dark:data-[state=active]:bg-elevated';
+const TAB_TRIGGER_CLASS = 'cursor-pointer gap-1.5 text-xs sm:text-sm';
 
 const formatClock = (totalSeconds) => {
   const mins = Math.floor(totalSeconds / 60);
@@ -113,12 +112,17 @@ const PreviewCourseHeader = ({ doneSteps, totalSteps, percentage, t }) => (
       </h3>
       <span
         aria-live="polite"
-        className="rounded-xs border border-gold-deep/40 bg-gold-soft px-2.5 py-0.5 text-xs font-semibold tabular-nums text-gold-ink dark:border-gold/40 dark:bg-gold/15 dark:text-gold"
+        className="rounded-xs border border-success-border bg-success-bg px-2.5 py-0.5 text-xs font-semibold tabular-nums text-success"
       >
         {t('preview.progress', { done: doneSteps, total: totalSteps, pct: percentage })}
       </span>
     </div>
-    <Progress value={percentage} aria-label={t('preview.aria')} className="mt-2.5 h-1.5" />
+    <Progress
+      value={percentage}
+      aria-label={t('preview.aria')}
+      className="mt-2.5 h-1.5"
+      indicatorClassName="bg-success"
+    />
   </div>
 );
 
@@ -132,7 +136,7 @@ const LessonRowIcon = ({ isDone, isActive }) => {
         size={15}
         weight="fill"
         aria-hidden="true"
-        className="shrink-0 text-gold-ink dark:text-gold"
+        className="shrink-0 text-cobalt dark:text-cobalt-ink"
       />
     );
   }
@@ -153,9 +157,9 @@ const LessonSyllabusRail = ({ lessons, activeLessonId, lessonDoneIds, onSelectLe
             aria-current={isActive ? 'true' : undefined}
             onClick={() => onSelectLesson(lesson.id)}
             className={cn(
-              'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xs border px-3 py-2 text-start text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink',
+              'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-sm border px-3 py-2 text-start text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt dark:focus-visible:outline-cobalt-ink',
               isActive
-                ? 'border-gold-deep/70 bg-surface font-semibold text-ink shadow-[var(--shadow-sheet-sm)] dark:border-gold/60 dark:bg-elevated'
+                ? 'border-cobalt/50 bg-cobalt-soft/60 font-semibold text-cobalt-ink shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:bg-cobalt-soft'
                 : 'border-transparent bg-transparent text-ink-secondary hover:border-mountain hover:bg-surface/80 hover:text-ink dark:hover:bg-elevated/60'
             )}
           >
@@ -176,20 +180,20 @@ const LessonSyllabusRail = ({ lessons, activeLessonId, lessonDoneIds, onSelectLe
 const LessonStagePanel = ({ activeLesson, isLessonDone, onToggleDone, onTryQuiz, t }) => (
   <div className="flex flex-col justify-between gap-4 p-4 sm:col-span-7 sm:p-5">
     <div className="space-y-3">
-      <div className="rounded-sm border border-[#2D3340] bg-[#13161C] p-4 text-[#F3F3EE]">
+      <div className="rounded-md border border-[#253552] bg-[#0B1120] p-4 text-[#F8FAFC]">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-xs border border-[#DFB94C]/35 bg-[#DFB94C]/15 px-2 py-0.5 text-xs font-medium text-[#F4DA84]">
+          <span className="inline-flex items-center gap-1.5 rounded-xs border border-[#FBBF24]/40 bg-[#FBBF24]/15 px-2 py-0.5 text-xs font-medium text-[#FDE68A]">
             <Play size={11} weight="fill" aria-hidden="true" />
             {t('preview.interactiveLesson')}
           </span>
-          <span className="font-mono-tabular text-xs text-[#C2C7D1]">{activeLesson.duration}</span>
+          <span className="font-mono-tabular text-xs text-[#CBD5E1]">{activeLesson.duration}</span>
         </div>
-        <h4 className="mt-3 font-display text-base font-bold leading-snug text-[#F3F3EE]">
+        <h4 className="mt-3 font-display text-base font-bold leading-snug text-[#F8FAFC]">
           {activeLesson.title}
         </h4>
         <pre
           dir="ltr"
-          className="mt-3 overflow-x-auto rounded-xs border border-[#2D3340] bg-[#0D0F13] px-3 py-2.5 text-left font-mono-tabular text-xs leading-relaxed text-[#E6E9EF]"
+          className="mt-3 overflow-x-auto rounded-sm border border-[#1E2D4D] bg-[#070D1A] px-3 py-2.5 text-left font-mono-tabular text-xs leading-relaxed text-[#E2E8F0]"
         >
           <code>{activeLesson.codeHint}</code>
         </pre>
@@ -225,7 +229,7 @@ const LessonStagePanel = ({ activeLesson, isLessonDone, onToggleDone, onTryQuiz,
         variant="ghost"
         size="sm"
         onClick={onTryQuiz}
-        className="min-h-11 text-valley-ink hover:text-valley-ink"
+        className="min-h-11 text-cobalt-ink hover:text-cobalt-ink"
       >
         {t('preview.tryQuizCta')}
       </Button>
@@ -253,14 +257,14 @@ const QuizPreviewTab = ({
   const feedback = getQuizFeedbackState({ isQuizCorrect, selectedOption, secondsLeft, t });
 
   return (
-    <TabsContent value="quiz" className="mt-0 p-4 sm:p-5">
+    <TabsContent value="quiz" className="mt-0 flex min-h-[352px] flex-col p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-valley-ink">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cobalt-ink">
           <Timer size={15} weight="duotone" aria-hidden="true" />
           {t('ribbon.quizFacet')}
         </span>
         <div className="inline-flex items-center gap-1.5">
-          <span className="rounded-xs border border-valley-line bg-valley px-2.5 py-1 font-mono-tabular text-xs font-semibold text-valley-ink">
+          <span className="rounded-sm border border-valley-line bg-cobalt-soft px-2.5 py-1 font-mono-tabular text-xs font-semibold text-cobalt-ink">
             {formatClock(secondsLeft)}
           </span>
           <button
@@ -268,7 +272,7 @@ const QuizPreviewTab = ({
             onClick={onToggleTimer}
             aria-label={timerRunning ? t('ribbon.pauseTimer') : t('ribbon.startTimer')}
             title={timerRunning ? t('ribbon.pauseTimer') : t('ribbon.startTimer')}
-            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xs border border-strong bg-surface text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink sm:h-9 sm:w-9"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm border border-strong bg-surface text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-cobalt sm:h-9 sm:w-9 dark:focus-visible:outline-cobalt-ink"
           >
             {timerRunning ? (
               <Pause size={14} weight="fill" aria-hidden="true" />
@@ -281,7 +285,7 @@ const QuizPreviewTab = ({
             onClick={onResetTimer}
             aria-label={t('ribbon.resetTimer')}
             title={t('ribbon.resetTimer')}
-            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xs border border-strong bg-surface text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink sm:h-9 sm:w-9"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm border border-strong bg-surface text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-cobalt sm:h-9 sm:w-9 dark:focus-visible:outline-cobalt-ink"
           >
             <ArrowCounterClockwise size={14} aria-hidden="true" />
           </button>
@@ -308,12 +312,12 @@ const QuizPreviewTab = ({
               aria-checked={selected}
               onClick={() => onSelectOption(opt.id)}
               className={cn(
-                'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xs border px-3.5 py-2.5 text-start text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-valley-ink sm:text-sm',
+                'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-sm border px-3.5 py-2.5 text-start text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-cobalt sm:text-sm dark:focus-visible:outline-cobalt-ink',
                 isCorrectPick
                   ? 'border-success bg-success-bg font-semibold text-success'
                   : isWrongPick
                     ? 'border-danger bg-danger-bg font-semibold text-danger'
-                    : 'border-strong bg-surface text-ink hover:bg-recessed dark:hover:bg-elevated'
+                    : 'border-strong bg-surface text-ink hover:border-cobalt/50 hover:bg-recessed dark:hover:bg-elevated'
               )}
             >
               <bdi dir="ltr" className="font-mono font-semibold">
@@ -330,7 +334,7 @@ const QuizPreviewTab = ({
         })}
       </div>
 
-      <p aria-live="polite" className={cn('mt-3.5 min-h-6 text-xs font-medium leading-snug', feedback.tone)}>
+      <p aria-live="polite" className={cn('mt-auto min-h-6 border-t border-mountain pt-3 text-xs font-medium leading-snug', feedback.tone)}>
         {feedback.text}
       </p>
     </TabsContent>
@@ -338,10 +342,10 @@ const QuizPreviewTab = ({
 };
 
 const AssignmentPreviewTab = ({ tasks, checkedTaskIds, onToggleTask, t }) => (
-  <TabsContent value="assignment" className="mt-0 p-4 sm:p-5">
+  <TabsContent value="assignment" className="mt-0 flex min-h-[352px] flex-col p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-        <CheckSquareOffset size={15} weight="duotone" aria-hidden="true" className="text-gold-ink dark:text-gold" />
+        <CheckSquareOffset size={15} weight="duotone" aria-hidden="true" className="text-gold-ink dark:text-gold-bright" />
         {t('ribbon.tasksFacet')}
       </span>
       <span className="text-xs font-semibold tabular-nums text-ink-secondary">
@@ -356,13 +360,15 @@ const AssignmentPreviewTab = ({ tasks, checkedTaskIds, onToggleTask, t }) => (
           <label
             key={task.id}
             className={cn(
-              'flex min-h-11 cursor-pointer items-center gap-3 rounded-xs border px-3.5 py-2.5 text-xs transition-colors sm:text-sm',
+              'flex min-h-11 cursor-pointer items-center gap-3 rounded-sm border px-3.5 py-2.5 text-xs transition-colors sm:text-sm',
               checked
-                ? 'border-gold-deep/65 bg-gold-soft text-ink dark:border-gold/50 dark:bg-gold/15'
-                : 'border-strong bg-surface text-ink-secondary hover:bg-recessed hover:text-ink dark:hover:bg-elevated'
+                ? 'border-gold-deep/60 bg-gold-soft text-ink dark:border-gold/50 dark:bg-gold-soft'
+                : 'border-strong bg-surface text-ink-secondary hover:border-cobalt/40 hover:bg-recessed hover:text-ink dark:hover:bg-elevated'
             )}
           >
             <input
+              id={`hero-rubric-${task.id}`}
+              name={`hero-rubric-${task.id}`}
               type="checkbox"
               checked={checked}
               onChange={() => onToggleTask(task.id)}
@@ -376,7 +382,7 @@ const AssignmentPreviewTab = ({ tasks, checkedTaskIds, onToggleTask, t }) => (
       })}
     </div>
 
-    <p className="mt-4 border-t border-mountain pt-3 text-xs leading-snug text-ink-secondary">
+    <p className="mt-auto border-t border-mountain pt-3 text-xs leading-snug text-ink-secondary">
       {t('ribbon.tasksHint')}
     </p>
   </TabsContent>
@@ -426,17 +432,17 @@ export const HeroWorkspacePreview = () => {
 
   return (
     <section aria-label={t('preview.aria')} className="w-full">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-100">
         <span className="inline-flex items-center gap-2 font-medium">
-          <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-gold" />
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-gold-bright" />
           {t('preview.sampleLabel')}
         </span>
-        <span className="text-ink-muted">{t('preview.hint')}</span>
+        <span className="text-blue-200">{t('preview.hint')}</span>
       </div>
 
       <h2 className="sr-only">{t('preview.aria')}</h2>
 
-      <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-md)]">
+      <div className="overflow-hidden rounded-md border border-white/25 bg-surface text-ink shadow-[0_20px_44px_-12px_rgba(7,16,36,0.45)]">
         <PreviewCourseHeader
           doneSteps={doneSteps}
           totalSteps={totalSteps}
@@ -462,8 +468,8 @@ export const HeroWorkspacePreview = () => {
             </TabsList>
           </div>
 
-          <TabsContent value="lesson" className="mt-0">
-            <div className="grid grid-cols-1 sm:grid-cols-12">
+          <TabsContent value="lesson" className="mt-0 min-h-[352px]">
+            <div className="grid min-h-[352px] grid-cols-1 sm:grid-cols-12">
               <LessonSyllabusRail
                 lessons={lessons}
                 activeLessonId={activeLesson.id}

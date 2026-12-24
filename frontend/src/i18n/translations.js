@@ -652,7 +652,7 @@ export const TRANSLATIONS = {
 
     'modal.addLessonTitle': 'Add lesson',
     'modal.addLessonDesc':
-      'Create a reading lesson with an optional YouTube video lecture.',
+      'Create a lesson with Markdown notes, an optional YouTube or MP4 video, PDF/image attachments, and reference links.',
     'modal.lessonTitleLabel': 'Lesson title',
     'modal.lessonTitlePh': 'e.g. Introduction to HTTP Routing',
     'modal.lessonDescLabel': 'Short description',
@@ -1072,6 +1072,8 @@ export const TRANSLATIONS = {
     'gradebook.studentKpiOverallGrade': 'Overall grade',
     'gradebook.studentKpiEarnedPoints': 'Earned points',
     'gradebook.studentKpiCourseProgress': 'Course progress',
+    'gradebook.studentPendingExcludeNote': 'Excludes {{count}} awaiting grading ({{points}} pts)',
+    'gradebook.studentPendingPointsNote': '{{points}} pts awaiting grading',
     'gradebook.studentQuizzesHeading': 'Quizzes',
     'gradebook.studentAssignmentsHeading': 'Assignments',
     'gradebook.studentNoAssessmentsTitle': 'No graded assessments yet',
@@ -1725,7 +1727,7 @@ export const TRANSLATIONS = {
     'modal.moduleObjectiveLabel': 'هدف الوحدة',
 
     'modal.addLessonTitle': 'إضافة درس جديد',
-    'modal.addLessonDesc': 'أنشئ درساً نصياً مع إمكانية إرفاق فيديو من YouTube.',
+    'modal.addLessonDesc': 'أنشئ درساً بمحتوى Markdown مع إمكانية إضافة فيديو (YouTube أو MP4) ومرفقات PDF وصور وروابط مرجعية.',
     'modal.lessonTitleLabel': 'عنوان الدرس',
     'modal.lessonTitlePh': 'مثال: مقدمة في بناء الـ API',
     'modal.lessonDescLabel': 'وصف مختصر',
@@ -2145,6 +2147,8 @@ export const TRANSLATIONS = {
     'gradebook.studentKpiOverallGrade': 'الدرجة الإجمالية',
     'gradebook.studentKpiEarnedPoints': 'الدرجات المكتسبة',
     'gradebook.studentKpiCourseProgress': 'تقدّم الكورس',
+    'gradebook.studentPendingExcludeNote': 'لا يشمل {{count}} بانتظار التصحيح ({{points}} درجة)',
+    'gradebook.studentPendingPointsNote': '{{points}} درجة بانتظار التصحيح',
     'gradebook.studentQuizzesHeading': 'الاختبارات',
     'gradebook.studentAssignmentsHeading': 'التكليفات',
     'gradebook.studentNoAssessmentsTitle': 'لا توجد تقييمات منشورة بعد',
@@ -2473,11 +2477,28 @@ const SERVER_MESSAGE_AR = {
     'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.',
   'Direct S3 upload is enabled; use /api/files/submission-presign and /api/files/submission-complete':
     'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.',
+  '"email" must be a valid email': 'يرجى إدخال بريد إلكتروني صحيح.',
 };
 
 const MAX_POINTS_CONFLICT_RE = /^Cannot lower maxPoints \(([^)]+)\) below an existing graded score \(([^)]+)\)$/;
 const SCORE_RANGE_RE = /^Score must be between 0 and ([^\s]+)$/;
 const UPLOAD_SIZE_LIMIT_RE = /^Uploaded (video|document|image) exceeds the (\d+(?:\.\d+)?) MB platform limit\.$/;
+const JOI_EMAIL_RE = /^"([^"]+)" must be a valid email$/;
+const JOI_REQUIRED_RE = /^"([^"]+)" (?:is required|is not allowed to be empty)$/;
+const MONGOOSE_REQUIRED_RE = /^.+ validation failed: ([^:]+): Path [`'"]?([^`'"]+)[`'"]? is required\.?$/;
+const MONGOOSE_VALIDATION_RE = /^.+ validation failed:/;
+
+const VALIDATION_FIELD_AR = {
+  email: 'البريد الإلكتروني',
+  name: 'الاسم',
+  password: 'كلمة المرور',
+  title: 'العنوان',
+  description: 'الوصف',
+  content: 'المحتوى',
+  role: 'الدور',
+  course: 'الكورس',
+  module: 'الوحدة',
+};
 
 const UPLOAD_KIND_AR = {
   video: 'الفيديو المرفوع',
@@ -2492,6 +2513,24 @@ const translateUploadSizeLimit = (message) => {
   return `يتجاوز حجم ${kindAr} الحد الأقصى للمنصة (${match[2]} ميجابايت).`;
 };
 
+const translateValidationMessage = (message) => {
+  if (JOI_EMAIL_RE.test(message)) return 'يرجى إدخال بريد إلكتروني صحيح.';
+  const joiReq = message.match(JOI_REQUIRED_RE);
+  if (joiReq) {
+    const field = joiReq[1];
+    return `حقل ${VALIDATION_FIELD_AR[field] || field} مطلوب.`;
+  }
+  const mongooseReq = message.match(MONGOOSE_REQUIRED_RE);
+  if (mongooseReq) {
+    const field = mongooseReq[2] || mongooseReq[1];
+    return `حقل ${VALIDATION_FIELD_AR[field] || field} مطلوب.`;
+  }
+  if (MONGOOSE_VALIDATION_RE.test(message)) {
+    return 'يرجى التحقق من اكتمال جميع الحقول المطلوبة.';
+  }
+  return '';
+};
+
 const translateDynamicServerMessage = (message) => {
   const maxPointsMatch = message.match(MAX_POINTS_CONFLICT_RE);
   if (maxPointsMatch) {
@@ -2501,7 +2540,7 @@ const translateDynamicServerMessage = (message) => {
   if (scoreRangeMatch) {
     return `الدرجة يجب أن تكون بين 0 و${scoreRangeMatch[1]}.`;
   }
-  return translateUploadSizeLimit(message);
+  return translateUploadSizeLimit(message) || translateValidationMessage(message);
 };
 
 /**

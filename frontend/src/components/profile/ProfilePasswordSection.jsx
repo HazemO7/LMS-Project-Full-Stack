@@ -118,6 +118,11 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
       setPasswordSuccess(t('profile.pwUpdatedMsg'));
       resetPasswordForm();
       setTimeout(() => {
+        try {
+          sessionStorage.setItem('foundry_just_logged_out', 'password_changed');
+        } catch {
+          // Ignore restricted storage environments.
+        }
         // Skip the logout API call because changing the password invalidates the current session server-side.
         logoutUser({ skipApi: true });
         navigate('/login', { replace: true, state: { passwordChanged: true } });
@@ -132,7 +137,7 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
   return (
     <section
       aria-labelledby="profile-password-heading"
-      className={`rounded-sm border bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6 ${
+      className={`rounded-md border bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6 ${
         mustRotatePw
           ? 'order-first border-warning-border ring-1 ring-warning-border lg:order-none'
           : 'border-mountain'

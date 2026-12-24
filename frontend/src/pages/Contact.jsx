@@ -1,6 +1,6 @@
 /**
  * @file Contact page for route `/contact` (public access).
- * Provides flat editorial support details and a matte preview inquiry form using shadcn controls.
+ * Deep cobalt header banner above elevated support info and preview inquiry form cards.
  */
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -15,29 +15,17 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 const ContactInfoColumn = ({ t }) => (
-  <div className="lg:col-span-5">
-    <h1 className="font-display text-3xl font-bold text-ink text-balance sm:text-4xl ltr:tracking-[-0.02em]">
-      {t('contact.title')}
-    </h1>
-    <p className="mt-3 max-w-[48ch] text-base leading-relaxed text-ink-secondary">
-      {t('contact.subtitle')}
-    </p>
-
-    <div className="mt-8 border-t border-mountain pt-6">
-      <div className="flex items-center gap-2.5 text-sm font-semibold text-ink">
-        <EnvelopeSimple
-          size={19}
-          weight="duotone"
-          aria-hidden="true"
-          className="shrink-0 text-valley-ink"
-        />
-        {t('contact.supportTitle')}
-      </div>
-      <p className="mt-2 max-w-[46ch] text-sm leading-relaxed text-ink-secondary">
-        {t('contact.supportBody')}
-      </p>
+  <aside className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] lg:col-span-5">
+    <div className="flex items-center gap-3">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-cobalt-soft text-cobalt-ink">
+        <EnvelopeSimple size={20} weight="duotone" aria-hidden="true" />
+      </span>
+      <h2 className="font-display text-base font-bold text-ink">{t('contact.supportTitle')}</h2>
     </div>
-  </div>
+    <p className="mt-4 max-w-[46ch] text-sm leading-relaxed text-ink-secondary">
+      {t('contact.supportBody')}
+    </p>
+  </aside>
 );
 
 const ContactField = ({ id, errorId, label, error, children }) => (
@@ -149,35 +137,48 @@ export const Contact = () => {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-      <div className="grid items-start gap-10 lg:grid-cols-12 lg:gap-12">
-        <ContactInfoColumn t={t} />
+    <div className="bg-canvas text-ink">
+      <section className="cobalt-band border-b border-cobalt-deep/30 text-white">
+        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8 lg:py-12">
+          <h1 className="font-display text-3xl font-bold text-white text-balance sm:text-4xl ltr:tracking-[-0.02em]">
+            {t('contact.title')}
+          </h1>
+          <p className="mt-3 max-w-[56ch] text-base leading-relaxed text-blue-100">
+            {t('contact.subtitle')}
+          </p>
+        </div>
+      </section>
 
-        <div className="rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8 lg:col-span-7">
-          <div className="space-y-4">
-            {submitted && (
-              <AlertBanner variant="success" onDismiss={() => setSubmitted(false)}>
-                {t('contact.sentSuccess')}
-              </AlertBanner>
-            )}
+      <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8 lg:py-14">
+        <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
+          <ContactInfoColumn t={t} />
 
-            <FormErrorSummary
+          <div className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8 lg:col-span-7">
+            <div className="space-y-4">
+              {submitted && (
+                <AlertBanner variant="success" onDismiss={() => setSubmitted(false)}>
+                  {t('contact.sentSuccess')}
+                </AlertBanner>
+              )}
+
+              <FormErrorSummary
+                errors={errors}
+                submitCount={submitCount}
+                fieldMap={{
+                  name: 'contact-name',
+                  email: 'contact-email',
+                  message: 'contact-message',
+                }}
+              />
+            </div>
+
+            <ContactFormBody
+              register={register}
               errors={errors}
-              submitCount={submitCount}
-              fieldMap={{
-                name: 'contact-name',
-                email: 'contact-email',
-                message: 'contact-message',
-              }}
+              onSubmit={handleSubmit(onSubmit)}
+              t={t}
             />
           </div>
-
-          <ContactFormBody
-            register={register}
-            errors={errors}
-            onSubmit={handleSubmit(onSubmit)}
-            t={t}
-          />
         </div>
       </div>
     </div>

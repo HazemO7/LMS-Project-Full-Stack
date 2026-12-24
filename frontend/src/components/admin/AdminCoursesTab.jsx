@@ -199,6 +199,8 @@ export const AdminCoursesTab = ({
               className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-ink-muted"
             />
             <Input
+              id="admin-courses-search"
+              name="search"
               type="text"
               aria-label={t('admin.searchCoursesAria')}
               value={searchInput}

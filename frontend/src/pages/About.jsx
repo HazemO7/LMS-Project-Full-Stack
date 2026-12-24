@@ -14,16 +14,19 @@ export const About = () => {
   const architectureItems = [
     {
       icon: Books,
+      toneClass: 'bg-cobalt-soft text-cobalt-ink',
       title: t('about.f1Title'),
       description: t('about.f1Body'),
     },
     {
       icon: LockKey,
+      toneClass: 'bg-indigo-soft text-indigo-ink',
       title: t('about.f2Title'),
       description: t('about.f2Body'),
     },
     {
       icon: Path,
+      toneClass: 'bg-success-bg text-success',
       title: t('about.f3Title'),
       description: t('about.f3Body'),
     },
@@ -31,41 +34,46 @@ export const About = () => {
 
   return (
     <div className="bg-canvas text-ink">
-      {/* Calm Read-mode monograph header + Getting Started Ledger */}
-      <section className="border-b border-mountain">
+      {/* Deep Cobalt hero header + Getting Started floating card */}
+      <section className="cobalt-band border-b border-cobalt-deep/30 text-white">
         <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-16">
           <div className="lg:col-span-7">
-            <h1 className="font-display text-3xl font-bold text-ink text-balance sm:text-4xl ltr:tracking-[-0.02em] ltr:leading-[1.12] rtl:leading-[1.3]">
+            <h1 className="font-display text-3xl font-bold text-white text-balance sm:text-4xl ltr:tracking-[-0.02em] ltr:leading-[1.12] rtl:leading-[1.3]">
               {t('about.title')}
             </h1>
-            <p className="mt-5 max-w-[65ch] text-base leading-relaxed text-ink-secondary">
+            <p className="mt-5 max-w-[65ch] text-base leading-relaxed text-blue-100">
               {t('about.p1')}
             </p>
-            <p className="mt-4 max-w-[65ch] text-base leading-relaxed text-ink-secondary">
+            <p className="mt-4 max-w-[65ch] text-base leading-relaxed text-blue-100">
               {t('about.p2')}
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" className="border-0 chamfer-cta">
+              <Button asChild variant="accent" size="lg" className="focus-visible:outline-white">
                 <Link to="/courses">
                   {t('about.browse')}
                   <ArrowRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="lg">
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="border-white/35 bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:outline-white"
+              >
                 <Link to="/contact">{t('about.contact')}</Link>
               </Button>
             </div>
           </div>
 
-          <aside className="rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-5">
+          <aside className="rounded-md border border-white/25 bg-surface p-6 text-ink shadow-[0_14px_34px_-10px_rgba(7,16,36,0.4)] sm:p-7 lg:col-span-5">
             <h2 className="font-display text-lg font-bold text-ink">
               {t('about.guideTitle')}
             </h2>
             <ol className="mt-5 divide-y divide-mountain">
               {[1, 2, 3, 4].map((step) => (
                 <li key={step} className="flex items-start gap-3.5 py-3.5 first:pt-0 last:pb-0">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-xs border border-gold/60 bg-gold-soft font-mono-tabular text-xs font-bold text-gold-ink">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-xs border border-valley-line bg-cobalt-soft font-mono-tabular text-xs font-bold text-cobalt-ink">
                     {step}
                   </span>
                   <div>
@@ -85,21 +93,20 @@ export const About = () => {
 
       {/* Horizontal Platform Architecture Specification Ledger */}
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="divide-y divide-mountain border-y border-mountain">
+        <div className="divide-y divide-mountain overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
           {architectureItems.map((item) => {
             const ItemIcon = item.icon;
             return (
               <div
                 key={item.title}
-                className="grid items-start gap-4 py-7 lg:grid-cols-12 lg:gap-8"
+                className="grid items-start gap-4 p-6 sm:px-8 sm:py-7 lg:grid-cols-12 lg:items-center lg:gap-8"
               >
-                <div className="flex items-center gap-3 lg:col-span-4">
-                  <ItemIcon
-                    size={22}
-                    weight="duotone"
-                    aria-hidden="true"
-                    className="shrink-0 text-valley-ink"
-                  />
+                <div className="flex items-center gap-4 lg:col-span-4">
+                  <span
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-sm ${item.toneClass}`}
+                  >
+                    <ItemIcon size={22} weight="duotone" aria-hidden="true" />
+                  </span>
                   <h2 className="font-display text-lg font-bold text-ink">
                     {item.title}
                   </h2>

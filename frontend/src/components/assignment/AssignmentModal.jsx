@@ -139,6 +139,8 @@ const AssignmentPolicyCheckboxes = ({ formState, disabled, setField, t }) => (
   <div className="space-y-2.5 rounded-sm border border-mountain bg-recessed p-4">
     <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink">
       <input
+        id="assignment-allow-late"
+        name="allowLateSubmission"
         type="checkbox"
         disabled={disabled}
         checked={formState.allowLateSubmission}
@@ -149,6 +151,8 @@ const AssignmentPolicyCheckboxes = ({ formState, disabled, setField, t }) => (
     </label>
     <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-ink">
       <input
+        id="assignment-is-published"
+        name="isPublished"
         type="checkbox"
         disabled={disabled}
         checked={formState.isPublished}

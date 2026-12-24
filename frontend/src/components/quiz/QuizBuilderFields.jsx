@@ -130,6 +130,8 @@ const QuestionOptionRow = ({
         className="h-4 w-4 shrink-0 accent-valley-ink"
       />
       <Input
+        id={`quiz-q-${question.localId}-opt-${oIndex}`}
+        name="optionText"
         type="text"
         dir={option.text ? 'auto' : undefined}
         disabled={isLocked}
@@ -397,6 +399,8 @@ const QuizPolicyFields = ({ formState, setField, isLocked, saving, t }) => (
     <div className="flex flex-col justify-center gap-2.5 pt-2">
       <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink">
         <input
+          id="quiz-shuffle-questions"
+          name="shuffleQuestions"
           type="checkbox"
           disabled={saving}
           checked={formState.shuffleQuestions}
@@ -407,6 +411,8 @@ const QuizPolicyFields = ({ formState, setField, isLocked, saving, t }) => (
       </label>
       <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink">
         <input
+          id="quiz-is-published"
+          name="isPublished"
           type="checkbox"
           disabled={saving}
           checked={formState.isPublished}

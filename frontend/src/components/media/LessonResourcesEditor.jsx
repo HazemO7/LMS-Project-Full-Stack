@@ -220,6 +220,8 @@ const VideoSourceSection = ({
 const ExternalLinkRow = ({ link, idx, disabled, onChange, onRemove, t }) => (
   <div className="grid gap-2 sm:grid-cols-12 sm:items-center">
     <input
+      id={`lesson-link-title-${idx}`}
+      name="linkTitle"
       type="text"
       dir={link.title ? 'auto' : undefined}
       disabled={disabled}
@@ -230,6 +232,8 @@ const ExternalLinkRow = ({ link, idx, disabled, onChange, onRemove, t }) => (
       className={`min-h-11 sm:col-span-5 ${INPUT_CLASS}`}
     />
     <input
+      id={`lesson-link-url-${idx}`}
+      name="linkUrl"
       type="url"
       dir="ltr"
       disabled={disabled}

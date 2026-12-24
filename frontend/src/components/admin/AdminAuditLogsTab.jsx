@@ -178,6 +178,8 @@ export const AdminAuditLogsTab = ({
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
       <p className="text-sm font-semibold text-ink">{t('admin.auditDesc')}</p>
       <select
+        id="admin-audit-action-filter"
+        name="action"
         aria-label={t('admin.filterByAction')}
         value={actionFilter}
         onChange={(e) => onActionFilterChange(e.target.value)}

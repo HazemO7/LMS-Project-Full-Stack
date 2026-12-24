@@ -1,5 +1,5 @@
 /**
- * @file Foundry geometric Chamfered Foundry Die emblem and wordmark lockup.
+ * @file Foundry geometric Chamfered Die emblem and wordmark lockup in Academic Cobalt & Gold.
  */
 import React, { useId } from 'react';
 import { cn } from '@/lib/utils';
@@ -26,29 +26,29 @@ export const BrandMark = ({ className = '', invert = false, showWordmark = true,
       >
         <defs>
           <linearGradient id={foilId} x1="14" y1="3" x2="29" y2="19" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#F4DA84" />
-            <stop offset="55%" stopColor="#DFB94C" />
-            <stop offset="100%" stopColor="#B38B1D" />
+            <stop offset="0%" stopColor="#FCD34D" />
+            <stop offset="55%" stopColor="#F59E0B" />
+            <stop offset="100%" stopColor="#D97706" />
           </linearGradient>
         </defs>
-        {/* Outer chamfered monolith die plate (anodized bezel in dark/inverted surfaces) */}
+        {/* Chamfered Academic Cobalt monolith die plate */}
         <path
           d="M5.5 3.5H21.3L28.5 10.7V26.5C28.5 27.6 27.6 28.5 26.5 28.5H5.5C4.4 28.5 3.5 27.6 3.5 26.5V5.5C3.5 4.4 4.4 3.5 5.5 3.5Z"
           strokeWidth="1"
           className={
             invert
-              ? 'fill-[#1D222C] stroke-[#3A4252]'
-              : 'fill-[#0E0F12] stroke-[#0E0F12] dark:fill-[#1D222C] dark:stroke-[#3A4252]'
+              ? 'fill-[#2563EB] stroke-[#60A5FA]/80'
+              : 'fill-[#1D4ED8] stroke-[#1E3A8A] dark:fill-[#2563EB] dark:stroke-[#60A5FA]/80'
           }
         />
-        {/* Folded gold-foil corner dog-ear flap echoing .chamfer-cta */}
+        {/* Folded warm-gold corner dog-ear flap */}
         <path
           d="M21.5 3L29 10.5H22.9C22.13 10.5 21.5 9.87 21.5 9.1V3Z"
           fill={`url(#${foilId})`}
         />
-        {/* Precision-milled chalk-white F spine and top bar (4px uniform stroke) */}
-        <path d="M8 8.5H19.7V12.5H12V24H8Z" fill="#F7F7F5" />
-        {/* Cantilevered gold-foil mid-bar (1.8px negative-space channel, 45° bevel) */}
+        {/* Crisp white F spine and top bar */}
+        <path d="M8 8.5H19.7V12.5H12V24H8Z" fill="#FFFFFF" />
+        {/* Cantilevered warm-gold mid-bar */}
         <path d="M13.8 15H19.7L16.3 19H13.8Z" fill={`url(#${foilId})`} />
       </svg>
       {showWordmark && (
@@ -56,7 +56,7 @@ export const BrandMark = ({ className = '', invert = false, showWordmark = true,
           className={cn(
             'font-display font-extrabold leading-none tracking-[-0.035em]',
             text,
-            invert ? 'text-[#F3F3EE]' : 'text-ink'
+            invert ? 'text-white' : 'text-ink'
           )}
         >
           Foundry

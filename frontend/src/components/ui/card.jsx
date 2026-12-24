@@ -5,7 +5,7 @@ const Card = React.forwardRef(({ className, ...props }, ref) => (
   <div
     ref={ref}
     className={cn(
-      'rounded-sm border border-mountain bg-surface text-ink shadow-[var(--shadow-sheet-sm)]',
+      'rounded-md border border-mountain bg-surface text-ink shadow-[var(--shadow-sheet-sm)]',
       className
     )}
     {...props}
@@ -48,7 +48,7 @@ CardContent.displayName = 'CardContent';
 const CardFooter = React.forwardRef(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('flex items-center border-t border-mountain bg-recessed/50 px-6 py-3.5', className)}
+    className={cn('flex items-center border-t border-mountain bg-recessed/55 px-6 py-3.5', className)}
     {...props}
   />
 ));

@@ -33,7 +33,7 @@ export const Pagination = ({
         {prevLabel}
       </Button>
 
-      <span className="font-mono-tabular inline-flex min-h-11 items-center rounded-sm border border-mountain bg-surface px-3.5 py-2 text-xs font-semibold text-ink">
+      <span className="font-mono-tabular inline-flex min-h-11 items-center rounded-sm border border-mountain bg-surface px-3.5 py-2 text-xs font-semibold text-ink shadow-[var(--shadow-sheet-sm)]">
         {pageOfLabel}
       </span>
 

@@ -10,6 +10,7 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
+import { CourseCoverArt } from './CourseCoverArt';
 
 const getCourseCtaLabel = ({ userToken, isEnrolled, manageable, t }) => {
   if (!userToken) return t('home.signInToView');
@@ -21,7 +22,7 @@ const getCourseCtaLabel = ({ userToken, isEnrolled, manageable, t }) => {
 const InstructorCredit = ({ instructor, t }) => {
   if (!instructor?.name) return null;
   return (
-    <p className="mt-1 text-xs font-medium text-valley-ink">
+    <p className="mt-1 text-xs font-medium text-cobalt-ink">
       {t('courses.byInstructor', { name: instructor.name })}
     </p>
   );
@@ -56,8 +57,8 @@ const EmptyStateAction = ({ actionType, onBrowseAll, onClearSearch, t }) => {
 };
 
 const CoursesEmptyState = ({ content, onBrowseAll, onClearSearch, t }) => (
-  <div className="mt-8 rounded-sm border border-mountain bg-surface p-12 text-center shadow-[var(--shadow-sheet-sm)]">
-    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink-secondary">
+  <div className="mt-8 rounded-md border border-mountain bg-surface p-12 text-center shadow-[var(--shadow-sheet-sm)]">
+    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
       <BookOpen size={24} weight="duotone" aria-hidden="true" />
     </div>
     <h2 className="mt-4 font-display text-lg font-semibold text-ink">
@@ -80,20 +81,10 @@ const CoursesEmptyState = ({ content, onBrowseAll, onClearSearch, t }) => (
 const CourseCardCover = ({ course, thumbId, failedThumbId, onThumbError }) => {
   if (!thumbId || failedThumbId === thumbId) {
     return (
-      <div className="relative flex h-36 w-full items-center justify-center overflow-hidden border-b border-mountain bg-recessed text-ink-muted">
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 360 144"
-          fill="none"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-70 rtl:-scale-x-100"
-        >
-          <path d="M0 144L140 0L248 144" stroke="var(--border-mountain)" strokeWidth="1" />
-          <path d="M140 0L360 112" stroke="var(--border-mountain)" strokeWidth="1" />
-          <path d="M248 144L332 0" stroke="var(--accent-gold)" strokeOpacity="0.45" strokeWidth="1" />
-        </svg>
-        <BookOpen size={30} weight="duotone" aria-hidden="true" className="relative z-10" />
-      </div>
+      <CourseCoverArt
+        seed={course._id || course.id || course.title}
+        heightClass="h-36"
+      />
     );
   }
   // Uses the file endpoint directly; course thumbnails are served as public/session-accessible images.
@@ -128,7 +119,7 @@ const CourseCatalogCard = ({
   const statusMeta = manageable && course.status ? getCourseStatusMeta(course.status) : null;
 
   return (
-    <article className="flex flex-col justify-between overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] transition-colors hover:border-strong">
+    <article className="card-lift flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <div>
         <CourseCardCover
           course={course}
@@ -138,7 +129,7 @@ const CourseCatalogCard = ({
         />
         <div className="min-w-0 p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge variant="gold" className="tabular-nums">
+            <Badge variant="cobalt" className="tabular-nums">
               {formatCount(moduleCount, 'module')}
             </Badge>
 
@@ -173,10 +164,10 @@ const CourseCatalogCard = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-mountain bg-recessed/50 px-6 py-3">
+      <div className="flex items-center justify-between gap-3 border-t border-mountain bg-recessed/55 px-6 py-3">
         <Link
           to={`/course/${id}`}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xs py-1.5 text-sm font-semibold text-valley-ink transition-colors hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xs py-1.5 text-sm font-semibold text-cobalt-ink transition-colors hover:text-cobalt focus-visible:outline-2 focus-visible:outline-cobalt"
         >
           {ctaLabel}
           <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
@@ -201,7 +192,7 @@ const CourseCatalogCard = ({
 };
 
 const CourseSkeletonCard = () => (
-  <div className="flex flex-col justify-between overflow-hidden rounded-sm border border-mountain bg-surface">
+  <div className="flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
     <div>
       <Skeleton className="h-36 w-full rounded-none border-b border-mountain" />
       <div className="p-6">
@@ -212,7 +203,7 @@ const CourseSkeletonCard = () => (
         <Skeleton className="mt-2 h-4 w-5/6" />
       </div>
     </div>
-    <div className="border-t border-mountain bg-recessed/50 px-6 py-3">
+    <div className="border-t border-mountain bg-recessed/55 px-6 py-3">
       <Skeleton className="h-6 w-28 rounded-xs" />
     </div>
   </div>

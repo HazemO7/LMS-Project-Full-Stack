@@ -31,17 +31,17 @@ const restoreVideoSnapshot = (videoEl, snap) => {
 };
 
 const VideoUnavailableState = ({ message, downloadUrl, onRetry, t }) => (
-  <div className="mb-6 overflow-hidden rounded-sm border border-[#2D3340] bg-[#13161C]">
-    <div className="flex aspect-video flex-col items-center justify-center px-6 text-center text-[#F3F3EE]">
+  <div className="mb-6 overflow-hidden rounded-md border border-[#253552] bg-[#0F172A]">
+    <div className="flex aspect-video flex-col items-center justify-center px-6 text-center text-[#F8FAFC]">
       <WarningCircle size={36} weight="duotone" aria-hidden="true" className="text-gold" />
       <p className="mt-3 font-display text-base font-semibold">{t('media.videoErrorTitle')}</p>
-      <p className="mt-1 max-w-md text-xs leading-relaxed text-[#F3F3EE]/80">{message}</p>
+      <p className="mt-1 max-w-md text-xs leading-relaxed text-[#F8FAFC]/80">{message}</p>
       <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
         {onRetry && (
           <button
             type="button"
             onClick={onRetry}
-            className="btn-foil inline-flex min-h-11 items-center gap-1.5 rounded-xs border border-gold-deep/60 px-3.5 py-2 text-xs font-semibold text-on-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold sm:min-h-9"
+            className="btn-accent inline-flex min-h-11 items-center gap-1.5 rounded-xs border border-gold-deep/30 px-3.5 py-2 text-xs font-semibold text-on-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold sm:min-h-9"
           >
             <ArrowClockwise size={14} aria-hidden="true" />
             {t('common.retry')}
@@ -50,7 +50,7 @@ const VideoUnavailableState = ({ message, downloadUrl, onRetry, t }) => (
         {downloadUrl && (
           <a
             href={downloadUrl}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xs border border-[#2D3340] bg-[#181C24] px-3.5 py-2 text-xs font-semibold text-[#F3F3EE] transition-colors hover:bg-[#212632] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold sm:min-h-9"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xs border border-[#253552] bg-[#152038] px-3.5 py-2 text-xs font-semibold text-[#F8FAFC] transition-colors hover:bg-[#1E2D4D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold sm:min-h-9"
           >
             <DownloadSimple size={14} aria-hidden="true" />
             {t('media.downloadFile')}
@@ -63,13 +63,13 @@ const VideoUnavailableState = ({ message, downloadUrl, onRetry, t }) => (
 
 const VideoLoadingState = ({ t }) => (
   <div
-    className="mb-6 overflow-hidden rounded-sm border border-[#2D3340] bg-[#13161C]"
+    className="mb-6 overflow-hidden rounded-md border border-[#253552] bg-[#0F172A]"
     role="status"
     aria-live="polite"
   >
-    <div className="flex aspect-video flex-col items-center justify-center px-6 text-center text-[#F3F3EE]">
+    <div className="flex aspect-video flex-col items-center justify-center px-6 text-center text-[#F8FAFC]">
       <SpinnerGap size={34} aria-hidden="true" className="animate-spin text-gold" />
-      <p className="mt-3 text-sm font-medium text-[#F3F3EE]/85">{t('media.preparingVideo')}</p>
+      <p className="mt-3 text-sm font-medium text-[#F8FAFC]/85">{t('media.preparingVideo')}</p>
     </div>
   </div>
 );
@@ -192,8 +192,8 @@ export const VideoPlayer = ({
 
   // Remount <video> via key={fileId} when switching videos so browser buffers and error state reset cleanly.
   return (
-    <div className="mb-6 overflow-hidden rounded-sm border border-[#2D3340] bg-[#13161C]">
-      <div className="aspect-video w-full bg-[#0D0F13]">
+    <div className="mb-6 overflow-hidden rounded-md border border-[#253552] bg-[#0F172A]">
+      <div className="aspect-video w-full bg-[#0B1120]">
         <video
           ref={videoRef}
           key={fileId}

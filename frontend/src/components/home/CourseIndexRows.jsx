@@ -1,31 +1,32 @@
 /**
- * @file Published course index rows and loading/error/empty states for Home (`/`).
+ * @file Published course index cards and loading/error/empty states for Home (`/`).
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowClockwise } from '@phosphor-icons/react';
+import { filesAPI } from '@/services/api';
+import { getAssetId } from '@/components/media/mediaFormatters';
+import { CourseCoverArt } from '@/components/course/CourseCoverArt';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const CourseIndexSkeleton = () => (
-  <div
-    aria-busy="true"
-    className="mt-6 divide-y divide-mountain border-y border-mountain bg-surface"
-  >
-    {[1, 2, 3].map((row) => (
+  <div aria-busy="true" className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    {[1, 2, 3].map((card) => (
       <div
-        key={row}
-        className="grid min-h-[124px] items-center gap-4 px-5 py-6 sm:px-6 lg:grid-cols-12"
+        key={card}
+        className="flex flex-col overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]"
       >
-        <div className="space-y-2.5 lg:col-span-7">
-          <Skeleton className="h-5 w-24" />
-          <Skeleton className="h-6 w-2/3" />
+        <Skeleton className="h-32 w-full rounded-none" />
+        <div className="flex-1 space-y-2.5 p-5">
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-5/6" />
         </div>
-        <div className="flex flex-wrap gap-2.5 lg:col-span-5 lg:justify-end">
-          <Skeleton className="h-11 w-36" />
-          <Skeleton className="h-11 w-36" />
+        <div className="flex items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-5 py-3.5">
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-28" />
         </div>
       </div>
     ))}
@@ -35,7 +36,7 @@ const CourseIndexSkeleton = () => (
 const CourseIndexError = ({ onRetry, t }) => (
   <div
     role="alert"
-    className="mt-6 rounded-sm border border-danger-border bg-danger-bg p-6 sm:flex sm:items-center sm:justify-between sm:gap-6"
+    className="mt-6 rounded-md border border-danger-border bg-danger-bg p-6 shadow-[var(--shadow-sheet-sm)] sm:flex sm:items-center sm:justify-between sm:gap-6"
   >
     <div>
       <h3 className="font-display text-base font-bold text-danger">
@@ -56,7 +57,7 @@ const CourseIndexError = ({ onRetry, t }) => (
 );
 
 const CourseIndexEmpty = ({ t }) => (
-  <div className="mt-6 rounded-sm border border-mountain bg-surface p-8 text-center">
+  <div className="mt-6 rounded-md border border-mountain bg-surface p-8 text-center shadow-[var(--shadow-sheet-sm)]">
     <p className="text-sm text-ink-secondary">{t('home.offlineNote')}</p>
     <Button asChild className="mt-4">
       <Link to="/courses">{t('home.openCatalog')}</Link>
@@ -80,41 +81,66 @@ const getCourseRowMeta = (course, userToken, t) => {
   };
 };
 
-const CourseIndexRow = ({ course, userToken, formatCount, onPreviewCourse, t }) => {
+const CourseIndexCard = ({ course, userToken, formatCount, onPreviewCourse, t }) => {
   const meta = getCourseRowMeta(course, userToken, t);
+  const thumbId = getAssetId(course.thumbnail);
+  const [failedThumbId, setFailedThumbId] = useState(null);
+  const showThumb = Boolean(thumbId) && failedThumbId !== thumbId;
+
+  const moduleBadge = (
+    <Badge variant={meta.badgeVariant} className="relative z-10 shadow-sm">
+      <span className="tabular-nums">{formatCount(meta.moduleCount, 'module')}</span>
+    </Badge>
+  );
 
   return (
-    <article className="grid items-center gap-5 px-5 py-6 transition-colors hover:bg-recessed/55 sm:px-6 lg:grid-cols-12">
-      <div className="min-w-0 lg:col-span-7">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Badge variant={meta.badgeVariant}>
-            <span className="tabular-nums">{formatCount(meta.moduleCount, 'module')}</span>
-          </Badge>
-          {meta.moduleCount === 0 && (
-            <span className="text-xs text-ink-muted">{t('home.upcomingSyllabus')}</span>
-          )}
+    <article className="flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] card-lift">
+      {showThumb ? (
+        <div className="relative h-32 w-full overflow-hidden border-b border-mountain/60 bg-recessed">
+          <img
+            src={filesAPI.getFileUrl(thumbId)}
+            alt={meta.title}
+            loading="lazy"
+            onError={() => setFailedThumbId(thumbId)}
+            className="h-full w-full object-cover"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-slate-950/60 to-transparent"
+          />
+          <div className="absolute bottom-3 start-3 z-10">{moduleBadge}</div>
         </div>
+      ) : (
+        <CourseCoverArt seed={meta.id || meta.title} heightClass="h-32">
+          {moduleBadge}
+        </CourseCoverArt>
+      )}
+
+      <div className="flex flex-1 flex-col p-5">
         <h3
           dir="auto"
-          className="mt-2.5 break-words font-display text-xl font-bold leading-snug text-ink ltr:text-left rtl:text-right"
+          className="break-words font-display text-lg font-bold leading-snug text-ink ltr:text-left rtl:text-right"
         >
           {meta.title}
         </h3>
+        {meta.moduleCount === 0 && (
+          <p className="mt-1 text-xs font-medium text-ink-muted">{t('home.upcomingSyllabus')}</p>
+        )}
         {course.description && (
           <p
             dir="auto"
-            className="mt-1.5 line-clamp-2 max-w-[65ch] break-words text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+            className="mt-2 line-clamp-2 break-words text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
           >
             {course.description}
           </p>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5 lg:col-span-5 lg:justify-end">
-        <Button type="button" variant="outline" onClick={() => onPreviewCourse(course)}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-5 py-3.5">
+        <Button type="button" variant="outline" size="sm" onClick={() => onPreviewCourse(course)}>
           {t('home.previewSyllabus')}
         </Button>
-        <Button asChild variant="secondary">
+        <Button asChild variant="default" size="sm">
           <Link to={meta.actionTo} state={meta.actionState}>
             {meta.actionLabel}
           </Link>
@@ -139,11 +165,11 @@ export const CourseIndexRows = ({
   if (courses.length === 0) return <CourseIndexEmpty t={t} />;
 
   return (
-    <div className="mt-6 divide-y divide-mountain border-y border-mountain bg-surface">
+    <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       {courses.map((course) => {
         const key = course._id || course.id;
         return (
-          <CourseIndexRow
+          <CourseIndexCard
             key={key}
             course={course}
             userToken={userToken}

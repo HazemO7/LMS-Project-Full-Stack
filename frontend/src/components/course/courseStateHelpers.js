@@ -217,11 +217,16 @@ export const handleSavedAssessment = ({
 };
 
 /**
- * Computes workspace container classes, widening to a centered column in focus mode.
+ * Computes workspace container classes, widening to full 12 columns or a centered column in focus mode.
  * @param {boolean} focusMode - Whether the syllabus sidebar is collapsed.
+ * @param {boolean} [isFullWidth=false] - Whether the panel should span all 12 columns without a max-width cap (e.g. gradebook).
  * @returns {string} Combined class string.
  */
-export const getWorkspacePanelClass = (focusMode) =>
-  `overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] ${
+export const getWorkspacePanelClass = (focusMode, isFullWidth = false) => {
+  if (isFullWidth) {
+    return 'overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] w-full lg:col-span-12';
+  }
+  return `overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] ${
     focusMode ? 'mx-auto w-full max-w-4xl lg:col-span-12' : 'lg:col-span-8'
   }`;
+};

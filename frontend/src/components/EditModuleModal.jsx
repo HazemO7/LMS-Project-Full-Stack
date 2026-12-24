@@ -1,5 +1,5 @@
 /**
- * @file Modal form for updating a curriculum module's title and description.
+ * @file Modal form for updating a curriculum module's title, summary, and overview notes.
  */
 import React, { useEffect, useState } from 'react';
 import { Modal } from './ui/Modal';
@@ -14,6 +14,7 @@ import { useLanguage } from '../context/LanguageContext';
 const buildModuleForm = (moduleData) => ({
   title: moduleData?.title || '',
   description: moduleData?.description || '',
+  content: moduleData?.content || '',
 });
 
 const extractUpdatedModule = (res) => res.module || res.data || res;
@@ -26,25 +27,45 @@ const EditModuleFormFields = ({ formData, onChange, t }) => (
       </Label>
       <Input
         id="edit-module-title"
+        name="title"
         type="text"
         dir={formData.title ? 'auto' : undefined}
         required
         value={formData.title}
         onChange={(e) => onChange('title', e.target.value)}
+        placeholder={t('modal.moduleTitlePh')}
       />
     </div>
 
     <div>
       <Label htmlFor="edit-module-desc" className="mb-1.5">
-        {t('modal.moduleObjectiveLabel')}
+        {t('modal.moduleSummaryLabel')}
       </Label>
       <Textarea
         id="edit-module-desc"
-        rows={3}
+        name="description"
+        rows={2}
         dir={formData.description ? 'auto' : undefined}
         required
         value={formData.description}
         onChange={(e) => onChange('description', e.target.value)}
+        placeholder={t('modal.moduleSummaryPh')}
+      />
+    </div>
+
+    <div>
+      <Label htmlFor="edit-module-content" className="mb-1.5">
+        {t('modal.moduleOverviewLabel')}
+      </Label>
+      <Textarea
+        id="edit-module-content"
+        name="content"
+        rows={3}
+        dir={formData.content ? 'auto' : undefined}
+        required
+        value={formData.content}
+        onChange={(e) => onChange('content', e.target.value)}
+        placeholder={t('modal.moduleOverviewPh')}
       />
     </div>
   </>
@@ -81,7 +102,7 @@ const ModalFormFooter = ({ onHide, loading, submitLabel, t }) => (
  */
 export const EditModuleModal = ({ show, onHide, moduleData, onUpdate }) => {
   const { t, tServer } = useLanguage();
-  const [formData, setFormData] = useState({ title: '', description: '' });
+  const [formData, setFormData] = useState({ title: '', description: '', content: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 

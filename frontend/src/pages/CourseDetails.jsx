@@ -232,7 +232,7 @@ export const CourseDetails = () => {
                 canManage={canManage}
                 isStudent={isStudent}
                 hasProgress={Boolean(data.progressData)}
-                focusMode={effectiveFocusMode}
+                focusMode={effectiveFocusMode || nav.isGradebookView}
                 selectedLessonId={nav.selectedLessonId}
                 selectedQuizId={nav.selectedQuizId}
                 selectedAssignmentId={nav.selectedAssignmentId}

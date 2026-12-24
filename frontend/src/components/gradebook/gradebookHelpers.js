@@ -399,16 +399,30 @@ const readProgressPercentage = (progressData) => {
  * @param {object} [params.progressData] - Unified course progress payload.
  * @returns {{ quizRows: Array<object>, assignmentRows: Array<object>, earnedPoints: number, totalPoints: number, overallGradePercentage: number|null, progressPercentage: number|null, totalAssessments: number }}
  */
+const computePendingSummary = (assignmentRows, totalPoints, earnedPoints) => {
+  const pendingRows = assignmentRows.filter((row) => row.status === 'submitted');
+  const pendingGradingCount = pendingRows.length;
+  const pendingPoints = pendingRows.reduce((sum, row) => sum + (row.maxPoints ?? 0), 0);
+  const gradedPossiblePoints = Math.max(0, totalPoints - pendingPoints);
+  return {
+    pendingGradingCount,
+    pendingPoints,
+    gradedOverallPercentage: computeOverallGradePercentage(earnedPoints, gradedPossiblePoints),
+  };
+};
+
 export const deriveStudentGradesSummary = ({ quizzes, assignments, progressData }) => {
   const quizRows = sortQuizzes(filterPublished(quizzes)).map(mapStudentQuizRow);
   const assignmentRows = sortAssignments(filterPublished(assignments)).map(mapStudentAssignmentRow);
   const { earnedPoints, totalPoints } = resolveGradebookTotals(quizRows, assignmentRows);
+  const pending = computePendingSummary(assignmentRows, totalPoints, earnedPoints);
   return {
     quizRows,
     assignmentRows,
     earnedPoints,
     totalPoints,
     overallGradePercentage: computeOverallGradePercentage(earnedPoints, totalPoints),
+    ...pending,
     progressPercentage: readProgressPercentage(progressData),
     totalAssessments: quizRows.length + assignmentRows.length,
   };

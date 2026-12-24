@@ -182,6 +182,8 @@ const CourseEnrollmentsBody = ({ course, onChanged, t, tServer }) => {
       {state.error && <AlertBanner variant="error">{tServer(state.error)}</AlertBanner>}
       <form onSubmit={state.handleEnroll} className="flex flex-col gap-2 sm:flex-row">
         <Input
+          id="admin-enroll-email"
+          name="email"
           type="email"
           dir={state.email ? 'ltr' : undefined}
           required

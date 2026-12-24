@@ -14,16 +14,19 @@ const KpiSkeletonGrid = ({ t }) => (
     role="status"
     aria-busy="true"
     aria-label={t('common.loading')}
-    className="grid gap-px overflow-hidden rounded-sm border border-mountain bg-mountain shadow-[var(--shadow-sheet-sm)] sm:grid-cols-2 lg:grid-cols-4"
+    className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
   >
     {[1, 2, 3, 4].map((item) => (
-      <div key={item} className="flex min-h-[154px] flex-col bg-surface p-5">
+      <div
+        key={item}
+        className="flex min-h-[154px] flex-col rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]"
+      >
         <div className="flex items-start justify-between gap-3">
           <Skeleton className="h-3.5 w-24" />
-          <Skeleton className="h-8 w-8 rounded-xs" />
+          <Skeleton className="h-9 w-9 rounded-sm" />
         </div>
         <Skeleton className="mt-2 h-9 w-16" />
-        <Skeleton className="mt-2.5 h-2 w-full" />
+        <Skeleton className="mt-2.5 h-2 w-full rounded-full" />
         <Skeleton className="mt-auto h-3 w-36 pt-1.5" />
       </div>
     ))}
@@ -31,10 +34,10 @@ const KpiSkeletonGrid = ({ t }) => (
 );
 
 const KpiCard = ({ label, value, valueClass, sublabel, icon, iconClass, children }) => (
-  <article className="flex min-h-[154px] flex-col bg-surface p-5">
+  <article className="flex min-h-[154px] flex-col rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)] card-lift">
     <div className="flex items-start justify-between gap-3">
       <p className="text-start text-xs font-medium text-ink-secondary">{label}</p>
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xs border border-mountain bg-recessed ${iconClass}`}>
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border ${iconClass}`}>
         {icon}
       </span>
     </div>
@@ -50,14 +53,14 @@ const ProgressBarTrack = ({ value, label, t }) => {
   const width = clampProgressWidth(value);
   if (value === null || value === undefined) {
     return (
-      <div aria-hidden="true" className="mt-2.5 h-2 w-full rounded-xs border border-mountain bg-recessed" />
+      <div aria-hidden="true" className="mt-2.5 h-2 w-full rounded-full bg-recessed" />
     );
   }
   return (
     <Progress
       value={width}
       aria-label={t('instructor.progressBarAria', { pct: label })}
-      indicatorClassName="bg-valley-ink"
+      indicatorClassName="bg-success"
       className="mt-2.5"
     />
   );
@@ -71,8 +74,10 @@ const buildKpiPresentation = (kpis, scope, t) => {
   return {
     enrolledSub: scope === 'all' ? t('instructor.kpiEnrolledAllSub') : t('instructor.kpiEnrolledMineSub'),
     pendingSub: hasPending ? t('instructor.kpiPendingSub') : t('instructor.kpiPendingClear'),
-    pendingValueClass: hasPending ? 'text-warning' : 'text-success',
-    pendingIconClass: hasPending ? 'border-warning-border bg-warning-bg text-warning' : 'border-success-border bg-success-bg text-success',
+    pendingValueClass: hasPending ? 'text-gold-ink' : 'text-success',
+    pendingIconClass: hasPending
+      ? 'border-gold/40 bg-gold-soft text-gold-ink'
+      : 'border-success-border bg-success-bg text-success',
     progressLabel,
     progressSub: hasProgress ? t('instructor.kpiProgressSub') : t('instructor.kpiProgressNoEnrollments'),
   };
@@ -97,39 +102,39 @@ export const InstructorKpiGrid = ({ kpis, scope, loading, t }) => {
   return (
     <section
       aria-label={t('instructor.title')}
-      className="grid gap-px overflow-hidden rounded-sm border border-mountain bg-mountain shadow-[var(--shadow-sheet-sm)] sm:grid-cols-2 lg:grid-cols-4"
+      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
     >
       <KpiCard
         label={t('instructor.kpiTotalCourses')}
         value={kpis.totalCourses}
         valueClass="text-ink"
         sublabel={t('instructor.kpiStatusBreakdown', kpis.statusCounts)}
-        icon={<BookOpen size={17} weight="duotone" aria-hidden="true" />}
-        iconClass="text-ink-secondary"
+        icon={<BookOpen size={18} weight="duotone" aria-hidden="true" />}
+        iconClass="border-valley-line bg-cobalt-soft text-cobalt-ink"
       />
       <KpiCard
         label={t('instructor.kpiEnrolledStudents')}
         value={kpis.totalEnrolledStudents}
         valueClass="text-ink"
         sublabel={view.enrolledSub}
-        icon={<UsersThree size={17} weight="duotone" aria-hidden="true" />}
-        iconClass="text-valley-ink"
+        icon={<UsersThree size={18} weight="duotone" aria-hidden="true" />}
+        iconClass="border-indigo/25 bg-indigo-soft text-indigo-ink"
       />
       <KpiCard
         label={t('instructor.kpiPendingGrading')}
         value={kpis.pendingGradingCount}
         valueClass={view.pendingValueClass}
         sublabel={view.pendingSub}
-        icon={<ClockCountdown size={17} weight="duotone" aria-hidden="true" />}
+        icon={<ClockCountdown size={18} weight="duotone" aria-hidden="true" />}
         iconClass={view.pendingIconClass}
       />
       <KpiCard
         label={t('instructor.kpiAvgProgress')}
         value={view.progressLabel}
-        valueClass="text-ink"
+        valueClass="text-success"
         sublabel={view.progressSub}
-        icon={<TrendUp size={17} weight="duotone" aria-hidden="true" />}
-        iconClass="text-valley-ink"
+        icon={<TrendUp size={18} weight="duotone" aria-hidden="true" />}
+        iconClass="border-success-border bg-success-bg text-success"
       >
         <ProgressBarTrack value={kpis.averageProgressPercentage} label={view.progressLabel} t={t} />
       </KpiCard>

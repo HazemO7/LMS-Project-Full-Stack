@@ -46,6 +46,15 @@ export const Login = () => {
   const justRegistered = Boolean(location.state?.registered);
   const passwordChanged = Boolean(location.state?.passwordChanged);
 
+  // Clear the logout marker once /login mounts so redirects don't flash a stale protected-route notice.
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('foundry_just_logged_out');
+    } catch {
+      // Ignore restricted storage environments.
+    }
+  }, []);
+
   // Tick a 1-second MM:SS countdown while locked out, then unlock and clear stale error state.
   useEffect(() => {
     if (!lockedUntil) {

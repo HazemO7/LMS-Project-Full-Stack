@@ -130,9 +130,14 @@ const ProgressStaleNotice = ({ assessmentState, t }) => {
 
 const StudentKpiStrip = ({ summary, progressLoadFailed, t }) => {
   const progressValue = progressLoadFailed ? null : summary.progressPercentage;
-  const gradeLabel = formatGradePercentage(summary.overallGradePercentage);
+  const hasPending = (summary.pendingGradingCount ?? 0) > 0;
+  const displayedOverallPct = hasPending
+    ? summary.gradedOverallPercentage
+    : summary.overallGradePercentage;
+  const gradeLabel = formatGradePercentage(displayedOverallPct);
   const progressLabel = formatGradePercentage(progressValue);
   const pointsLabel = `${formatPointsValue(summary.earnedPoints)} / ${formatPointsValue(summary.totalPoints)}`;
+  const pendingPointsLabel = formatPointsValue(summary.pendingPoints);
 
   return (
     <div className="grid gap-px overflow-hidden rounded-sm border border-mountain bg-mountain sm:grid-cols-3">
@@ -142,14 +147,29 @@ const StudentKpiStrip = ({ summary, progressLoadFailed, t }) => {
         valueClass="text-valley-ink"
         icon={<GraduationCap size={18} weight="duotone" aria-hidden="true" />}
         iconBoxClass="border-valley-line bg-valley text-valley-ink"
-      />
+      >
+        {hasPending && (
+          <p className="mt-1.5 text-xs text-ink-muted">
+            {t('gradebook.studentPendingExcludeNote', {
+              count: summary.pendingGradingCount,
+              points: pendingPointsLabel,
+            })}
+          </p>
+        )}
+      </StudentKpiCard>
       <StudentKpiCard
         label={t('gradebook.studentKpiEarnedPoints')}
         value={pointsLabel}
         valueClass="text-ink"
         icon={<ClipboardText size={18} weight="duotone" aria-hidden="true" />}
         iconBoxClass="border-gold/50 bg-gold-soft text-gold-ink"
-      />
+      >
+        {hasPending && (
+          <p className="mt-1.5 text-xs text-ink-muted">
+            {t('gradebook.studentPendingPointsNote', { points: pendingPointsLabel })}
+          </p>
+        )}
+      </StudentKpiCard>
       <StudentKpiCard
         label={t('gradebook.studentKpiCourseProgress')}
         value={progressLabel}

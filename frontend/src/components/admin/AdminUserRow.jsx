@@ -17,6 +17,8 @@ const RoleCell = ({ user, editable, isSuperAdmin, onRoleChange, mobile = false, 
   }
   return (
     <select
+      id={`${mobile ? 'mobile-' : ''}admin-user-role-${user._id || user.id}`}
+      name="role"
       aria-label={t('admin.changeRoleAria', { name: user.name })}
       value={user.role}
       onChange={(e) => onRoleChange(user, e.target.value)}

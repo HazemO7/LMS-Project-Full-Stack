@@ -81,7 +81,7 @@ export const ToastProvider = ({ children }) => {
             <div
               key={toast.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-2.5 rounded-sm border p-3.5 text-sm shadow-[var(--shadow-sheet-md)] ${style.container}`}
+              className={`pointer-events-auto flex items-start gap-2.5 rounded-md border p-3.5 text-sm shadow-[var(--shadow-sheet-md)] ${style.container}`}
             >
               <VariantIcon
                 size={18}

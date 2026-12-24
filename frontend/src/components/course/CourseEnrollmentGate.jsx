@@ -27,8 +27,8 @@ export const CourseEnrollmentGate = ({
   formatCount,
   t,
 }) => (
-  <div className="rounded-sm border border-mountain bg-surface p-8 text-center shadow-[var(--shadow-sheet-sm)] sm:p-12">
-    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-gold/40 bg-gold-soft text-gold-ink">
+  <div className="rounded-md border border-mountain bg-surface p-8 text-center shadow-[var(--shadow-sheet-sm)] sm:p-12">
+    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
       <LockKey size={24} weight="duotone" aria-hidden="true" />
     </div>
     <h2 className="mt-4 font-display text-2xl font-bold text-ink">

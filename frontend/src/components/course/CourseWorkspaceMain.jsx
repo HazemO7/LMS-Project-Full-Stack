@@ -28,21 +28,21 @@ const CourseGradebookView = React.lazy(() =>
  */
 export const CourseDetailsSkeleton = () => (
   <div role="status" aria-busy="true" className="min-h-screen">
-    <section className="border-b border-mountain bg-surface">
+    <section className="cobalt-band border-b border-cobalt-deep/30">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <Skeleton className="h-5 w-56" />
+          <Skeleton className="h-5 w-56 bg-white/15" />
           <div className="flex items-center gap-2">
-            <Skeleton className="h-9 w-28" />
-            <Skeleton className="h-9 w-28" />
+            <Skeleton className="h-9 w-28 bg-white/15" />
+            <Skeleton className="h-9 w-28 bg-white/15" />
           </div>
         </div>
         <div className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-end">
           <div className="space-y-2.5 lg:col-span-8">
-            <Skeleton className="h-5 w-16" />
-            <Skeleton className="h-9 w-2/3" />
-            <Skeleton className="h-4 w-48" />
-            <Skeleton className="h-5 w-5/6" />
+            <Skeleton className="h-5 w-16 bg-white/15" />
+            <Skeleton className="h-9 w-2/3 bg-white/20" />
+            <Skeleton className="h-4 w-48 bg-white/15" />
+            <Skeleton className="h-5 w-5/6 bg-white/15" />
           </div>
         </div>
       </div>
@@ -55,7 +55,7 @@ export const CourseDetailsSkeleton = () => (
             <Skeleton className="h-4 w-24" />
           </div>
           {[1, 2, 3].map((item) => (
-            <div key={item} className="overflow-hidden rounded-sm border border-mountain bg-surface">
+            <div key={item} className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
               <div className="space-y-2 border-b border-mountain bg-recessed px-4 py-3">
                 <Skeleton className="h-5 w-20" />
                 <Skeleton className="h-4 w-40" />
@@ -68,7 +68,7 @@ export const CourseDetailsSkeleton = () => (
             </div>
           ))}
         </div>
-        <div className="space-y-5 rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8 lg:col-span-8">
+        <div className="space-y-5 rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8 lg:col-span-8">
           <Skeleton className="aspect-video w-full" />
           <div className="space-y-2 border-b border-mountain pb-5">
             <Skeleton className="h-5 w-32" />
@@ -95,7 +95,7 @@ export const CourseNotFound = ({ error, t, tServer }) => (
     </AlertBanner>
     <Link
       to="/courses"
-      className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xs py-2 text-sm font-semibold text-valley-ink hover:text-gold-ink focus-visible:outline-2 focus-visible:outline-valley-ink"
+      className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xs py-2 text-sm font-semibold text-cobalt-ink hover:text-cobalt focus-visible:outline-2 focus-visible:outline-cobalt"
     >
       <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
       {t('player.returnCatalog')}
@@ -232,8 +232,8 @@ const renderGradebookWorkspace = ({
   formatCount,
   tServer,
 }) => (
-  <React.Suspense fallback={<WorkspaceSelectionLoading panelClass={getWorkspacePanelClass(false)} t={t} />}>
-    <div className={getWorkspacePanelClass(false)}>
+  <React.Suspense fallback={<WorkspaceSelectionLoading panelClass={getWorkspacePanelClass(false, true)} t={t} />}>
+    <div className={getWorkspacePanelClass(false, true)}>
       <CourseGradebookView
         courseId={courseId}
         course={data.course}

@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CourseCoverArt } from '../course/CourseCoverArt';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Pagination } from '../ui/Pagination';
@@ -91,10 +92,10 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
         const active = statusFilter === status;
         const count = getStatusCount(status, kpis);
         const btnClass = active
-          ? 'bg-elevated text-ink ring-1 ring-mountain shadow-[var(--shadow-sheet-sm)]'
+          ? 'bg-surface text-cobalt-ink ring-1 ring-mountain shadow-[0_1px_3px_rgba(15,23,42,0.10)] dark:bg-elevated dark:text-cobalt-ink'
           : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
         const pillClass = active
-          ? 'bg-valley text-valley-ink'
+          ? 'bg-cobalt-soft text-cobalt-ink'
           : 'bg-surface text-ink-muted';
         return (
           <button
@@ -107,7 +108,7 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
             tabIndex={active ? 0 : -1}
             onClick={() => onStatusChange(status)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-xs px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9 ${btnClass}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-xs px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${btnClass}`}
           >
             <span>{t(STATUS_TAB_LABEL_KEYS[status])}</span>
             {count !== null && (
@@ -122,10 +123,8 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
   );
 };
 
-const CourseThumbnailPlaceholder = () => (
-  <div className="flex h-32 w-full items-center justify-center border-b border-mountain bg-recessed text-ink-muted">
-    <BookOpen size={28} weight="duotone" aria-hidden="true" />
-  </div>
+const CourseThumbnailPlaceholder = ({ seed }) => (
+  <CourseCoverArt seed={seed} heightClass="h-32" />
 );
 
 const shouldHideThumb = ({ thumbId, src, failed, failedThumbId }) =>
@@ -134,7 +133,7 @@ const shouldHideThumb = ({ thumbId, src, failed, failedThumbId }) =>
 const CourseThumbnail = ({ courseId, title, thumbId, isProtected, failedThumbId, onError }) => {
   const { src, failed } = useProtectedCoverUrl({ courseId, thumbId, isProtected });
   if (shouldHideThumb({ thumbId, src, failed, failedThumbId })) {
-    return <CourseThumbnailPlaceholder />;
+    return <CourseThumbnailPlaceholder seed={courseId || title} />;
   }
   return (
     <div className="h-32 w-full overflow-hidden border-b border-mountain bg-recessed">
@@ -177,11 +176,11 @@ const CourseProgressSection = ({ value, t }) => {
         <Progress
           value={width}
           aria-label={t('instructor.progressBarAria', { pct: pctLabel })}
-          indicatorClassName="bg-valley-ink"
+          indicatorClassName="bg-success"
           className="mt-1.5"
         />
       ) : (
-        <div aria-hidden="true" className="mt-1.5 h-2 w-full rounded-xs border border-mountain bg-recessed" />
+        <div aria-hidden="true" className="mt-1.5 h-2 w-full rounded-full bg-recessed" />
       )}
     </div>
   );
@@ -226,7 +225,7 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
   const isProtectedThumb = Boolean(course.status && course.status !== 'published');
 
   return (
-    <article className="flex flex-col justify-between overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] transition-colors hover:border-strong">
+    <article className="flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] card-lift">
       <div>
         <CourseThumbnail
           courseId={meta.id}
@@ -261,7 +260,7 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
           </h3>
 
           {showInstructor && (
-            <p className="mt-1 text-start text-xs font-medium text-valley-ink">
+            <p className="mt-1 text-start text-xs font-medium text-cobalt-ink">
               <TokenizedText template={t('instructor.courseInstructor', { name: TOKEN_SENTINEL })}>
                 <bdi>{course.instructor.name}</bdi>
               </TokenizedText>
@@ -282,7 +281,7 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-5 py-3">
         <Link
           to={`/course/${encodeURIComponent(meta.id)}`}
-          className="inline-flex min-h-11 items-center gap-1.5 py-1 text-sm font-semibold text-valley-ink transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink sm:min-h-9"
+          className="inline-flex min-h-11 items-center gap-1.5 py-1 text-sm font-semibold text-cobalt-ink transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9"
         >
           {t('instructor.openCourseCta')}
           <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
@@ -306,7 +305,7 @@ const CoursesSkeletonGrid = ({ t }) => (
     className="grid gap-5 md:grid-cols-2 lg:grid-cols-3"
   >
     {[1, 2, 3].map((item) => (
-      <div key={item} className="min-h-[300px] overflow-hidden rounded-sm border border-mountain bg-surface">
+      <div key={item} className="min-h-[300px] overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
         <Skeleton className="h-32 w-full rounded-none" />
         <div className="space-y-3 p-5">
           <Skeleton className="h-5 w-20" />
@@ -320,7 +319,7 @@ const CoursesSkeletonGrid = ({ t }) => (
 );
 
 const CoursesEmptyState = ({ isFiltered, onResetFilter, t }) => (
-  <div className="flex min-h-[300px] flex-col items-center justify-center rounded-sm border border-mountain bg-surface p-10 text-center shadow-[var(--shadow-sheet-sm)]">
+  <div className="flex min-h-[300px] flex-col items-center justify-center rounded-md border border-mountain bg-surface p-10 text-center shadow-[var(--shadow-sheet-sm)]">
     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-mountain bg-recessed text-ink-secondary">
       <BookOpen size={24} weight="duotone" aria-hidden="true" />
     </div>

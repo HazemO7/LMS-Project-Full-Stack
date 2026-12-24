@@ -10,14 +10,14 @@ const Progress = React.forwardRef(
         ref={ref}
         value={safeValue}
         className={cn(
-          'relative h-2 w-full overflow-hidden rounded-xs border border-mountain bg-recessed',
+          'relative h-2 w-full overflow-hidden rounded-full bg-recessed',
           className
         )}
         {...props}
       >
         <ProgressPrimitive.Indicator
           className={cn(
-            'h-full w-full bg-gold transition-[width] duration-200 ease-out',
+            'h-full w-full rounded-full bg-cobalt transition-[width] duration-200 ease-out',
             indicatorClassName
           )}
           style={{ width: `${safeValue}%` }}
