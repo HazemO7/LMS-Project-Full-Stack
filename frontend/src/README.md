@@ -4,7 +4,7 @@
 Application entry point, root React provider hierarchy, and client-side router shell (`frontend/src`) coordinating all UI components, context providers, localization dictionaries, pages, API services, and client utilities.
 
 ## Interface
-- `[main.jsx:ReactDOM.createRoot]`: Entry module with no exports; imports `'./index.css'` and mounts `<React.StrictMode><App /></React.StrictMode>` into `document.getElementById('root')`.
+- `[main.jsx:ReactDOM.createRoot]`: Entry module with no exports; imports `'./index.css'`, registers a `sessionStorage`-cooldown-guarded (`30s`) `vite:preloadError` listener to reload once on stale lazy-chunk `404`s after deployments, and mounts `<React.StrictMode><App /></React.StrictMode>` into `document.getElementById('root')`.
 - `[index.css]`: Global Tailwind v4 stylesheet (`@import "tailwindcss"`), `@theme` typography and color tokens, `:root` CSS variables, `html.dark` `color-scheme: dark` plus selector/class color overrides (not CSS custom properties), `html[dir="rtl"]` fonts, `.ocean-grid-bg`, `.font-mono-tabular`, and `prefers-reduced-motion` rules.
 - `[App.jsx:App]`: Default-exported root React component wrapping `AppShell` in `ThemeProvider` -> `LanguageProvider` -> `ToastProvider` -> `AuthProvider` -> `BrowserRouter` (`Router`).
 - `[App.jsx:AppShell]`: Root layout and React Router `<Routes>` tree rendering skip link (`#main-content`), `<Navbar />`, `<main id="main-content" tabIndex={-1}>`, and `<Footer />`, mounting public routes (`/`, `/courses`, `/about`, `/contact`, `/login`, `/register`, `/forgot-password`, `/reset-password/:token`, `*`) and `ProtectedRoute`-guarded routes (`/course/new`, `/instructor`, `/admin`, `/course/:id` via `CourseDetailsRoute` keying `<CourseDetails key={id} />`, `/profile`).
@@ -27,7 +27,7 @@ Application entry point, root React provider hierarchy, and client-side router s
 - `[main.jsx:ReactDOM.createRoot]`: Assumes a DOM element matching `document.getElementById('root')` exists at module evaluation time.
 
 ## Side Effects
-- `[main.jsx:ReactDOM.createRoot]` & `[main.jsx:index.css]`: Queries `document.getElementById('root')`, imports `'./index.css'`, and mounts `<App />` into the DOM at module evaluation time.
+- `[main.jsx:ReactDOM.createRoot]` & `[main.jsx:index.css]`: Queries `document.getElementById('root')`, registers the `vite:preloadError` listener (reading/writing `sessionStorage` key `'foundry_preload_reload_at'`), imports `'./index.css'`, and mounts `<App />` into the DOM at module evaluation time.
 - `[App.jsx:lazy]`: Triggers on-demand dynamic ES module `import()` calls when lazy-loaded route components render.
 - `[App.jsx:AppShell]`: Performs history-replacing navigation (`<Navigate to="/profile" replace state={{ forcedPasswordChange: true }} />`) whenever `mustRotatePw` is true outside exempt paths.
 

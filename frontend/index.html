@@ -9,19 +9,7 @@
       content="Foundry — منصة تعليمية هندسية وتقنية ثنائية اللغة لمسارات دراسية منظمة، اختبارات موقوتة، وواجبات مقيّمة."
     />
     <title>Foundry — منصة التعليم الهندسي والتقني</title>
-    <script>
-      (function () {
-        try {
-          var theme = localStorage.getItem('foundry_theme');
-          document.documentElement.classList.toggle('dark', theme === 'dark');
-          var lang = localStorage.getItem('foundry_lang') === 'en' ? 'en' : 'ar';
-          document.documentElement.lang = lang;
-          document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-        } catch (e) {
-          // Ignore storage access errors in restricted environments.
-        }
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

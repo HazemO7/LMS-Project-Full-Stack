@@ -16,7 +16,7 @@ Complete, code-verified REST API reference for the **LMS Full-Stack Platform** b
   - [Pagination Conventions](#pagination-conventions)
   - [Password Policy & ObjectId Format](#password-policy--objectid-format)
   - [Route Ordering, Filenames & Legacy Notes](#route-ordering-filenames--legacy-notes)
-- [Endpoint Index (68 Mounted Routes)](#endpoint-index-68-mounted-routes)
+- [Endpoint Index (70 Mounted Routes)](#endpoint-index-70-mounted-routes)
 - [1. Authentication (`/api/auth`)](#1-authentication-apiauth)
 - [2. Users (`/api/users`)](#2-users-apiusers)
 - [3. Admin Governance (`/api/admin`)](#3-admin-governance-apiadmin)
@@ -28,6 +28,7 @@ Complete, code-verified REST API reference for the **LMS Full-Stack Platform** b
 - [9. Assignments & Submissions (`/api/assignments`)](#9-assignments--submissions-apiassignments)
 - [10. Instructor Studio (`/api/instructor`)](#10-instructor-studio-apiinstructor)
 - [11. Direct Student Progress & Enrollment Endpoints](#11-direct-student-progress--enrollment-endpoints)
+- [12. Health & Readiness Probes (`/api/health`)](#12-health--readiness-probes-apihealth)
 
 ---
 
@@ -162,10 +163,12 @@ All limiters are defined in `backend/src/middleware/rateLimiter.js` using `expre
 
 ---
 
-## Endpoint Index (68 Mounted Routes)
+## Endpoint Index (70 Mounted Routes)
 
 | Domain | Method | Path | Access |
 | --- | --- | --- | --- |
+| Health | `GET` | `/api/health` | Public (liveness probe) |
+| Health | `GET` | `/api/health/ready` | Public (DB readiness probe) |
 | Auth | `POST` | `/api/auth/register` | Public (if `allowPublicRegistration`) |
 | Auth | `POST` | `/api/auth/login` | Public |
 | Auth | `POST` | `/api/auth/logout` | Public (soft logout) |
@@ -1800,7 +1803,7 @@ Stream a `FileAsset` with HTTP `Range` prevalidation (`206 Partial Content` / `4
   - All responses emit `Accept-Ranges: bytes` and `X-Content-Type-Options: nosniff`.
 - **S3 Delivery Modes (`STORAGE_DRIVER=s3`):**
   - Assets with `visibility: "submission"` are **always proxied** through Express regardless of `S3_DELIVERY_MODE` to preserve zero-window live DB/enrollment revocation.
-  - `S3_DELIVERY_MODE=hybrid` *(default)*: returns `302` redirect to a short-lived presigned S3 `GET` URL for non-submission video/image assets (public redirect `Cache-Control` is capped at `min(300, max(0, ttlSeconds - 15))`), and proxies PDFs through Express with byte-range support and strict PDF CSP.
+  - `S3_DELIVERY_MODE=hybrid` *(default)*: returns `302` redirect to a short-lived presigned S3 `GET` URL for videos and public published thumbnails (public redirect `Cache-Control` is capped at `min(300, max(0, ttlSeconds - 15))`; protected video redirects send `private, no-store`), and proxies PDFs and non-public images through Express with byte-range support and strict PDF CSP (avoiding credentialed `fetch()` CORS failures on S3 for draft/archived course covers).
   - `S3_DELIVERY_MODE=redirect`: returns `302` redirect to a presigned S3 `GET` URL for all non-submission assets. **Note:** inline non-submission PDFs served directly from S3 do not carry Express's restrictive `Content-Security-Policy` header.
   - `S3_DELIVERY_MODE=proxy`: proxies all assets from S3 through Express with `206`/`416`, `nosniff`, and PDF CSP.
 - **Status codes:** `200` (full stream), `206` (partial byte range), `302` (S3 presigned redirect), `400` (`"Invalid file ID"`), `401` (`"Media session required"` or deleted submission user), `403` (missing grant / wrong role / unenrolled / pending), `404` (`"File not found"` or `deleting` / `ENOENT`), `416` (`"Range Not Satisfiable"`), `500`
@@ -2546,3 +2549,21 @@ curl http://localhost/api/courses/665f2a000000000000000001/progress \
   "gradebook": { "earnedPoints": 100, "totalPoints": 110 }
 }
 ```
+
+---
+
+## 12. Health & Readiness Probes (`/api/health`)
+
+Source: `backend/app.js`. Exempt from authentication, rate limiting, and Morgan HTTP access logs (`requestLogger.js`).
+
+### `GET /api/health`
+
+Process liveness probe used by load balancers (returns `503` immediately once graceful shutdown starts so in-flight requests drain cleanly).
+
+- **Status codes:** `200` (`{ "status": "ok", "uptime": <seconds> }`), `503` (`{ "status": "shutting_down" }`)
+
+### `GET /api/health/ready`
+
+Database readiness probe reporting live Mongoose connection state (used by CI/CD smoke tests; returns `503` immediately during graceful shutdown even if MongoDB is still connected).
+
+- **Status codes:** `200` (`{ "status": "ready", "db": "connected" }`), `503` (`{ "status": "shutting_down" }` or `{ "status": "not_ready", "db": "disconnected" | "connecting" | "disconnecting" | "unknown" }`)
