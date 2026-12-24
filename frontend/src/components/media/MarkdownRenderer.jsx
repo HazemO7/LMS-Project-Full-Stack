@@ -82,7 +82,7 @@ const MARKDOWN_COMPONENTS = {
         href={safeHref}
         target="_blank"
         rel="noopener noreferrer"
-        className="font-medium text-cobalt-ink underline decoration-valley-line underline-offset-2 transition-colors hover:text-cobalt"
+        className="font-medium text-cobalt-ink underline decoration-valley-line underline-offset-2 transition-colors hover:text-cobalt dark:hover:text-cobalt-ink"
       >
         {children}
       </a>

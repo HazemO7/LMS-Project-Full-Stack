@@ -167,7 +167,7 @@ const CourseCatalogCard = ({
       <div className="flex items-center justify-between gap-3 border-t border-mountain bg-recessed/55 px-6 py-3">
         <Link
           to={`/course/${id}`}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xs py-1.5 text-sm font-semibold text-cobalt-ink transition-colors hover:text-cobalt focus-visible:outline-2 focus-visible:outline-cobalt"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xs py-1.5 text-sm font-semibold text-cobalt-ink transition-colors hover:text-cobalt dark:hover:text-cobalt-ink dark:hover:underline focus-visible:outline-2 focus-visible:outline-cobalt"
         >
           {ctaLabel}
           <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />

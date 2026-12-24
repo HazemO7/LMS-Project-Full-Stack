@@ -151,7 +151,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddLesson(mId)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt dark:hover:text-cobalt-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('player.addLesson')}
@@ -159,7 +159,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddQuiz?.(mId)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt dark:hover:text-cobalt-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('quiz.addQuizBtn')}
@@ -167,7 +167,7 @@ const ModuleHeaderDetails = ({
         <button
           type="button"
           onClick={() => onAddAssignment?.(mId)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xs px-2 py-1 text-xs font-semibold text-cobalt-ink transition-colors hover:bg-elevated hover:text-cobalt dark:hover:text-cobalt-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
         >
           <Plus size={14} weight="bold" aria-hidden="true" />
           {t('assignment.addAssignmentBtn')}

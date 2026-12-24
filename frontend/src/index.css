@@ -444,18 +444,20 @@ html[dir="rtl"].dark .auth-page-bg {
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Uniform focus indicator for keyboard controls */
-button:focus-visible,
-a:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid var(--brand-primary);
-  outline-offset: 2px;
-}
+/* Uniform focus indicator for keyboard controls (layered so utility outline overrides win on .cobalt-band) */
+@layer base {
+  button:focus-visible,
+  a:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
 
-.dark button:focus-visible,
-.dark a:focus-visible,
-.dark [tabindex]:focus-visible {
-  outline-color: var(--brand-primary-ink);
+  .dark button:focus-visible,
+  .dark a:focus-visible,
+  .dark [tabindex]:focus-visible {
+    outline-color: var(--brand-primary-ink);
+  }
 }
 
 /* Subtle custom scrollbars matching the Academic Cobalt & Gold palette */

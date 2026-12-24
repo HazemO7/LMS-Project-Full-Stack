@@ -11,7 +11,7 @@ export const Breadcrumb = ({ items = [], ariaLabel, invert = false, className = 
 
   const linkClass = invert
     ? 'text-blue-100 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-white rounded-xs'
-    : 'text-cobalt-ink hover:text-cobalt focus-visible:outline-2 focus-visible:outline-cobalt rounded-xs';
+    : 'text-cobalt-ink hover:text-cobalt dark:hover:text-cobalt-ink dark:hover:underline focus-visible:outline-2 focus-visible:outline-cobalt rounded-xs';
   const currentClass = invert ? 'font-semibold text-white' : 'font-semibold text-ink';
   const sepClass = invert ? 'text-blue-200/60' : 'text-ink-muted';
 

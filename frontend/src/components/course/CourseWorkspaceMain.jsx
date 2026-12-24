@@ -95,7 +95,7 @@ export const CourseNotFound = ({ error, t, tServer }) => (
     </AlertBanner>
     <Link
       to="/courses"
-      className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xs py-2 text-sm font-semibold text-cobalt-ink hover:text-cobalt focus-visible:outline-2 focus-visible:outline-cobalt"
+      className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xs py-2 text-sm font-semibold text-cobalt-ink hover:text-cobalt dark:hover:text-cobalt-ink dark:hover:underline focus-visible:outline-2 focus-visible:outline-cobalt"
     >
       <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
       {t('player.returnCatalog')}

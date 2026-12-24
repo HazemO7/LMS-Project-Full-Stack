@@ -103,12 +103,15 @@ const ModalFormFooter = ({ onHide, loading, submitLabel, t }) => (
 export const EditModuleModal = ({ show, onHide, moduleData, onUpdate }) => {
   const { t, tServer } = useLanguage();
   const [formData, setFormData] = useState({ title: '', description: '', content: '' });
+  const [initialContent, setInitialContent] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!show || !moduleData) return;
-    setFormData(buildModuleForm(moduleData));
+    const seeded = buildModuleForm(moduleData);
+    setFormData(seeded);
+    setInitialContent(seeded.content);
     setError('');
   }, [show, moduleData]);
 
@@ -121,7 +124,12 @@ export const EditModuleModal = ({ show, onHide, moduleData, onUpdate }) => {
     setError('');
     try {
       const mId = moduleData._id || moduleData.id;
-      const res = await modulesAPI.update(mId, formData);
+      // Omit untouched `content` so title/summary-only edits do not clobber concurrent overview updates.
+      const payload = { title: formData.title, description: formData.description };
+      if (formData.content !== initialContent) {
+        payload.content = formData.content;
+      }
+      const res = await modulesAPI.update(mId, payload);
       onUpdate(extractUpdatedModule(res));
       onHide();
     } catch (err) {

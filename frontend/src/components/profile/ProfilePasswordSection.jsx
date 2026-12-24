@@ -1,7 +1,7 @@
 /**
  * @file Profile password change section using React Hook Form and shared password rules.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { Key } from '@phosphor-icons/react';
@@ -99,6 +99,14 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const isMountedRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const {
     register,
@@ -118,14 +126,18 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
       setPasswordSuccess(t('profile.pwUpdatedMsg'));
       resetPasswordForm();
       setTimeout(() => {
-        try {
-          sessionStorage.setItem('foundry_just_logged_out', 'password_changed');
-        } catch {
-          // Ignore restricted storage environments.
+        if (isMountedRef.current) {
+          try {
+            sessionStorage.setItem('foundry_just_logged_out', 'password_changed');
+          } catch {
+            // Ignore restricted storage environments.
+          }
         }
         // Skip the logout API call because changing the password invalidates the current session server-side.
         logoutUser({ skipApi: true });
-        navigate('/login', { replace: true, state: { passwordChanged: true } });
+        if (isMountedRef.current) {
+          navigate('/login', { replace: true, state: { passwordChanged: true } });
+        }
       }, 1500);
     } catch (err) {
       setPasswordError(err.message || 'Failed to change password.');
