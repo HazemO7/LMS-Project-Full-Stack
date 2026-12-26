@@ -1,0 +1,7 @@
+aws_region         = "eu-central-1"
+project_name        = "foundry-lms"
+owner               = "HazemO7"
+ecs_min_capacity    = 0
+backend_image_tag   = "init-0000000"
+alert_email         = "alerts@example.com"
+ses_sender_identity = "sender@example.com"
