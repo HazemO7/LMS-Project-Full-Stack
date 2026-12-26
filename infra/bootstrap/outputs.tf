@@ -32,3 +32,18 @@ output "monthly_budget_name" {
   description = "Name of the alert-only AWS Budgets monthly cost budget."
   value       = aws_budgets_budget.monthly_cost.name
 }
+
+output "ecs_execution_boundary_arn" {
+  description = "ARN of the bootstrap-owned permissions boundary for the ECS execution role."
+  value       = aws_iam_policy.ecs_execution_boundary.arn
+}
+
+output "ecs_task_boundary_arn" {
+  description = "ARN of the bootstrap-owned permissions boundary for the ECS task role."
+  value       = aws_iam_policy.ecs_task_boundary.arn
+}
+
+output "ses_smtp_boundary_arn" {
+  description = "ARN of the bootstrap-owned permissions boundary for the SES SMTP IAM user."
+  value       = aws_iam_policy.ses_smtp_boundary.arn
+}

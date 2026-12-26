@@ -1,3 +1,7 @@
+data "aws_kms_alias" "ssm" {
+  name = "alias/aws/ssm"
+}
+
 locals {
   ecs_execution_role_arn    = "arn:aws:iam::${local.account_id}:role/${var.project_name}-ecs-execution-role"
   ecs_task_role_arn         = "arn:aws:iam::${local.account_id}:role/${var.project_name}-ecs-task-role"
@@ -7,6 +11,9 @@ locals {
   github_app_deploy_arn     = "arn:aws:iam::${local.account_id}:role/${var.project_name}-github-app-deploy-role"
   backend_ecr_repo_arn      = "arn:aws:ecr:${var.aws_region}:${local.account_id}:repository/${var.project_name}-backend"
   backend_ecs_service_arn   = "arn:aws:ecs:${var.aws_region}:${local.account_id}:service/${var.project_name}/backend"
+  ecs_log_group_arn         = "arn:aws:logs:${var.aws_region}:${local.account_id}:log-group:/ecs/${var.project_name}-backend:*"
+  ssm_prod_params_arn       = "arn:aws:ssm:${var.aws_region}:${local.account_id}:parameter/lms/prod/*"
+  ses_identities_arn        = "arn:aws:ses:${var.aws_region}:${local.account_id}:identity/*"
   spa_bucket_arn            = "arn:aws:s3:::${local.spa_bucket_name}"
   media_bucket_arn          = "arn:aws:s3:::${local.media_bucket_name}"
   tfstate_bucket_arn_static = "arn:aws:s3:::${local.tfstate_bucket_name}"
@@ -86,10 +93,118 @@ resource "aws_iam_role_policy" "github_plan_deny_sensitive" {
 }
 
 # -----------------------------------------------------------------------------
+# Bootstrap-Owned Permissions Boundaries for Delegated Workload Identities
+# -----------------------------------------------------------------------------
+data "aws_iam_policy_document" "ecs_execution_boundary" {
+  statement {
+    sid       = "EcrAuthToken"
+    effect    = "Allow"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "EcrPullBackend"
+    effect = "Allow"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:BatchGetImage",
+    ]
+    resources = [local.backend_ecr_repo_arn]
+  }
+
+  statement {
+    sid    = "CloudWatchLogsWrite"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+      "logs:DescribeLogStreams",
+    ]
+    resources = [local.ecs_log_group_arn]
+  }
+
+  statement {
+    sid    = "SsmReadProdParams"
+    effect = "Allow"
+    actions = [
+      "ssm:GetParameters",
+      "ssm:GetParameter",
+    ]
+    resources = [local.ssm_prod_params_arn]
+  }
+
+  statement {
+    sid       = "KmsDecryptSsm"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [data.aws_kms_alias.ssm.target_key_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["ssm.${var.aws_region}.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_policy" "ecs_execution_boundary" {
+  name        = "${var.project_name}-ecs-execution-boundary"
+  description = "Bootstrap-owned permissions boundary ceiling for Foundry LMS ECS execution role."
+  policy      = data.aws_iam_policy_document.ecs_execution_boundary.json
+}
+
+data "aws_iam_policy_document" "ecs_task_boundary" {
+  statement {
+    sid       = "MediaBucketList"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [local.media_bucket_arn]
+  }
+
+  statement {
+    sid    = "MediaBucketObjects"
+    effect = "Allow"
+    actions = [
+      "s3:PutObject",
+      "s3:GetObject",
+      "s3:DeleteObject",
+      "s3:AbortMultipartUpload",
+    ]
+    resources = [
+      "${local.media_bucket_arn}/staging/*",
+      "${local.media_bucket_arn}/files/*",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "ecs_task_boundary" {
+  name        = "${var.project_name}-ecs-task-boundary"
+  description = "Bootstrap-owned permissions boundary ceiling for Foundry LMS ECS task role."
+  policy      = data.aws_iam_policy_document.ecs_task_boundary.json
+}
+
+data "aws_iam_policy_document" "ses_smtp_boundary" {
+  statement {
+    sid       = "SesSendRawEmail"
+    effect    = "Allow"
+    actions   = ["ses:SendRawEmail"]
+    resources = [local.ses_identities_arn]
+  }
+}
+
+resource "aws_iam_policy" "ses_smtp_boundary" {
+  name        = "${var.project_name}-ses-smtp-boundary"
+  description = "Bootstrap-owned permissions boundary ceiling for Foundry LMS SES SMTP IAM user."
+  policy      = data.aws_iam_policy_document.ses_smtp_boundary.json
+}
+
+# -----------------------------------------------------------------------------
 # Role 2: Manual Production Environment Infra Apply Role (infra-apply.yml)
-# NOTE: iam:PutRolePolicy on foundry-lms-ecs-task-role allows effective
-# privilege escalation unless constrained by an iam:PermissionsBoundary;
-# GitHub's production Environment approval gate on main is the primary control.
+# All delegated IAM role/user mutations are bounded by the bootstrap-owned
+# iam:PermissionsBoundary policies above (in addition to GitHub's production
+# Environment approval gate restricted to main).
 # -----------------------------------------------------------------------------
 data "aws_iam_policy_document" "github_infra_apply_trust" {
   statement {
@@ -176,23 +291,63 @@ data "aws_iam_policy_document" "github_infra_apply" {
   }
 
   statement {
-    sid    = "ManageEcsRoles"
+    sid    = "ManageEcsExecutionRoleBounded"
     effect = "Allow"
     actions = [
       "iam:CreateRole",
       "iam:DeleteRole",
-      "iam:GetRole",
       "iam:UpdateRole",
+      "iam:UpdateRoleDescription",
       "iam:UpdateAssumeRolePolicy",
+      "iam:PutRolePermissionsBoundary",
+      "iam:PutRolePolicy",
+      "iam:DeleteRolePolicy",
+      "iam:AttachRolePolicy",
+      "iam:DetachRolePolicy",
+    ]
+    resources = [local.ecs_execution_role_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.ecs_execution_boundary.arn]
+    }
+  }
+
+  statement {
+    sid    = "ManageEcsTaskRoleBounded"
+    effect = "Allow"
+    actions = [
+      "iam:CreateRole",
+      "iam:DeleteRole",
+      "iam:UpdateRole",
+      "iam:UpdateRoleDescription",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:PutRolePermissionsBoundary",
+      "iam:PutRolePolicy",
+      "iam:DeleteRolePolicy",
+      "iam:AttachRolePolicy",
+      "iam:DetachRolePolicy",
+    ]
+    resources = [local.ecs_task_role_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.ecs_task_boundary.arn]
+    }
+  }
+
+  statement {
+    sid    = "ReadAndTagEcsRoles"
+    effect = "Allow"
+    actions = [
+      "iam:GetRole",
       "iam:TagRole",
       "iam:UntagRole",
       "iam:ListRoleTags",
-      "iam:PutRolePolicy",
       "iam:GetRolePolicy",
-      "iam:DeleteRolePolicy",
       "iam:ListRolePolicies",
-      "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy",
       "iam:ListAttachedRolePolicies",
       "iam:ListInstanceProfilesForRole",
     ]
@@ -219,22 +374,37 @@ data "aws_iam_policy_document" "github_infra_apply" {
   }
 
   statement {
-    sid    = "ManageSesSmtpUser"
+    sid    = "ManageSesSmtpUserBounded"
     effect = "Allow"
     actions = [
       "iam:CreateUser",
+      "iam:PutUserPermissionsBoundary",
+      "iam:PutUserPolicy",
+      "iam:DeleteUserPolicy",
+      "iam:AttachUserPolicy",
+      "iam:DetachUserPolicy",
+    ]
+    resources = [local.ses_smtp_user_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.ses_smtp_boundary.arn]
+    }
+  }
+
+  statement {
+    sid    = "ReadTagAndLifecycleSesSmtpUser"
+    effect = "Allow"
+    actions = [
       "iam:DeleteUser",
       "iam:GetUser",
       "iam:UpdateUser",
       "iam:TagUser",
       "iam:UntagUser",
       "iam:ListUserTags",
-      "iam:PutUserPolicy",
       "iam:GetUserPolicy",
-      "iam:DeleteUserPolicy",
       "iam:ListUserPolicies",
-      "iam:AttachUserPolicy",
-      "iam:DetachUserPolicy",
       "iam:ListAttachedUserPolicies",
       "iam:ListGroupsForUser",
       "iam:ListAccessKeys",
@@ -251,7 +421,20 @@ data "aws_iam_policy_document" "github_infra_apply" {
       local.github_plan_role_arn,
       local.github_infra_apply_arn,
       local.github_app_deploy_arn,
+      aws_iam_policy.ecs_execution_boundary.arn,
+      aws_iam_policy.ecs_task_boundary.arn,
+      aws_iam_policy.ses_smtp_boundary.arn,
     ]
+  }
+
+  statement {
+    sid    = "DenyBoundaryRemoval"
+    effect = "Deny"
+    actions = [
+      "iam:DeleteRolePermissionsBoundary",
+      "iam:DeleteUserPermissionsBoundary",
+    ]
+    resources = ["*"]
   }
 
   statement {
