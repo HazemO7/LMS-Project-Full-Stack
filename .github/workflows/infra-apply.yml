@@ -41,18 +41,14 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       OIDC_INFRA_APPLY_ROLE_ARN: ${{ vars.OIDC_INFRA_APPLY_ROLE_ARN }}
-      TF_VAR_alert_email: ${{ vars.TF_VAR_alert_email }}
-      TF_VAR_ses_sender_identity: ${{ vars.TF_VAR_ses_sender_identity }}
       TF_VAR_backend_image_tag: ${{ vars.TF_VAR_backend_image_tag }}
       TF_ACTION: ${{ inputs.action }}
       ECS_MIN_CAPACITY: ${{ inputs.ecs_min_capacity }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Mask sensitive variables and validate inputs
+        env:
+          TF_VAR_alert_email: ${{ vars.TF_VAR_alert_email }}
+          TF_VAR_ses_sender_identity: ${{ vars.TF_VAR_ses_sender_identity }}
         run: |
           set -euo pipefail
           if [ -n "${TF_VAR_alert_email:-}" ]; then
@@ -82,6 +78,11 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Configure AWS credentials via GitHub OIDC (production infra-apply role)
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
@@ -105,6 +106,9 @@ jobs:
 
       - name: Execute Terraform apply (redacted plan)
         if: inputs.action == 'apply'
+        env:
+          TF_VAR_alert_email: ${{ vars.TF_VAR_alert_email }}
+          TF_VAR_ses_sender_identity: ${{ vars.TF_VAR_ses_sender_identity }}
         run: |
           set -euo pipefail
           PLAN_FILE="${RUNNER_TEMP}/apply.tfplan"
@@ -133,9 +137,6 @@ jobs:
             replace: ([.resource_changes[]? | select(.change.actions == ["delete","create"] or .change.actions == ["create","delete"])] | length),
             destroy: ([.resource_changes[]? | select(.change.actions == ["delete"])] | length)
           }')
-          BASE_TD_CHANGED=$(terraform -chdir=infra/environments/prod show -json "${PLAN_FILE}" | jq -r '
-            [.resource_changes[]? | select(.address == "module.ecs.aws_ecs_task_definition.backend_base" and .change.actions != ["no-op"])] | length > 0
-          ')
           echo "Planned counts -> ${SUMMARY_JSON}"
 
           terraform -chdir=infra/environments/prod apply \
@@ -146,19 +147,94 @@ jobs:
 
           CF_URL=$(terraform -chdir=infra/environments/prod output -raw cloudfront_url)
           NAT_EIP=$(terraform -chdir=infra/environments/prod output -raw nat_eip_public_ip)
+          ECS_CLUSTER=$(terraform -chdir=infra/environments/prod output -raw ecs_cluster_name)
+          ECS_SERVICE=$(terraform -chdir=infra/environments/prod output -raw ecs_service_name)
+          ECS_BASE_FAMILY=$(terraform -chdir=infra/environments/prod output -raw ecs_base_task_family)
+
+          LATEST_BASE_TD_ARN=$(aws ecs describe-task-definition \
+            --task-definition "${ECS_BASE_FAMILY}" \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+          LIVE_TD_ARN=$(aws ecs describe-services \
+            --cluster "${ECS_CLUSTER}" \
+            --services "${ECS_SERVICE}" \
+            --query 'services[0].taskDefinition' \
+            --output text)
+          ADOPTED_BASE_TD_ARN=$(aws ecs describe-task-definition \
+            --task-definition "${LIVE_TD_ARN}" \
+            --output json \
+            | jq -r '.taskDefinition.containerDefinitions[] | select(.name == "backend") | .dockerLabels["com.foundry-lms.base-task-definition"] // ""' \
+            | head -n 1)
+
+          BASE_ADOPTED="false"
+          if [ "${LIVE_TD_ARN}" = "${LATEST_BASE_TD_ARN}" ] || [ "${ADOPTED_BASE_TD_ARN}" = "${LATEST_BASE_TD_ARN}" ]; then
+            BASE_ADOPTED="true"
+          fi
+
           {
             echo "### Terraform Apply Completed (\`ecs_min_capacity = ${ECS_MIN_CAPACITY}\`)"
             echo "- **Planned counts:** \`${SUMMARY_JSON}\`"
             echo "- **CloudFront URL:** \`${CF_URL}\`"
             echo "- **NAT Gateway EIP (Atlas \`/32\`):** \`${NAT_EIP}/32\`"
-            if [ "${BASE_TD_CHANGED}" = "true" ]; then
+            echo "- **Latest base task definition:** \`${LATEST_BASE_TD_ARN}\`"
+            echo "- **Live ECS task definition:** \`${LIVE_TD_ARN}\`"
+            if [ -n "${ADOPTED_BASE_TD_ARN}" ]; then
+              echo "- **Base revision adopted by live ECS:** \`${ADOPTED_BASE_TD_ARN}\`"
+            fi
+            if [ "${BASE_ADOPTED}" != "true" ]; then
               echo ""
-              echo "> **Action Required:** \`foundry-lms-backend-base\` was updated. Because the ECS service ignores \`task_definition\` drift (two-family ownership), run **Deploy App** (\`workflow_dispatch\` on \`main\`) to roll out the new task-definition configuration to live ECS tasks."
+              echo "> **Action Required:** Live ECS (\`${LIVE_TD_ARN}\`) has not yet adopted the latest Terraform base task definition (\`${LATEST_BASE_TD_ARN}\`). Because the ECS service ignores \`task_definition\` drift (two-family ownership), run **Deploy App** (\`workflow_dispatch\` on \`main\`) to roll out the updated base configuration to live ECS tasks."
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: Execute Terraform destroy
+      - name: Verify pre-destroy readiness (SES SMTP access keys removed)
         if: inputs.action == 'destroy'
+        run: |
+          set -euo pipefail
+          SES_USER=$(terraform -chdir=infra/environments/prod output -raw ses_smtp_user_name 2>/dev/null || true)
+          if [ -z "${SES_USER}" ]; then
+            SES_USER="foundry-lms-ses-smtp-user"
+          fi
+
+          set +e
+          KEYS_OUT=$(aws iam list-access-keys \
+            --user-name "${SES_USER}" \
+            --query 'AccessKeyMetadata[].AccessKeyId' \
+            --output text 2>&1)
+          LIST_EXIT=$?
+          set -e
+
+          if [ "${LIST_EXIT}" -ne 0 ]; then
+            if grep -q "NoSuchEntity" <<<"${KEYS_OUT}"; then
+              echo "IAM user '${SES_USER}' no longer exists; pre-destroy check passed."
+              exit 0
+            fi
+            echo "::error::Failed to verify access keys on IAM user '${SES_USER}': ${KEYS_OUT}"
+            exit "${LIST_EXIT}"
+          fi
+
+          if [ -n "${KEYS_OUT}" ] && [ "${KEYS_OUT}" != "None" ]; then
+            echo "::error::Aborting destroy before modifying AWS resources: IAM user '${SES_USER}' still has active out-of-band SES SMTP access key(s)."
+            {
+              echo "### Terraform Destroy Aborted (Pre-Destroy Readiness Gate)"
+              echo "- **Blocker:** Out-of-band IAM access key(s) still exist on \`${SES_USER}\` (\`force_destroy = false\`, and CI intentionally lacks \`iam:DeleteAccessKey\`)."
+              echo "- **Impact:** Zero AWS resources were destroyed."
+              echo "- **Required local steps before re-running \`destroy\`:**"
+              echo "  1. \`aws iam list-access-keys --user-name ${SES_USER}\`"
+              echo "  2. \`aws iam delete-access-key --user-name ${SES_USER} --access-key-id <ACCESS_KEY_ID>\`"
+              echo "  3. Re-run **Infra Apply** (\`action = destroy\`, \`ecs_min_capacity = 0\`)."
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          fi
+
+          echo "Verified zero access keys exist on IAM user '${SES_USER}'; safe to proceed with Terraform destroy."
+
+      - name: Execute Terraform destroy
+        id: tf-destroy
+        if: inputs.action == 'destroy'
+        env:
+          TF_VAR_alert_email: ${{ vars.TF_VAR_alert_email }}
+          TF_VAR_ses_sender_identity: ${{ vars.TF_VAR_ses_sender_identity }}
         run: |
           set -euo pipefail
           terraform -chdir=infra/environments/prod destroy \
@@ -168,5 +244,14 @@ jobs:
             -var="ecs_min_capacity=${ECS_MIN_CAPACITY}"
           {
             echo "### Terraform Destroy Completed (\`prod\`)"
-            echo "- Reminder: If VPC deletion reported \`DependencyViolation\` for \`CloudFront-VPCOrigins-Service-SG\`, wait 15–30 minutes and re-run \`destroy\`."
+            echo "- All Terraform-managed resources in \`infra/environments/prod\` were destroyed cleanly."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Emit destroy failure recovery reminder
+        if: failure() && inputs.action == 'destroy' && steps.tf-destroy.outcome == 'failure'
+        run: |
+          {
+            echo "### Terraform Destroy Failed (\`prod\`)"
+            echo "- **CloudFront VPC Origin ENI delay:** If VPC deletion reported \`DependencyViolation\` for \`CloudFront-VPCOrigins-Service-SG\`, wait **15–30 minutes** for AWS to release the service-managed ENI and re-run **Infra Apply** (\`action = destroy\`, \`ecs_min_capacity = 0\`)."
+            echo "- **SES SMTP user conflict:** If IAM deletion reported \`DeleteConflict\`, remove any remaining out-of-band access keys locally (\`aws iam delete-access-key --user-name foundry-lms-ses-smtp-user --access-key-id <ACCESS_KEY_ID>\`) before re-running."
           } >> "${GITHUB_STEP_SUMMARY}"

@@ -21,8 +21,96 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  backend:
-    name: Build, Scan & Deploy Backend (ECS Fargate)
+  backend-build:
+    name: Build & Scan Backend Image (No AWS Auth)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      DESIRED_COUNT: ${{ inputs.desired_count }}
+    steps:
+      - name: Validate optional desired_count input
+        run: |
+          set -euo pipefail
+          if [ -n "${DESIRED_COUNT:-}" ] && ! [[ "${DESIRED_COUNT}" =~ ^[0-2]$ ]]; then
+            echo "::error::desired_count must be empty or an integer between 0 and 2."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build backend Docker image
+        run: docker build -t "foundry-lms-backend:${GITHUB_SHA}" ./backend
+
+      - name: Scan fresh backend build with Trivy (CRITICAL/HIGH gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "image"
+          image-ref: "foundry-lms-backend:${{ github.sha }}"
+          format: "table"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Export scanned backend image archive
+        run: |
+          set -euo pipefail
+          docker save "foundry-lms-backend:${GITHUB_SHA}" | gzip -1 > "${RUNNER_TEMP}/backend-image.tar.gz"
+
+      - name: Upload scanned backend image artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-image-${{ github.sha }}
+          path: ${{ runner.temp }}/backend-image.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  frontend-build:
+    name: Build Frontend SPA Bundle (No AWS Auth)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install and build production SPA bundle
+        working-directory: frontend
+        env:
+          VITE_API_URL: /api
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+
+      - name: Upload built frontend SPA artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-dist-${{ github.sha }}
+          path: frontend/dist
+          retention-days: 1
+          if-no-files-found: error
+
+  backend-deploy:
+    name: Push & Deploy Backend (ECS Fargate)
+    needs: [backend-build]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -43,11 +131,6 @@ jobs:
       ECS_CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
       DESIRED_COUNT: ${{ inputs.desired_count }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Validate required repository variables and optional desired_count
         run: |
           set -euo pipefail
@@ -67,18 +150,12 @@ jobs:
             exit 1
           fi
 
-      - name: Build backend Docker image
-        run: docker build -t "foundry-lms-backend:${GITHUB_SHA}" ./backend
-
-      - name: Scan fresh backend build with Trivy (CRITICAL/HIGH gate before AWS auth)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - name: Download scanned backend image artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          scan-type: "image"
-          image-ref: "foundry-lms-backend:${{ github.sha }}"
-          format: "table"
-          severity: "CRITICAL,HIGH"
-          ignore-unfixed: true
-          exit-code: "1"
+          name: backend-image-${{ github.sha }}
+          path: ${{ runner.temp }}/backend-artifact
+          digest-mismatch: error
 
       - name: Configure AWS credentials via GitHub OIDC (app-deploy role)
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
@@ -113,6 +190,7 @@ jobs:
               echo "image_ref=${IMAGE_REF}"
             } >> "${GITHUB_OUTPUT}"
           else
+            gunzip -c "${RUNNER_TEMP}/backend-artifact/backend-image.tar.gz" | docker load
             docker tag "foundry-lms-backend:${GITHUB_SHA}" "${TAG_URI}"
             docker push "${TAG_URI}"
             PUSHED_DIGEST=$(aws ecr describe-images \
@@ -158,6 +236,8 @@ jobs:
             --task-definition "${ECS_BASE_TASK_FAMILY}" \
             --output json > "${BASE_TD_FILE}"
 
+          BASE_TD_ARN=$(jq -r '.taskDefinition.taskDefinitionArn' "${BASE_TD_FILE}")
+
           if ! jq -e --arg cname "${ECS_CONTAINER_NAME}" \
             '.taskDefinition.containerDefinitions | any(.name == $cname)' \
             "${BASE_TD_FILE}" >/dev/null; then
@@ -169,9 +249,17 @@ jobs:
             --arg fam "${ECS_TASK_FAMILY}" \
             --arg cname "${ECS_CONTAINER_NAME}" \
             --arg img "${IMAGE_REF}" \
+            --arg base_arn "${BASE_TD_ARN}" \
             '.taskDefinition
              | .family = $fam
-             | .containerDefinitions = (.containerDefinitions | map(if .name == $cname then .image = $img else . end))
+             | .containerDefinitions = (.containerDefinitions | map(
+                 if .name == $cname then
+                   .image = $img
+                   | .dockerLabels = ((.dockerLabels // {}) + {"com.foundry-lms.base-task-definition": $base_arn})
+                 else
+                   .
+                 end
+               ))
              | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)' \
             "${BASE_TD_FILE}" > "${RENDERED_TD_FILE}"
 
@@ -179,7 +267,7 @@ jobs:
             --cli-input-json "file://${RENDERED_TD_FILE}" \
             --query 'taskDefinition.taskDefinitionArn' \
             --output text)
-          echo "Registered live task definition: ${NEW_TD_ARN} (image: ${IMAGE_REF})"
+          echo "Registered live task definition: ${NEW_TD_ARN} (base: ${BASE_TD_ARN}, image: ${IMAGE_REF})"
 
           UPDATE_ARGS=(
             --cluster "${ECS_CLUSTER}"
@@ -212,13 +300,35 @@ jobs:
             exit 1
           fi
 
+          LATEST_BASE_TD_ARN=$(aws ecs describe-task-definition \
+            --task-definition "${ECS_BASE_TASK_FAMILY}" \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          {
+            echo "### Backend ECS Deployment Completed"
+            echo "- **Live task definition:** \`${NEW_TD_ARN}\`"
+            echo "- **Adopted base task definition:** \`${BASE_TD_ARN}\`"
+            echo "- **Immutable image digest:** \`${IMAGE_REF}\`"
+            echo "- **Effective desiredCount:** \`${EFFECTIVE_DESIRED}\`"
+            if [ "${LATEST_BASE_TD_ARN}" != "${BASE_TD_ARN}" ]; then
+              echo ""
+              echo "> **Notice:** A newer Terraform base task definition (\`${LATEST_BASE_TD_ARN}\`) was registered while this deploy was running. Run **Deploy App** (\`workflow_dispatch\` on \`main\`) again to adopt it."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          if [ "${LATEST_BASE_TD_ARN}" != "${BASE_TD_ARN}" ]; then
+            echo "::warning::A newer base task definition (${LATEST_BASE_TD_ARN}) was registered during rollout; dispatch Deploy App again to adopt it."
+          fi
+
           echo "effective_desired_count=${EFFECTIVE_DESIRED}" >> "${GITHUB_OUTPUT}"
 
-  frontend:
-    name: Build & Deploy Frontend SPA (Private S3)
+  frontend-deploy:
+    name: Publish Frontend SPA (Private S3)
+    needs: [frontend-build, backend-deploy]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
@@ -227,11 +337,6 @@ jobs:
       OIDC_APP_DEPLOY_ROLE_ARN: ${{ vars.OIDC_APP_DEPLOY_ROLE_ARN }}
       SPA_BUCKET: ${{ vars.SPA_BUCKET }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Validate required repository variables
         run: |
           set -euo pipefail
@@ -246,21 +351,21 @@ jobs:
             exit 1
           fi
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Download built frontend SPA artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          name: frontend-dist-${{ github.sha }}
+          path: ${{ runner.temp }}/frontend-dist
+          digest-mismatch: error
 
-      - name: Install and build production SPA bundle
-        working-directory: frontend
-        env:
-          VITE_API_URL: /api
+      - name: Verify downloaded SPA artifact layout
         run: |
           set -euo pipefail
-          npm ci
-          npm run build
+          DIST_DIR="${RUNNER_TEMP}/frontend-dist"
+          if [ ! -f "${DIST_DIR}/index.html" ] || [ ! -d "${DIST_DIR}/assets" ]; then
+            echo "::error::Downloaded frontend artifact is missing index.html or assets/ directory."
+            exit 1
+          fi
 
       - name: Configure AWS credentials via GitHub OIDC (app-deploy role)
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
@@ -272,21 +377,22 @@ jobs:
       - name: Upload SPA to private S3 bucket (3-step cache-control order)
         run: |
           set -euo pipefail
+          DIST_DIR="${RUNNER_TEMP}/frontend-dist"
           # 1. Hashed assets: long-lived immutable cache; no --delete keeps old chunks alive for open tabs
-          aws s3 sync frontend/dist/assets/ "s3://${SPA_BUCKET}/assets/" \
+          aws s3 sync "${DIST_DIR}/assets/" "s3://${SPA_BUCKET}/assets/" \
             --cache-control "public, max-age=31536000, immutable"
           # 2. Root files (theme-init.js, favicon.svg, robots.txt): short 5-minute TTL
-          aws s3 sync frontend/dist/ "s3://${SPA_BUCKET}/" \
+          aws s3 sync "${DIST_DIR}/" "s3://${SPA_BUCKET}/" \
             --exclude "index.html" \
             --exclude "assets/*" \
             --cache-control "public, max-age=300"
           # 3. Entry HTML uploaded last with no-store so clients switch atomically to new hashed assets
-          aws s3 cp frontend/dist/index.html "s3://${SPA_BUCKET}/index.html" \
+          aws s3 cp "${DIST_DIR}/index.html" "s3://${SPA_BUCKET}/index.html" \
             --cache-control "no-cache, no-store, must-revalidate"
 
   smoke:
     name: Post-Deploy Live Smoke Verification
-    needs: [backend, frontend]
+    needs: [backend-deploy, frontend-deploy]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -294,7 +400,7 @@ jobs:
       contents: read
     env:
       CF_URL: ${{ vars.CF_URL }}
-      EFFECTIVE_DESIRED_COUNT: ${{ needs.backend.outputs.effective_desired_count }}
+      EFFECTIVE_DESIRED_COUNT: ${{ needs.backend-deploy.outputs.effective_desired_count }}
     steps:
       - name: Run live smoke assertions against CloudFront (6 x 10s retries)
         run: |
@@ -314,7 +420,9 @@ jobs:
             local meta code ctype
 
             for attempt in 1 2 3 4 5 6; do
-              meta=$(curl -sS --max-time 15 -o "${body_file}" -w "%{http_code}|%{content_type}" "${BASE_URL}${path}" || echo "000|")
+              if ! meta=$(curl -sS --max-time 15 -o "${body_file}" -w "%{http_code}|%{content_type}" "${BASE_URL}${path}"); then
+                meta="000|"
+              fi
               code="${meta%%|*}"
               ctype="${meta#*|}"
 

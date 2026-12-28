@@ -507,6 +507,7 @@ data "aws_iam_policy_document" "github_app_deploy" {
       "ecr:PutImage",
       "ecr:UploadLayerPart",
       "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
       "ecr:DescribeImages",
       "ecr:DescribeRepositories",
     ]
