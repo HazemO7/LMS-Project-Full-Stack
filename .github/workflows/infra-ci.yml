@@ -59,14 +59,12 @@ jobs:
           tflint --config "${GITHUB_WORKSPACE}/.tflint.hcl" --recursive --chdir=infra
 
       - name: Run Checkov Terraform security scan
-        uses: bridgecrewio/checkov-action@99bb2caf247dfd9f03cf984373bc6043d4e32ebf # v12.1347.0
-        with:
-          directory: infra
-          framework: terraform
-          config_file: .checkov.yaml
-          output_format: cli
-          quiet: true
-          soft_fail: false
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/tf:ro" \
+            -w /tf \
+            bridgecrew/checkov:3.4.18@sha256:b491df0a7df0000662db0480057b868d50c12318874a800043d8f3e80c80f0ac \
+            --config-file /tf/.checkov.yaml
 
   plan:
     name: Terraform Read-Only Plan (Redacted)
