@@ -1,0 +1,18 @@
+directory:
+  - infra
+framework:
+  - terraform
+compact: true
+quiet: true
+# Repo-wide S3 architectural non-goals (Section 6.5 / Explicit Non-Goals):
+# All other waivers use resource-scoped inline `# checkov:skip=` comments so
+# checks stay enforced globally across future resources.
+skip-check:
+  # All 3 buckets (tfstate, spa, media) use SSE-S3 AES256 ($0.00) instead of $1/mo KMS CMKs.
+  - CKV_AWS_145
+  # S3 server access logging omitted to stay within the $100 credit ceiling and avoid extra log-bucket billing.
+  - CKV_AWS_18
+  # Single-region eu-central-1 portfolio deployment; cross-region replication is an explicit non-goal.
+  - CKV_AWS_144
+  # Direct upload completion is verified synchronously by Express /complete and lifecycle rules; S3 event notifications are not used.
+  - CKV2_AWS_62

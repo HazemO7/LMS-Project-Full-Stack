@@ -237,6 +237,10 @@ resource "aws_iam_role" "github_infra_apply" {
 }
 
 data "aws_iam_policy_document" "github_infra_apply" {
+  # checkov:skip=CKV_AWS_107:Terraform CI/CD infra-apply role gated by GitHub production environment (main only) with DenyBootstrapIam and no SSM/SecretsManager read actions.
+  # checkov:skip=CKV_AWS_109:All delegated IAM role/user mutations are name-scoped and enforced by 3 bootstrap-owned iam:PermissionsBoundary policies plus DenyBoundaryRemoval.
+  # checkov:skip=CKV_AWS_111:Workload Terraform provisioning across EC2/ALB/ECS/ECR/CloudFront/CW requires service-level writes; protected by manual production Environment approval on main.
+  # checkov:skip=CKV_AWS_356:Workload Terraform provisioning requires wildcard resources for dynamic VPC/ALB/ECS/CloudFront/CW resources; S3 and IAM statements remain strictly ARN-scoped.
   statement {
     sid    = "WorkloadServices"
     effect = "Allow"

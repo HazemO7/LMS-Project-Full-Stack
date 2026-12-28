@@ -1,4 +1,4 @@
-aws_region         = "eu-central-1"
+aws_region          = "eu-central-1"
 project_name        = "foundry-lms"
 owner               = "HazemO7"
 ecs_min_capacity    = 0
