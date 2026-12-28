@@ -95,15 +95,15 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
 
 resource "aws_cloudwatch_metric_alarm" "healthy_targets" {
   alarm_name          = "${var.project_name}-healthy-targets"
-  alarm_description   = "Zero healthy backend targets behind the Internal ALB for 2 minutes (silenced at ecs_min_capacity = 0)."
+  alarm_description   = "Zero healthy backend targets behind the Internal ALB for 2 minutes (non-breaching at ecs_min_capacity = 0)."
   namespace           = "AWS/ApplicationELB"
   metric_name         = "HealthyHostCount"
   statistic           = "Minimum"
   period              = 60
   evaluation_periods  = 2
   comparison_operator = "LessThanThreshold"
-  threshold           = 1
-  treat_missing_data  = "breaching"
+  threshold           = var.ecs_min_capacity > 0 ? 1 : 0
+  treat_missing_data  = var.ecs_min_capacity > 0 ? "breaching" : "notBreaching"
   actions_enabled     = var.ecs_min_capacity > 0
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]

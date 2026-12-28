@@ -256,6 +256,7 @@ data "aws_iam_policy_document" "github_infra_apply" {
       "application-autoscaling:*",
       "kms:ListAliases",
       "kms:DescribeKey",
+      "ses:GetIdentityNotificationAttributes",
       "ses:GetIdentityVerificationAttributes",
       "ses:ListIdentities",
     ]
