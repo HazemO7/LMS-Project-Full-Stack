@@ -1,0 +1,353 @@
+name: Deploy App
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      desired_count:
+        description: "Optional ECS desired task count override (0, 1, or 2; leave blank to preserve live count)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Strictly separate from foundry-lms-infra; always builds both backend & frontend
+# so a queued push cannot skip a pending backend/frontend change via paths-filter.
+concurrency:
+  group: foundry-lms-deploy
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    name: Build, Scan & Deploy Backend (ECS Fargate)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # No `environment:` block so OIDC sub stays `ref:refs/heads/main`
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      effective_desired_count: ${{ steps.ecs-deploy.outputs.effective_desired_count }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      OIDC_APP_DEPLOY_ROLE_ARN: ${{ vars.OIDC_APP_DEPLOY_ROLE_ARN }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+      ECS_BASE_TASK_FAMILY: ${{ vars.ECS_BASE_TASK_FAMILY }}
+      ECS_TASK_FAMILY: ${{ vars.ECS_TASK_FAMILY }}
+      ECS_CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
+      DESIRED_COUNT: ${{ inputs.desired_count }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate required repository variables and optional desired_count
+        run: |
+          set -euo pipefail
+          missing=()
+          for var_name in AWS_REGION OIDC_APP_DEPLOY_ROLE_ARN ECR_REPOSITORY ECS_CLUSTER ECS_SERVICE ECS_BASE_TASK_FAMILY ECS_TASK_FAMILY ECS_CONTAINER_NAME; do
+            if [ -z "${!var_name:-}" ]; then
+              missing+=("${var_name}")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions repository variable(s): ${missing[*]}"
+            exit 1
+          fi
+
+          if [ -n "${DESIRED_COUNT:-}" ] && ! [[ "${DESIRED_COUNT}" =~ ^[0-2]$ ]]; then
+            echo "::error::desired_count must be empty or an integer between 0 and 2."
+            exit 1
+          fi
+
+      - name: Build backend Docker image
+        run: docker build -t "foundry-lms-backend:${GITHUB_SHA}" ./backend
+
+      - name: Scan fresh backend build with Trivy (CRITICAL/HIGH gate before AWS auth)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "image"
+          image-ref: "foundry-lms-backend:${{ github.sha }}"
+          format: "table"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Configure AWS credentials via GitHub OIDC (app-deploy role)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.OIDC_APP_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-app-deploy-backend
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Push immutable image to ECR or resolve existing digest
+        id: push-image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          TAG_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}"
+          EXISTING_DIGEST=$(aws ecr describe-images \
+            --repository-name "${ECR_REPOSITORY}" \
+            --image-ids "imageTag=${GITHUB_SHA}" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text 2>/dev/null || true)
+
+          if [ -n "${EXISTING_DIGEST}" ] && [ "${EXISTING_DIGEST}" != "None" ]; then
+            IMAGE_REF="${ECR_REGISTRY}/${ECR_REPOSITORY}@${EXISTING_DIGEST}"
+            echo "Image tag ${GITHUB_SHA} already exists in immutable ECR (${IMAGE_REF}); pulling stored digest for Trivy verification."
+            docker pull "${IMAGE_REF}"
+            {
+              echo "reused=true"
+              echo "image_ref=${IMAGE_REF}"
+            } >> "${GITHUB_OUTPUT}"
+          else
+            docker tag "foundry-lms-backend:${GITHUB_SHA}" "${TAG_URI}"
+            docker push "${TAG_URI}"
+            PUSHED_DIGEST=$(aws ecr describe-images \
+              --repository-name "${ECR_REPOSITORY}" \
+              --image-ids "imageTag=${GITHUB_SHA}" \
+              --query 'imageDetails[0].imageDigest' \
+              --output text)
+            if [ -z "${PUSHED_DIGEST}" ] || [ "${PUSHED_DIGEST}" = "None" ]; then
+              echo "::error::Failed to resolve pushed image digest for ${TAG_URI}"
+              exit 1
+            fi
+            IMAGE_REF="${ECR_REGISTRY}/${ECR_REPOSITORY}@${PUSHED_DIGEST}"
+            {
+              echo "reused=false"
+              echo "image_ref=${IMAGE_REF}"
+            } >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Scan reused ECR image digest with Trivy before deployment
+        if: steps.push-image.outputs.reused == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "image"
+          image-ref: ${{ steps.push-image.outputs.image_ref }}
+          format: "table"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Render two-family task definition, deploy to ECS, and verify active revision
+        id: ecs-deploy
+        env:
+          IMAGE_REF: ${{ steps.push-image.outputs.image_ref }}
+        run: |
+          set -euo pipefail
+          BASE_TD_FILE="${RUNNER_TEMP}/base-td.json"
+          RENDERED_TD_FILE="${RUNNER_TEMP}/rendered-td.json"
+          SVC_FILE="${RUNNER_TEMP}/ecs-service.json"
+          trap 'rm -f "${BASE_TD_FILE}" "${RENDERED_TD_FILE}" "${SVC_FILE}"' EXIT
+
+          # Always render from Terraform's latest base family into the app-owned family
+          aws ecs describe-task-definition \
+            --task-definition "${ECS_BASE_TASK_FAMILY}" \
+            --output json > "${BASE_TD_FILE}"
+
+          if ! jq -e --arg cname "${ECS_CONTAINER_NAME}" \
+            '.taskDefinition.containerDefinitions | any(.name == $cname)' \
+            "${BASE_TD_FILE}" >/dev/null; then
+            echo "::error::Container '${ECS_CONTAINER_NAME}' not found in base task family '${ECS_BASE_TASK_FAMILY}'."
+            exit 1
+          fi
+
+          jq \
+            --arg fam "${ECS_TASK_FAMILY}" \
+            --arg cname "${ECS_CONTAINER_NAME}" \
+            --arg img "${IMAGE_REF}" \
+            '.taskDefinition
+             | .family = $fam
+             | .containerDefinitions = (.containerDefinitions | map(if .name == $cname then .image = $img else . end))
+             | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)' \
+            "${BASE_TD_FILE}" > "${RENDERED_TD_FILE}"
+
+          NEW_TD_ARN=$(aws ecs register-task-definition \
+            --cli-input-json "file://${RENDERED_TD_FILE}" \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+          echo "Registered live task definition: ${NEW_TD_ARN} (image: ${IMAGE_REF})"
+
+          UPDATE_ARGS=(
+            --cluster "${ECS_CLUSTER}"
+            --service "${ECS_SERVICE}"
+            --task-definition "${NEW_TD_ARN}"
+          )
+          if [ -n "${DESIRED_COUNT:-}" ]; then
+            UPDATE_ARGS+=(--desired-count "${DESIRED_COUNT}")
+          fi
+
+          aws ecs update-service "${UPDATE_ARGS[@]}" >/dev/null
+          echo "Waiting for ECS service '${ECS_SERVICE}' in cluster '${ECS_CLUSTER}' to stabilize..."
+          aws ecs wait services-stable \
+            --cluster "${ECS_CLUSTER}" \
+            --services "${ECS_SERVICE}"
+
+          # Verify the primary deployment actually completed on NEW_TD_ARN (detects circuit-breaker rollback)
+          aws ecs describe-services \
+            --cluster "${ECS_CLUSTER}" \
+            --services "${ECS_SERVICE}" \
+            --output json > "${SVC_FILE}"
+
+          PRIMARY_TD=$(jq -r '.services[0].deployments[] | select(.status == "PRIMARY") | .taskDefinition' "${SVC_FILE}")
+          ROLLOUT_STATE=$(jq -r '.services[0].deployments[] | select(.status == "PRIMARY") | .rolloutState' "${SVC_FILE}")
+          EFFECTIVE_DESIRED=$(jq -r '.services[0].desiredCount' "${SVC_FILE}")
+
+          echo "Primary deployment -> taskDefinition: ${PRIMARY_TD}, rolloutState: ${ROLLOUT_STATE}, desiredCount: ${EFFECTIVE_DESIRED}"
+          if [ "${PRIMARY_TD}" != "${NEW_TD_ARN}" ] || [ "${ROLLOUT_STATE}" != "COMPLETED" ]; then
+            echo "::error::ECS deployment failed or rolled back! Expected ${NEW_TD_ARN} (COMPLETED), got ${PRIMARY_TD} (${ROLLOUT_STATE})."
+            exit 1
+          fi
+
+          echo "effective_desired_count=${EFFECTIVE_DESIRED}" >> "${GITHUB_OUTPUT}"
+
+  frontend:
+    name: Build & Deploy Frontend SPA (Private S3)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      OIDC_APP_DEPLOY_ROLE_ARN: ${{ vars.OIDC_APP_DEPLOY_ROLE_ARN }}
+      SPA_BUCKET: ${{ vars.SPA_BUCKET }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate required repository variables
+        run: |
+          set -euo pipefail
+          missing=()
+          for var_name in AWS_REGION OIDC_APP_DEPLOY_ROLE_ARN SPA_BUCKET; do
+            if [ -z "${!var_name:-}" ]; then
+              missing+=("${var_name}")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions repository variable(s): ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install and build production SPA bundle
+        working-directory: frontend
+        env:
+          VITE_API_URL: /api
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+
+      - name: Configure AWS credentials via GitHub OIDC (app-deploy role)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.OIDC_APP_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-app-deploy-frontend
+
+      - name: Upload SPA to private S3 bucket (3-step cache-control order)
+        run: |
+          set -euo pipefail
+          # 1. Hashed assets: long-lived immutable cache; no --delete keeps old chunks alive for open tabs
+          aws s3 sync frontend/dist/assets/ "s3://${SPA_BUCKET}/assets/" \
+            --cache-control "public, max-age=31536000, immutable"
+          # 2. Root files (theme-init.js, favicon.svg, robots.txt): short 5-minute TTL
+          aws s3 sync frontend/dist/ "s3://${SPA_BUCKET}/" \
+            --exclude "index.html" \
+            --exclude "assets/*" \
+            --cache-control "public, max-age=300"
+          # 3. Entry HTML uploaded last with no-store so clients switch atomically to new hashed assets
+          aws s3 cp frontend/dist/index.html "s3://${SPA_BUCKET}/index.html" \
+            --cache-control "no-cache, no-store, must-revalidate"
+
+  smoke:
+    name: Post-Deploy Live Smoke Verification
+    needs: [backend, frontend]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      CF_URL: ${{ vars.CF_URL }}
+      EFFECTIVE_DESIRED_COUNT: ${{ needs.backend.outputs.effective_desired_count }}
+    steps:
+      - name: Run live smoke assertions against CloudFront (6 x 10s retries)
+        run: |
+          set -euo pipefail
+          BASE_URL="${CF_URL%/}"
+          if [ -z "${BASE_URL}" ]; then
+            echo "::error::Missing required GitHub Actions repository variable: CF_URL"
+            exit 1
+          fi
+
+          check_endpoint() {
+            local path="$1"
+            local expected_code="$2"
+            local expected_ctype="$3"
+            local expected_body_regex="${4:-}"
+            local body_file="${RUNNER_TEMP}/smoke-body.tmp"
+            local meta code ctype
+
+            for attempt in 1 2 3 4 5 6; do
+              meta=$(curl -sS --max-time 15 -o "${body_file}" -w "%{http_code}|%{content_type}" "${BASE_URL}${path}" || echo "000|")
+              code="${meta%%|*}"
+              ctype="${meta#*|}"
+
+              if [ "${code}" = "${expected_code}" ] && [[ "${ctype,,}" == *"${expected_ctype,,}"* ]]; then
+                if [ -z "${expected_body_regex}" ] || grep -Eq "${expected_body_regex}" "${body_file}"; then
+                  echo "PASS [${attempt}/6]: GET ${path} -> ${code} (${ctype})"
+                  rm -f "${body_file}"
+                  return 0
+                fi
+              fi
+
+              echo "RETRY [${attempt}/6]: GET ${path} -> got ${code} (${ctype}), expected ${expected_code} (${expected_ctype})"
+              if [ "${attempt}" -lt 6 ]; then
+                sleep 10
+              fi
+            done
+
+            echo "::error::Smoke check failed for GET ${path} after 6 attempts (last: ${code}, ${ctype})."
+            rm -f "${body_file}"
+            return 1
+          }
+
+          # Always verify SPA edge delivery and rewrite
+          check_endpoint "/courses" "200" "text/html"
+
+          if [ "${EFFECTIVE_DESIRED_COUNT:-0}" -eq 0 ]; then
+            echo "ECS effective desiredCount is 0; skipping backend API smoke checks."
+            exit 0
+          fi
+
+          check_endpoint "/api/health/ready" "200" "application/json" '"status":"ready".*"db":"connected"'
+          check_endpoint "/api/courses" "200" "application/json"
+          check_endpoint "/api/files/invalid-id" "400" "application/json"
+          check_endpoint "/api/files/000000000000000000000000" "404" "application/json"
+
+          echo "All 5 live smoke checks passed against ${BASE_URL}."

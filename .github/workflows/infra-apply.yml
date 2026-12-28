@@ -1,0 +1,172 @@
+name: Infra Apply
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Terraform operation to run against prod"
+        type: choice
+        required: true
+        options:
+          - apply
+          - destroy
+      ecs_min_capacity:
+        description: "Minimum ECS Fargate task count (0 during bootstrap/teardown, 1 when live)"
+        type: choice
+        required: true
+        options:
+          - "0"
+          - "1"
+
+permissions:
+  contents: read
+
+# Strictly separate from foundry-lms-deploy so pending production approvals never block app CD
+concurrency:
+  group: foundry-lms-infra
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    name: Terraform ${{ inputs.action }} (prod)
+    # Defense-in-depth alongside GitHub's production Environment branch restriction (main only)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      OIDC_INFRA_APPLY_ROLE_ARN: ${{ vars.OIDC_INFRA_APPLY_ROLE_ARN }}
+      TF_VAR_alert_email: ${{ vars.TF_VAR_alert_email }}
+      TF_VAR_ses_sender_identity: ${{ vars.TF_VAR_ses_sender_identity }}
+      TF_VAR_backend_image_tag: ${{ vars.TF_VAR_backend_image_tag }}
+      TF_ACTION: ${{ inputs.action }}
+      ECS_MIN_CAPACITY: ${{ inputs.ecs_min_capacity }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mask sensitive variables and validate inputs
+        run: |
+          set -euo pipefail
+          if [ -n "${TF_VAR_alert_email:-}" ]; then
+            echo "::add-mask::${TF_VAR_alert_email}"
+          fi
+          if [ -n "${TF_VAR_ses_sender_identity:-}" ]; then
+            echo "::add-mask::${TF_VAR_ses_sender_identity}"
+          fi
+
+          if [[ "${TF_ACTION}" != "apply" && "${TF_ACTION}" != "destroy" ]]; then
+            echo "::error::Invalid action input: must be 'apply' or 'destroy'."
+            exit 1
+          fi
+          if [[ "${ECS_MIN_CAPACITY}" != "0" && "${ECS_MIN_CAPACITY}" != "1" ]]; then
+            echo "::error::Invalid ecs_min_capacity input: must be '0' or '1'."
+            exit 1
+          fi
+
+          missing=()
+          for var_name in AWS_REGION TF_STATE_BUCKET OIDC_INFRA_APPLY_ROLE_ARN TF_VAR_alert_email TF_VAR_ses_sender_identity TF_VAR_backend_image_tag; do
+            if [ -z "${!var_name:-}" ]; then
+              missing+=("${var_name}")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions repository variable(s): ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Configure AWS credentials via GitHub OIDC (production infra-apply role)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.OIDC_INFRA_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-infra-apply
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - name: Initialize and validate prod remote backend
+        run: |
+          set -euo pipefail
+          terraform -chdir=infra/environments/prod init \
+            -input=false \
+            -backend-config="bucket=${TF_STATE_BUCKET}"
+          terraform -chdir=infra/environments/prod validate
+
+      - name: Execute Terraform apply (redacted plan)
+        if: inputs.action == 'apply'
+        run: |
+          set -euo pipefail
+          PLAN_FILE="${RUNNER_TEMP}/apply.tfplan"
+          PLAN_ERR="${RUNNER_TEMP}/apply-plan.err"
+          trap 'rm -f "${PLAN_FILE}" "${PLAN_ERR}"' EXIT
+
+          set +e
+          terraform -chdir=infra/environments/prod plan \
+            -input=false \
+            -no-color \
+            -var="ecs_min_capacity=${ECS_MIN_CAPACITY}" \
+            -out="${PLAN_FILE}" \
+            >/dev/null 2>"${PLAN_ERR}"
+          PLAN_EXIT=$?
+          set -e
+
+          if [ "${PLAN_EXIT}" -ne 0 ]; then
+            echo "::error::Terraform plan failed (exit ${PLAN_EXIT}). Redacted error headers:"
+            grep -E '^(Error:|  with |  on )' "${PLAN_ERR}" | head -n 40 || true
+            exit "${PLAN_EXIT}"
+          fi
+
+          SUMMARY_JSON=$(terraform -chdir=infra/environments/prod show -json "${PLAN_FILE}" | jq -c '{
+            add: ([.resource_changes[]? | select(.change.actions == ["create"])] | length),
+            change: ([.resource_changes[]? | select(.change.actions == ["update"])] | length),
+            replace: ([.resource_changes[]? | select(.change.actions == ["delete","create"] or .change.actions == ["create","delete"])] | length),
+            destroy: ([.resource_changes[]? | select(.change.actions == ["delete"])] | length)
+          }')
+          BASE_TD_CHANGED=$(terraform -chdir=infra/environments/prod show -json "${PLAN_FILE}" | jq -r '
+            [.resource_changes[]? | select(.address == "module.ecs.aws_ecs_task_definition.backend_base" and .change.actions != ["no-op"])] | length > 0
+          ')
+          echo "Planned counts -> ${SUMMARY_JSON}"
+
+          terraform -chdir=infra/environments/prod apply \
+            -input=false \
+            -auto-approve \
+            -no-color \
+            "${PLAN_FILE}"
+
+          CF_URL=$(terraform -chdir=infra/environments/prod output -raw cloudfront_url)
+          NAT_EIP=$(terraform -chdir=infra/environments/prod output -raw nat_eip_public_ip)
+          {
+            echo "### Terraform Apply Completed (\`ecs_min_capacity = ${ECS_MIN_CAPACITY}\`)"
+            echo "- **Planned counts:** \`${SUMMARY_JSON}\`"
+            echo "- **CloudFront URL:** \`${CF_URL}\`"
+            echo "- **NAT Gateway EIP (Atlas \`/32\`):** \`${NAT_EIP}/32\`"
+            if [ "${BASE_TD_CHANGED}" = "true" ]; then
+              echo ""
+              echo "> **Action Required:** \`foundry-lms-backend-base\` was updated. Because the ECS service ignores \`task_definition\` drift (two-family ownership), run **Deploy App** (\`workflow_dispatch\` on \`main\`) to roll out the new task-definition configuration to live ECS tasks."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Execute Terraform destroy
+        if: inputs.action == 'destroy'
+        run: |
+          set -euo pipefail
+          terraform -chdir=infra/environments/prod destroy \
+            -input=false \
+            -auto-approve \
+            -no-color \
+            -var="ecs_min_capacity=${ECS_MIN_CAPACITY}"
+          {
+            echo "### Terraform Destroy Completed (\`prod\`)"
+            echo "- Reminder: If VPC deletion reported \`DependencyViolation\` for \`CloudFront-VPCOrigins-Service-SG\`, wait 15–30 minutes and re-run \`destroy\`."
+          } >> "${GITHUB_STEP_SUMMARY}"
