@@ -5,6 +5,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AuthContext } from './AuthContext';
 import { authAPI, usersAPI } from '../services/api';
+import { disableGoogleAutoSelect } from '../services/googleIdentity';
 
 // Prefix for unsaved quiz draft entries in `sessionStorage`, cleared on account transitions.
 const QUIZ_DRAFT_PREFIX = 'foundry_quiz_draft_';
@@ -177,6 +178,7 @@ export const AuthProvider = ({ children }) => {
     // Snapshot token before clearing storage; `skipApi` allows local-only sign-out.
     const tokenSnapshot = localStorage.getItem('token');
     try {
+      disableGoogleAutoSelect();
       if (!options?.skipApi) {
         authAPI.logout(tokenSnapshot).catch(() => {});
       }

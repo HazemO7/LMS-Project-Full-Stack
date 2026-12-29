@@ -8,9 +8,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { UserPlus } from '@phosphor-icons/react';
 import { authAPI } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getPasswordRules } from '../utils/passwordRules';
 import { AuthShell } from '../components/AuthShell';
+import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { Button } from '../components/ui/button';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
@@ -25,6 +27,7 @@ import { PasswordStrengthMeter } from '../components/ui/PasswordStrengthMeter';
  */
 export const Register = () => {
   const navigate = useNavigate();
+  const { loginUser } = useAuth();
   const { t, tServer } = useLanguage();
   const {
     register,
@@ -58,6 +61,20 @@ export const Register = () => {
     }
   };
 
+  const handleGoogleCredential = async (credential) => {
+    setError('');
+    setLoading(true);
+    try {
+      const res = await authAPI.googleLogin(credential);
+      loginUser(res.token);
+      navigate('/courses', { replace: true });
+    } catch (err) {
+      setError(err.message || 'Google sign-in failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <AuthShell
       title={t('register.title')}
@@ -83,6 +100,14 @@ export const Register = () => {
           }}
         />
       </div>
+
+      <GoogleSignInButton
+        mode="signup"
+        showDivider
+        disabled={loading}
+        onCredential={handleGoogleCredential}
+        onError={setError}
+      />
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <div>

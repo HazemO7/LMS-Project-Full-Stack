@@ -100,11 +100,60 @@ const jsonOptions = (method, body, extra = {}) => ({
  * Authentication and password management endpoints.
  * Credential-bearing calls pass `credentials: 'include'` so the server can clear/update cookies.
  */
+const DISABLED_AUTH_PROVIDERS = { google: { enabled: false, clientId: null } };
+let cachedProvidersPromise = null;
+
+const normalizeProvidersResponse = (payload) => {
+  const clientId = typeof payload?.google?.clientId === 'string'
+    ? payload.google.clientId.trim()
+    : '';
+  return {
+    google: {
+      enabled: Boolean(payload?.google?.enabled && clientId),
+      clientId: clientId || null,
+    },
+  };
+};
+
 export const authAPI = {
+  getProviders: (options = {}) => {
+    if (!options?.force && cachedProvidersPromise) {
+      return cachedProvidersPromise;
+    }
+    const requestPromise = customFetch(`${BASE_URL}/auth/providers`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    })
+      .then(async (res) => {
+        if (!res.ok) throw await parseError(res, 'Failed to load auth providers');
+        return normalizeProvidersResponse(await res.json());
+      })
+      .catch(() => {
+        // Do not permanently cache transient failures so later visits can retry.
+        if (cachedProvidersPromise === requestPromise) {
+          cachedProvidersPromise = null;
+        }
+        return DISABLED_AUTH_PROVIDERS;
+      });
+    cachedProvidersPromise = requestPromise;
+    return requestPromise;
+  },
   login: (credentials) => {
     uploadClient.resetUploadConfigCache();
     return requestJson('/auth/login', jsonOptions('POST', credentials, { credentials: 'include' }), 'Login failed');
   },
+  googleLogin: (credential) => {
+    uploadClient.resetUploadConfigCache();
+    return requestJson(
+      '/auth/google',
+      jsonOptions('POST', { credential }, { credentials: 'include' }),
+      'Google sign-in failed'
+    );
+  },
+  linkGoogle: (credential) =>
+    requestJson('/auth/google/link', jsonOptions('POST', { credential }), 'Failed to link Google account'),
+  unlinkGoogle: () =>
+    requestJson('/auth/google/link', jsonOptions('DELETE'), 'Failed to unlink Google account'),
   register: (userData) =>
     requestJson('/auth/register', jsonOptions('POST', userData), 'Registration failed'),
   logout: async (tokenOverride) => {

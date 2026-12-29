@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { authAPI } from '../services/api';
 import { AuthShell } from '../components/AuthShell';
+import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { Button } from '../components/ui/button';
 import { FormErrorSummary } from '../components/ui/FormErrorSummary';
@@ -119,6 +120,24 @@ export const Login = () => {
     }
   };
 
+  const handleGoogleCredential = async (credential) => {
+    setError('');
+    setRemainingAttempts(null);
+    setLoading(true);
+    try {
+      const res = await authAPI.googleLogin(credential);
+      loginUser(res.token);
+      navigate(fromPath, { replace: true });
+    } catch (err) {
+      setError(err.message || 'Google sign-in failed');
+      if (err.status === 423 && err.lockedUntil) {
+        setLockedUntil(err.lockedUntil);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <AuthShell
       title={t('login.title')}
@@ -172,6 +191,14 @@ export const Login = () => {
           fieldMap={{ email: 'login-email', password: 'login-password' }}
         />
       </div>
+
+      <GoogleSignInButton
+        mode="signin"
+        showDivider
+        disabled={loading || Boolean(lockedUntil)}
+        onCredential={handleGoogleCredential}
+        onError={setError}
+      />
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <div>
