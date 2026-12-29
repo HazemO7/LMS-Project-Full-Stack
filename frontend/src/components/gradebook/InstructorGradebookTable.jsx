@@ -233,7 +233,7 @@ const AssessmentColumnHeader = ({ item, typeLabel, typeVariant, maxPoints }) => 
     </Badge>
     <span
       dir="auto"
-      className="mt-1 block truncate text-xs font-semibold text-ink ltr:text-left rtl:text-right"
+      className="mt-1 block truncate text-xs font-semibold text-ink text-start"
       title={item.title}
     >
       {item.title}
@@ -253,7 +253,7 @@ const StudentStickyCell = ({ student, t }) => {
         <div className="flex flex-wrap items-center gap-1.5">
           <span
             dir="auto"
-            className="min-w-0 max-w-full truncate font-semibold text-ink ltr:text-left rtl:text-right"
+            className="min-w-0 max-w-full truncate font-semibold text-ink text-start"
             title={studentName}
           >
             {studentName}

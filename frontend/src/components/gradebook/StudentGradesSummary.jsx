@@ -213,7 +213,7 @@ const AssessmentRowButton = ({ row, isQuiz, onSelect, formatCount, t }) => (
       <div className="min-w-0 text-start">
         <span
           dir="auto"
-          className="block truncate text-sm font-semibold text-ink ltr:text-left rtl:text-right"
+          className="block truncate text-sm font-semibold text-ink text-start"
         >
           {row.title}
         </span>

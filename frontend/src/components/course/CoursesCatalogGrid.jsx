@@ -236,7 +236,7 @@ const CourseCatalogCard = ({
   const overlayBadge = (
     <Badge
       variant="default"
-      className="relative z-10 border-white/70 bg-surface/95 font-mono-tabular text-ink shadow-xs backdrop-blur-xs"
+      className="relative z-10 border-white/70 bg-surface/95 tabular-nums text-ink shadow-xs backdrop-blur-xs"
     >
       {formatCount(moduleCount, 'module')}
     </Badge>

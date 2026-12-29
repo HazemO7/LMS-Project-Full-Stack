@@ -117,7 +117,7 @@ const SubmissionRowButton = ({ sub, isSelected, maxPoints, onSelect, lang, t }) 
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <p dir="auto" className="truncate text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+            <p dir="auto" className="truncate text-sm font-semibold text-ink text-start">
               {studentName}
             </p>
             {sub.student?.email && (

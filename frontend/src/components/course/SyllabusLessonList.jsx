@@ -67,7 +67,7 @@ const LessonListItem = ({ lessonObj, selectedLessonId, isLessonCompleted, onSele
         <div className="min-w-0 flex-1 text-start">
           <p
             dir="auto"
-            className={`text-sm leading-snug ltr:text-left rtl:text-right ${active ? 'font-semibold text-valley-ink' : 'font-medium text-ink'}`}
+            className={`text-sm leading-snug text-start ${active ? 'font-semibold text-valley-ink' : 'font-medium text-ink'}`}
           >
             {lessonObj.title}
           </p>

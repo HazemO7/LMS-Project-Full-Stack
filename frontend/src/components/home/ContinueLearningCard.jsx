@@ -149,7 +149,7 @@ const ContinueSectionHeader = ({ enrolledCount, t }) => (
 const ContinueCourseMeta = ({ moduleCount, instructorName, formatCount, t }) => (
   <div className="flex flex-wrap items-center gap-2">
     <Badge variant="cobalt">{t('courses.continueLearning')}</Badge>
-    <span className="font-mono-tabular text-xs font-medium text-ink-muted">
+    <span className="tabular-nums text-xs font-medium text-ink-muted">
       {formatCount(moduleCount, 'module')}
     </span>
     {instructorName && (

@@ -78,7 +78,7 @@ const SyllabusModuleRow = ({ mod, index, formatCount }) => (
       <span className="font-mono-tabular text-xs font-semibold text-ink-muted">
         {index + 1}.
       </span>
-      <span dir="auto" className="truncate text-sm font-medium text-ink ltr:text-left rtl:text-right">
+      <span dir="auto" className="truncate text-sm font-medium text-ink text-start">
         {mod.title}
       </span>
     </span>

@@ -224,9 +224,9 @@ export const handleSavedAssessment = ({
  */
 export const getWorkspacePanelClass = (focusMode, isFullWidth = false) => {
   if (isFullWidth) {
-    return 'overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] w-full lg:col-span-12';
+    return 'overflow-clip rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] w-full lg:col-span-12';
   }
-  return `overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] ${
+  return `overflow-clip rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] ${
     focusMode ? 'mx-auto w-full max-w-4xl lg:col-span-12' : 'lg:col-span-8'
   }`;
 };

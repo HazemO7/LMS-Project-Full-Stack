@@ -148,12 +148,12 @@ export const AdminUserRow = ({ user, nowMs, currentUserId, isSuperAdmin, actions
   return (
     <tr className="transition-colors hover:bg-elevated/65">
       <td className="px-4 py-3 text-start">
-        <p dir="auto" className="font-semibold text-ink ltr:text-left rtl:text-right">{user.name}</p>
+        <p dir="auto" className="font-semibold text-ink text-start">{user.name}</p>
         <p className="text-xs text-ink-muted">
           <bdi dir="ltr" className="font-mono-tabular">{user.email}</bdi>
         </p>
         {user.specialty && (
-          <p dir="auto" className="mt-0.5 text-xs text-valley-ink ltr:text-left rtl:text-right">
+          <p dir="auto" className="mt-0.5 text-xs text-valley-ink text-start">
             {user.specialty}
           </p>
         )}
@@ -201,12 +201,12 @@ export const AdminUserCard = ({ user, nowMs, currentUserId, isSuperAdmin, action
     <li className="space-y-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 text-start">
-          <p dir="auto" className="font-semibold text-ink ltr:text-left rtl:text-right">{user.name}</p>
+          <p dir="auto" className="font-semibold text-ink text-start">{user.name}</p>
           <p className="truncate text-xs text-ink-muted">
             <bdi dir="ltr" className="font-mono-tabular">{user.email}</bdi>
           </p>
           {user.specialty && (
-            <p dir="auto" className="mt-0.5 text-xs text-valley-ink ltr:text-left rtl:text-right">
+            <p dir="auto" className="mt-0.5 text-xs text-valley-ink text-start">
               {user.specialty}
             </p>
           )}
