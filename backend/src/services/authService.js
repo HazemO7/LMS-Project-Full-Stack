@@ -143,8 +143,8 @@ const findUserByNormalizedEmail = async (UserModel, rawEmail) => {
  * @returns {string|null} Signed JWT string, or `null` when `JWT_SECRET` is not configured.
  */
 const issueAuthToken = (user) => {
-    const secret = String(process.env.JWT_SECRET || '').trim();
-    if (!secret) return null;
+    const rawSecret = process.env.JWT_SECRET;
+    if (!String(rawSecret || '').trim()) return null;
     return jwt.sign(
         {
             id: user._id,
@@ -152,7 +152,7 @@ const issueAuthToken = (user) => {
             // Bound to user.tokenVersion so logout/password changes revoke issued tokens immediately.
             tokenVersion: user.tokenVersion ?? 0,
         },
-        secret,
+        rawSecret,
         { expiresIn: '1d' }
     );
 };
