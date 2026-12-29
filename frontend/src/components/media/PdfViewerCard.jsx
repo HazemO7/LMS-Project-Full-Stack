@@ -58,7 +58,7 @@ const PdfCardHeader = ({
         <FilePdf size={20} weight="duotone" aria-hidden="true" />
       </div>
       <div className="min-w-0 text-start">
-        <p dir="auto" className="truncate text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+        <p dir="auto" className="truncate text-sm font-semibold text-ink text-start">
           {file.originalName || t('media.pdfUntitled')}
         </p>
         <p className="font-mono-tabular text-xs text-ink-muted">

@@ -89,10 +89,10 @@ const CourseProgressCard = ({ summary, t }) => {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
           <span className="text-ink">
-            {t('player.progressLabel')}{' '}
-            <span dir="ltr" className="font-mono-tabular text-ink-secondary">
-              — {summary.completed}/{summary.total} ({summary.percentage}%)
-            </span>
+            {t('player.progressLabel')} —{' '}
+            <bdi dir="ltr" className="font-mono-tabular text-ink-secondary">
+              {summary.completed}/{summary.total} ({summary.percentage}%)
+            </bdi>
           </span>
           <span
             dir="ltr"

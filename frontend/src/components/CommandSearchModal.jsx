@@ -158,7 +158,7 @@ const CommandCourseRow = ({ course, active, onHover, onSelect, formatCount }) =>
       <span className="flex min-w-0 items-center gap-2.5">
         <BookOpen size={16} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
         <span className="min-w-0">
-          <span dir="auto" className="block truncate text-sm font-semibold ltr:text-left rtl:text-right">
+          <span dir="auto" className="block truncate text-sm font-semibold text-start">
             {course.title}
           </span>
           {course.instructor?.name && (
@@ -169,7 +169,7 @@ const CommandCourseRow = ({ course, active, onHover, onSelect, formatCount }) =>
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
-        <Badge variant={active ? 'cobalt' : 'default'} className="font-mono-tabular">
+        <Badge variant={active ? 'cobalt' : 'default'} className="tabular-nums">
           {formatCount(moduleCount, 'module')}
         </Badge>
         <ArrowRight size={14} aria-hidden="true" className="text-ink-muted rtl:rotate-180" />

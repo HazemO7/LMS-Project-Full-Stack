@@ -229,7 +229,7 @@ export const SelectedStudentHeader = ({ submission, lang, t }) => {
           <User size={18} aria-hidden="true" />
         </div>
         <div className="text-start">
-          <h4 dir="auto" className="font-display text-base font-semibold text-ink ltr:text-left rtl:text-right">
+          <h4 dir="auto" className="font-display text-base font-semibold text-ink text-start">
             {studentName}
           </h4>
           {submission.student?.email && (

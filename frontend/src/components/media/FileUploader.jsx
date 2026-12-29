@@ -127,7 +127,7 @@ const UploadedAssetRow = ({
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <AssetRowThumbnail asset={asset} sessionReady={sessionReady} />
         <div className="min-w-0 text-start">
-          <p dir="auto" className="truncate text-xs font-semibold text-ink ltr:text-left rtl:text-right">
+          <p dir="auto" className="truncate text-xs font-semibold text-ink text-start">
             {displayName}
           </p>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">

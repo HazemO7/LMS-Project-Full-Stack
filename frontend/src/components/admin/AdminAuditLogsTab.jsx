@@ -35,7 +35,7 @@ const AdminAuditRow = ({ log, isExpanded, onToggleDetails, t }) => {
         <bdi dir="auto">{new Date(log.createdAt).toLocaleString()}</bdi>
       </td>
       <td className="px-4 py-3 align-top text-start">
-        <span dir="auto" className="block font-semibold text-ink ltr:text-left rtl:text-right">
+        <span dir="auto" className="block font-semibold text-ink text-start">
           {log.actor?.name || t('admin.deletedActor')}
         </span>
         {log.actor?.email && (
@@ -92,7 +92,7 @@ const AdminAuditCard = ({ log, isExpanded, onToggleDetails, t }) => {
         </span>
       </div>
       <div className="text-start">
-        <p dir="auto" className="font-semibold text-ink ltr:text-left rtl:text-right">
+        <p dir="auto" className="font-semibold text-ink text-start">
           {log.actor?.name || t('admin.deletedActor')}
         </p>
         {log.actor?.email && (

@@ -104,7 +104,7 @@ const CoverPreviewCard = ({ previewUrl, fileName, loading, onRemove, t }) => (
       className="h-44 w-full object-cover"
     />
     <div className="flex items-center justify-between gap-2 border-t border-mountain bg-surface px-3 py-2">
-      <span dir="auto" className="truncate text-xs font-medium text-ink ltr:text-left rtl:text-right">
+      <span dir="auto" className="truncate text-xs font-medium text-ink text-start">
         {fileName}
       </span>
       <Button

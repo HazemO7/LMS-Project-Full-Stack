@@ -56,7 +56,7 @@ const AssessmentRowButton = ({ active, onClick, icon, title, meta }) => {
       >
         {icon}
         <div className="min-w-0 flex-1 text-start">
-          <p dir="auto" className={`text-sm leading-snug ltr:text-left rtl:text-right ${titleStyle}`}>
+          <p dir="auto" className={`text-sm leading-snug text-start ${titleStyle}`}>
             {title}
           </p>
           <div className={`mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums ${metaStyle}`}>
