@@ -30,6 +30,10 @@ const INCORRECT_CURRENT_PASSWORD_RESPONSE = {
     status: 401,
     body: { message: 'Incorrect current password.' },
 };
+const NO_LOCAL_PASSWORD_RESPONSE = {
+    status: 400,
+    body: { message: 'This account does not have a local password. Use Forgot Password to set one.' },
+};
 const SAME_PASSWORD_RESPONSE = {
     status: 400,
     body: { message: 'New password cannot be the same as the current password.' },
@@ -104,6 +108,9 @@ const verifyAndBuildPasswordFields = async (userId, currentPassword, newPassword
     const userDoc = await User.findById(userId).select('password tokenVersion');
     if (!userDoc) return { error: { status: 404, body: { message: 'User not found' } } };
 
+    if (!userDoc.password) {
+        return { error: NO_LOCAL_PASSWORD_RESPONSE };
+    }
     if (!(await bcrypt.compare(currentPassword, userDoc.password))) {
         return { error: INCORRECT_CURRENT_PASSWORD_RESPONSE };
     }
@@ -198,7 +205,7 @@ const updateMe = async (req, res) => {
             return res.status(CONCURRENT_PASSWORD_RESPONSE.status).json(CONCURRENT_PASSWORD_RESPONSE.body);
         }
 
-        return res.status(200).json({ status: "success", data: updatedUser });
+        return res.status(200).json({ status: "success", data: sanitizeUser(updatedUser) });
     } catch (error) {
         logger.error("Failed to update profile", { error: error.message, userId: req.user?._id, requestId: req.id });
         return res.status(500).json({ message: "Failed to update profile" });

@@ -14,8 +14,8 @@ const { deleteUserAssessments } = require("./assessmentCleanupService");
 const logger = require("../utils/logger");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
-// Exclude password hash, session epoch, and reset-token fields from all API projections.
-const USER_SAFE_PROJECTION = "-password -tokenVersion -resetPasswordToken -resetPasswordExpire -resetPasswordTokenCreatedAt";
+// Exclude password hash, provider identifier, session epoch, and reset-token fields from all API projections.
+const USER_SAFE_PROJECTION = "-password -googleId -tokenVersion -resetPasswordToken -resetPasswordExpire -resetPasswordTokenCreatedAt";
 const PRIVILEGED_ROLES = new Set(["admin", "super_admin"]);
 const COURSE_OWNER_ROLES = new Set(["instructor", "admin", "super_admin"]);
 const SETTINGS_KEYS = ["allowPublicRegistration", "maxVideoSizeMB", "maxDocumentSizeMB", "maxImageSizeMB"];
@@ -79,11 +79,26 @@ const parsePagination = (query, defaultLimit = 10) => {
  */
 const sanitizeUser = (userDoc) => {
     const obj = userDoc.toObject ? userDoc.toObject() : { ...userDoc };
+    const authProviders = Array.isArray(obj.authProviders) && obj.authProviders.length > 0
+        ? [...obj.authProviders]
+        : ["local"];
+    const hasPassword = obj.password !== undefined
+        ? Boolean(obj.password)
+        : authProviders.includes("local");
+    const hasGoogleLinked = obj.googleId !== undefined
+        ? Boolean(obj.googleId)
+        : authProviders.includes("google");
+
     delete obj.password;
+    delete obj.googleId;
     delete obj.tokenVersion;
     delete obj.resetPasswordToken;
     delete obj.resetPasswordExpire;
     delete obj.resetPasswordTokenCreatedAt;
+
+    obj.authProviders = authProviders;
+    obj.hasPassword = hasPassword;
+    obj.hasGoogleLinked = hasGoogleLinked;
     return obj;
 };
 

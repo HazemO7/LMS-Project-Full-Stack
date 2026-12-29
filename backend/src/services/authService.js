@@ -103,6 +103,9 @@ const replaceUserPassword = async ({ User, user, newPasswordHash, extraFilter = 
             passwordChangedAt: new Date(),
             mustChangePassword: false,
         },
+        $addToSet: {
+            authProviders: 'local',
+        },
         $inc: { tokenVersion: 1 },
     };
     if (clearReset) {
@@ -113,6 +116,45 @@ const replaceUserPassword = async ({ User, user, newPasswordHash, extraFilter = 
         };
     }
     return User.findOneAndUpdate(filter, update, { returnDocument: 'after' });
+};
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Looks up a user by exact lowercased email first, falling back to a case-insensitive
+ * anchored regex match for legacy mixed-case email records.
+ * @param {Object} UserModel - Mongoose User model.
+ * @param {string} rawEmail - Raw email address from request input.
+ * @returns {Promise<Object|null>} Matching User document or null.
+ */
+const findUserByNormalizedEmail = async (UserModel, rawEmail) => {
+    const normalizedEmail = String(rawEmail || '').trim().toLowerCase();
+    if (!normalizedEmail) return null;
+    const exact = await UserModel.findOne({ email: normalizedEmail });
+    if (exact) return exact;
+    return UserModel.findOne({
+        email: { $regex: `^${escapeRegex(normalizedEmail)}$`, $options: 'i' },
+    });
+};
+
+/**
+ * Signs a 1-day Bearer JWT embedding the user ID, role, and monotonic `tokenVersion`.
+ * @param {Object} user - User document providing `_id`, `role`, and optional `tokenVersion`.
+ * @returns {string|null} Signed JWT string, or `null` when `JWT_SECRET` is not configured.
+ */
+const issueAuthToken = (user) => {
+    const rawSecret = process.env.JWT_SECRET;
+    if (!String(rawSecret || '').trim()) return null;
+    return jwt.sign(
+        {
+            id: user._id,
+            role: user.role,
+            // Bound to user.tokenVersion so logout/password changes revoke issued tokens immediately.
+            tokenVersion: user.tokenVersion ?? 0,
+        },
+        rawSecret,
+        { expiresIn: '1d' }
+    );
 };
 
 const extractBearerToken = (req) => {
@@ -166,5 +208,7 @@ module.exports = {
     clearMediaCookie,
     buildTokenVersionFilter,
     replaceUserPassword,
+    findUserByNormalizedEmail,
+    issueAuthToken,
     revokeBearerSessionOnLogout,
 };
