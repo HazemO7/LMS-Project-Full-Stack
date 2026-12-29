@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle, Funnel } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Pagination } from '../ui/Pagination';
@@ -105,7 +106,7 @@ const GradeDeepLink = ({ item, mobile = false, t }) => {
   return (
     <Button
       asChild
-      variant="secondary"
+      variant="accent"
       size={mobile ? 'default' : 'sm'}
       className={mobile ? 'w-full justify-center' : ''}
     >
@@ -121,12 +122,12 @@ const InboxSkeleton = ({ t }) => (
   <div role="status" aria-busy="true" aria-label={t('common.loading')} className="min-h-[188px]">
     <div className="hidden overflow-x-auto md:block">
       <table className="w-full border-collapse text-start text-sm">
-        <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
+        <thead className="border-b border-mountain bg-recessed/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
           <tr>
-            <th className="py-3 ps-4 pe-3 text-start">{t('instructor.colStudent')}</th>
+            <th className="py-3 ps-5 pe-3 text-start">{t('instructor.colStudent')}</th>
             <th className="px-3 py-3 text-start">{t('instructor.colCourseAssignment')}</th>
             <th className="px-3 py-3 text-start">{t('instructor.colSubmitted')}</th>
-            <th className="py-3 ps-3 pe-4 text-end">{t('instructor.colAction')}</th>
+            <th className="py-3 ps-3 pe-5 text-end">{t('instructor.colAction')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-mountain">
@@ -211,27 +212,27 @@ const InboxContent = ({ loading, error, items, hasCourseFilter, onRetry, onClear
     <>
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full border-collapse text-start text-sm">
-          <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
+          <thead className="border-b border-mountain bg-recessed/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
             <tr>
-              <th className="py-3 ps-4 pe-3 text-start">{t('instructor.colStudent')}</th>
+              <th className="py-3 ps-5 pe-3 text-start">{t('instructor.colStudent')}</th>
               <th className="px-3 py-3 text-start">{t('instructor.colCourseAssignment')}</th>
               <th className="px-3 py-3 text-start">{t('instructor.colSubmitted')}</th>
-              <th className="py-3 ps-3 pe-4 text-end">{t('instructor.colAction')}</th>
+              <th className="py-3 ps-3 pe-5 text-end">{t('instructor.colAction')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-mountain">
             {items.map((item) => (
-              <tr key={item.submissionId} className="transition-colors hover:bg-elevated/65">
-                <td className="py-3.5 ps-4 pe-3 align-top">
+              <tr key={item.submissionId} className="transition-colors hover:bg-recessed/40 dark:hover:bg-elevated/60">
+                <td className="py-4 ps-5 pe-3 align-top">
                   <StudentIdentity student={item.student} t={t} />
                 </td>
-                <td className="px-3 py-3.5 align-top">
+                <td className="px-3 py-4 align-top">
                   <CourseAssignmentInfo item={item} t={t} />
                 </td>
-                <td className="px-3 py-3.5 align-top">
+                <td className="px-3 py-4 align-top">
                   <SubmittedInfo item={item} lang={lang} t={t} />
                 </td>
-                <td className="py-3.5 ps-3 pe-4 text-end align-middle">
+                <td className="py-4 ps-3 pe-5 text-end align-middle">
                   <GradeDeepLink item={item} t={t} />
                 </td>
               </tr>
@@ -296,39 +297,40 @@ export const PendingGradingInbox = ({
 
   return (
     <section aria-labelledby="studio-inbox-heading" className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="text-start">
-          <h2 id="studio-inbox-heading" className="font-display text-xl font-bold text-ink">
-            {t('instructor.inboxHeading')}
-          </h2>
-          <p className="mt-0.5 text-sm text-ink-secondary">{t('instructor.inboxSubtitle')}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <label
-            htmlFor="studio-inbox-course-filter"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary"
-          >
-            <Funnel size={14} weight="duotone" aria-hidden="true" className="text-ink-muted" />
-            <span>{t('instructor.inboxCourseFilterLabel')}</span>
-          </label>
-          <select
-            id="studio-inbox-course-filter"
-            value={courseFilter}
-            onChange={(e) => onCourseFilterChange(e.target.value)}
-            className="min-h-11 max-w-[16rem] rounded-sm border border-strong bg-surface py-1.5 ps-3 pe-8 text-xs font-medium text-ink transition-colors focus-visible:border-cobalt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/20"
-          >
-            <option value="">{t('instructor.inboxAllCourses')}</option>
-            {courseOptions.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.title}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
       <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+        <div className="flex flex-col justify-between gap-4 border-b border-mountain px-5 py-4 sm:flex-row sm:items-center">
+          <div className="text-start">
+            <h2 id="studio-inbox-heading" className="font-display text-lg font-bold text-ink">
+              {t('instructor.inboxHeading')}
+            </h2>
+            <p className="mt-0.5 text-sm text-ink-secondary">{t('instructor.inboxSubtitle')}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="studio-inbox-course-filter"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary"
+            >
+              <Funnel size={14} weight="duotone" aria-hidden="true" className="text-ink-muted" />
+              <span>{t('instructor.inboxCourseFilterLabel')}</span>
+            </label>
+            <Select
+              size="sm"
+              id="studio-inbox-course-filter"
+              value={courseFilter}
+              onChange={(e) => onCourseFilterChange(e.target.value)}
+              className="ps-3 pe-8 font-medium sm:w-auto sm:max-w-[16rem]"
+            >
+              <option value="">{t('instructor.inboxAllCourses')}</option>
+              {courseOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.title}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+
         <InboxContent
           loading={loading}
           error={error}

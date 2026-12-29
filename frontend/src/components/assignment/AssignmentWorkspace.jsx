@@ -44,7 +44,7 @@ const AssignmentHeader = ({ assignment, moduleTitle, canManage, onEdit, onDelete
   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-mountain pb-5">
     <div className="min-w-0 flex-1 text-start">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="valley" dir="auto">
+        <Badge variant="cobalt" dir="auto">
           {moduleTitle || t('quiz.courseFinalTitle')}
         </Badge>
         {canManage && (
@@ -55,7 +55,7 @@ const AssignmentHeader = ({ assignment, moduleTitle, canManage, onEdit, onDelete
       </div>
       <h2
         dir="auto"
-        className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right"
+        className="mt-2 text-start font-display text-2xl font-bold tracking-tight text-ink"
       >
         {assignment.title}
       </h2>
@@ -88,7 +88,7 @@ const DueDateMetadataPills = ({ assignment, lang, t }) => {
   return (
     <>
       <span className="inline-flex items-center gap-1.5 rounded-xs border border-mountain bg-recessed px-3 py-1.5 font-medium tabular-nums text-ink-secondary">
-        <CalendarBlank size={14} aria-hidden="true" className="text-valley-ink" />
+        <CalendarBlank size={14} aria-hidden="true" className="text-cobalt-ink" />
         {dueDateText ? t('assignment.dueLabel', { date: dueDateText }) : t('assignment.noDueDate')}
       </span>
       {pastDue && (
@@ -114,7 +114,7 @@ const AssignmentMetadataStrip = ({ assignment, canManage, formatCount, lang, t }
     </span>
     <DueDateMetadataPills assignment={assignment} lang={lang} t={t} />
     {canManage && (
-      <span className="rounded-xs border border-valley-line bg-valley px-3 py-1.5 font-medium tabular-nums text-valley-ink">
+      <span className="rounded-xs border border-valley-line bg-cobalt-soft px-3 py-1.5 font-medium tabular-nums text-cobalt-ink">
         {t('assignment.staffCountsBadge', {
           total: assignment.submissionCount ?? 0,
           pending: assignment.pendingGradingCount ?? 0,
@@ -167,13 +167,14 @@ const AssignmentRolePanel = ({
 };
 
 const AssignmentNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) => (
-  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-mountain pt-6">
+  <div className="mt-8 flex flex-col-reverse gap-3 border-t border-mountain pt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
     <div className="flex items-center gap-2">
       <Button
         type="button"
         variant="outline"
         disabled={!prevItem}
         onClick={() => prevItem && onSelectItem(prevItem.type, prevItem.id, true)}
+        className="flex-1 justify-center sm:flex-initial"
       >
         <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
         {t('player.prevLesson')}
@@ -183,6 +184,7 @@ const AssignmentNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) => 
         variant="outline"
         disabled={!nextItem}
         onClick={() => nextItem && onSelectItem(nextItem.type, nextItem.id, true)}
+        className="flex-1 justify-center sm:flex-initial"
       >
         {t('player.nextLesson')}
         <ArrowRight size={15} aria-hidden="true" className="rtl:rotate-180" />

@@ -42,33 +42,37 @@ import {
  * @param {Function} props.t - Translation function.
  * @returns {JSX.Element} Admin console header section.
  */
-const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, t }) => {
+const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, tabs, activeTab, onSelectTab, t }) => {
   const roleKey = callerRole || 'admin';
   return (
-    <section className="cobalt-band border-b border-cobalt-deep/25">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm border border-white/25 bg-white/15 text-white">
-            <ShieldCheck size={26} weight="duotone" aria-hidden="true" />
-          </div>
-          <div className="text-start">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                {t('admin.title')}
-              </h1>
-              <Badge className={cn('border-0 shadow-xs ring-1', getRoleBadgeClass(roleKey))}>
-                {t(`role.${roleKey}`)}
-              </Badge>
+    <section className="border-b border-mountain bg-surface">
+      <div className="mx-auto max-w-7xl px-4 pt-7 sm:px-6 lg:px-8">
+        <div className="flex flex-col justify-between gap-4 pb-6 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3.5 sm:items-center">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
+              <ShieldCheck size={24} weight="duotone" aria-hidden="true" />
             </div>
-            <p className="mt-1 text-sm text-blue-100">
-              {isSuperAdmin ? t('admin.superSubtitle') : t('admin.adminSubtitle')}
-            </p>
+            <div className="min-w-0 text-start">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                  {t('admin.title')}
+                </h1>
+                <Badge className={cn('border-0 ring-1', getRoleBadgeClass(roleKey))}>
+                  {t(`role.${roleKey}`)}
+                </Badge>
+              </div>
+              <p className="mt-1 max-w-3xl text-sm text-ink-secondary">
+                {isSuperAdmin ? t('admin.superSubtitle') : t('admin.adminSubtitle')}
+              </p>
+            </div>
           </div>
+          <Button type="button" variant="default" onClick={onAddStaff} className="w-full shrink-0 sm:w-auto">
+            <UserPlus size={17} weight="bold" aria-hidden="true" />
+            {t('admin.addInstructorCta')}
+          </Button>
         </div>
-        <Button type="button" variant="accent" onClick={onAddStaff} className="focus-visible:outline-white">
-          <UserPlus size={17} weight="bold" aria-hidden="true" />
-          {t('admin.addInstructorCta')}
-        </Button>
+
+        <AdminTabBar tabs={tabs} activeTab={activeTab} onSelectTab={onSelectTab} t={t} />
       </div>
     </section>
   );
@@ -80,10 +84,10 @@ const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, t }) => {
  * @param {string} key - Keyboard event key name.
  * @param {number} idx - Currently focused tab index.
  * @param {number} count - Total visible tabs.
+ * @param {boolean} isRtl - Whether active UI direction is RTL.
  * @returns {number} Target tab index, or `-1` for unhandled keys.
  */
-const getNextTabIndex = (key, idx, count) => {
-  const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+const getNextTabIndex = (key, idx, count, isRtl) => {
   const forwardKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
   const backwardKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
   if (key === forwardKey) return (idx + 1) % count;
@@ -103,8 +107,9 @@ const getNextTabIndex = (key, idx, count) => {
  * @returns {JSX.Element} Admin tab bar.
  */
 const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
+  const { isRtl } = useLanguage();
   const handleTabKeyDown = (e, idx) => {
-    const nextIdx = getNextTabIndex(e.key, idx, tabs.length);
+    const nextIdx = getNextTabIndex(e.key, idx, tabs.length, isRtl);
     if (nextIdx < 0) return;
     e.preventDefault();
     const nextTab = tabs[nextIdx];
@@ -116,14 +121,14 @@ const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
     <div
       role="tablist"
       aria-label={t('admin.tabsAria')}
-      className="mb-6 flex flex-nowrap gap-1 overflow-x-auto rounded-sm border border-mountain bg-recessed p-1 sm:flex-wrap"
+      className="-mb-px flex flex-nowrap gap-1 overflow-x-auto sm:gap-2"
     >
       {tabs.map((tab, idx) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;
         const tabStyle = active
-          ? 'bg-surface text-cobalt-ink ring-1 ring-mountain shadow-[0_1px_3px_rgba(15,23,42,0.10)] dark:bg-elevated dark:text-cobalt-ink'
-          : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
+          ? 'border-cobalt text-cobalt-ink'
+          : 'border-transparent text-ink-secondary hover:border-mountain hover:text-ink';
         return (
           <button
             key={tab.id}
@@ -135,7 +140,7 @@ const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
             tabIndex={active ? 0 : -1}
             onClick={() => onSelectTab(tab.id)}
             onKeyDown={(e) => handleTabKeyDown(e, idx)}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xs px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${tabStyle}`}
+            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cobalt sm:px-4 ${tabStyle}`}
           >
             <Icon size={16} weight={active ? 'fill' : 'duotone'} aria-hidden="true" />
             {tab.label}
@@ -462,9 +467,16 @@ export const AdminDashboard = () => {
 
   return (
     <div>
-      <AdminHeroHeader callerRole={currentUser?.role} isSuperAdmin={isSuperAdmin} onAddStaff={handlers.openCreateStaff} t={t} />
+      <AdminHeroHeader
+        callerRole={currentUser?.role}
+        isSuperAdmin={isSuperAdmin}
+        onAddStaff={handlers.openCreateStaff}
+        tabs={getAdminTabs(isSuperAdmin, t)}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        t={t}
+      />
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <AdminTabBar tabs={getAdminTabs(isSuperAdmin, t)} activeTab={activeTab} onSelectTab={setActiveTab} t={t} />
         {error && <AlertBanner variant="error" className="mb-6" onDismiss={() => setError('')}>{tServer(error)}</AlertBanner>}
         {successMsg && <AlertBanner variant="success" className="mb-6" onDismiss={() => setSuccessMsg('')}>{successMsg}</AlertBanner>}
         <div role="tabpanel" id={`admin-panel-${activeTab}`} aria-labelledby={`admin-tab-${activeTab}`}>

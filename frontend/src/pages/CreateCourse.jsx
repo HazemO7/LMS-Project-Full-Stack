@@ -17,19 +17,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-
-/**
- * Builds Tailwind classes for native select controls matching the Input component focus rings.
- * @param {boolean} hasError - Whether the field failed validation.
- * @returns {string} Combined class string.
- */
-const getCourseSelectClass = (hasError) => {
-  const stateClass = hasError
-    ? 'border-danger bg-danger-bg/40 focus-visible:border-danger focus-visible:ring-danger/25'
-    : 'border-strong bg-surface focus-visible:border-cobalt focus-visible:ring-cobalt/20';
-  return `min-h-11 w-full rounded-sm border px-3.5 py-2 text-start text-sm text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60 ${stateClass}`;
-};
 
 /**
  * Renders breadcrumbs and a back link to the courses catalog.
@@ -38,43 +27,39 @@ const getCourseSelectClass = (hasError) => {
  * @returns {JSX.Element} Top navigation bar.
  */
 const CreateCourseTopBar = ({ t }) => (
-  <div className="flex flex-wrap items-center justify-between gap-3">
-    <Breadcrumb
-      ariaLabel={t('nav.breadcrumbAria')}
-      items={[
-        { label: t('nav.home'), to: '/' },
-        { label: t('nav.courses'), to: '/courses' },
-        { label: t('createCourse.title') },
-      ]}
-    />
-    <Link
-      to="/courses"
-      className="inline-flex min-h-9 items-center gap-1.5 py-1 text-xs font-medium text-cobalt-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
-    >
-      <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
-      {t('createCourse.back')}
-    </Link>
-  </div>
-);
+  <section className="border-b border-mountain bg-surface">
+    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Breadcrumb
+          ariaLabel={t('nav.breadcrumbAria')}
+          items={[
+            { label: t('nav.home'), to: '/' },
+            { label: t('nav.courses'), to: '/courses' },
+            { label: t('createCourse.title') },
+          ]}
+        />
+        <Link
+          to="/courses"
+          className="inline-flex min-h-9 items-center gap-1.5 py-1 text-xs font-semibold text-cobalt-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+        >
+          <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
+          {t('createCourse.back')}
+        </Link>
+      </div>
 
-/**
- * Renders the icon, heading, and subtitle for the course creation sheet.
- * @param {Object} props
- * @param {Function} props.t - Translation function.
- * @returns {JSX.Element} Card header.
- */
-const CreateCourseCardHeader = ({ t }) => (
-  <div className="flex items-start gap-3.5 border-b border-mountain pb-6">
-    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
-      <BookBookmark size={22} weight="duotone" aria-hidden="true" />
+      <div className="mt-4 flex items-start gap-3.5 sm:items-center">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
+          <BookBookmark size={22} weight="duotone" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            {t('createCourse.title')}
+          </h1>
+          <p className="mt-1 text-sm text-ink-secondary">{t('createCourse.subtitle')}</p>
+        </div>
+      </div>
     </div>
-    <div>
-      <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
-        {t('createCourse.title')}
-      </h1>
-      <p className="mt-1 text-sm text-ink-secondary">{t('createCourse.subtitle')}</p>
-    </div>
-  </div>
+  </section>
 );
 
 /**
@@ -362,15 +347,14 @@ const CreateCourseForm = ({
       label={t('createCourse.statusLabel')}
       error={errors.status}
     >
-      <select
+      <Select
         id="course-status"
         disabled={loading}
         {...register('status')}
-        className={getCourseSelectClass(false)}
       >
         <option value="published">{t('courseStatus.published')}</option>
         <option value="draft">{t('courseStatus.draft')}</option>
-      </select>
+      </Select>
     </CourseFormField>
 
     <CoverImagePicker
@@ -529,41 +513,41 @@ export const CreateCourse = () => {
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:py-12 lg:px-8">
+    <div>
       <CreateCourseTopBar t={t} />
 
-      <div className="mt-4 overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
-        <div className="p-6 sm:p-8">
-          <CreateCourseCardHeader t={t} />
+      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+        <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+          <div className="p-6 sm:p-8">
+            <div className="space-y-4 empty:hidden">
+              {error && (
+                <AlertBanner variant="error" onDismiss={() => setError('')}>
+                  {tServer(error)}
+                </AlertBanner>
+              )}
 
-          <div className="mt-6 space-y-4">
-            {error && (
-              <AlertBanner variant="error" onDismiss={() => setError('')}>
-                {tServer(error)}
-              </AlertBanner>
-            )}
+              <FormErrorSummary
+                errors={errors}
+                submitCount={submitCount}
+                fieldMap={{
+                  title: 'course-title',
+                  description: 'course-description',
+                }}
+              />
+            </div>
 
-            <FormErrorSummary
+            <CreateCourseForm
+              register={register}
               errors={errors}
-              submitCount={submitCount}
-              fieldMap={{
-                title: 'course-title',
-                description: 'course-description',
-              }}
+              loading={loading}
+              selectedStatus={selectedStatus}
+              titleValue={titleValue}
+              descriptionValue={descriptionValue}
+              coverState={{ coverFile, previewUrl, coverProgress, setCoverFile }}
+              onSubmit={handleSubmit(onSubmit)}
+              t={t}
             />
           </div>
-
-          <CreateCourseForm
-            register={register}
-            errors={errors}
-            loading={loading}
-            selectedStatus={selectedStatus}
-            titleValue={titleValue}
-            descriptionValue={descriptionValue}
-            coverState={{ coverFile, previewUrl, coverProgress, setCoverFile }}
-            onSubmit={handleSubmit(onSubmit)}
-            t={t}
-          />
         </div>
       </div>
     </div>

@@ -49,7 +49,7 @@ DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogHeader = ({ className, ...props }) => (
   <div
-    className={cn('flex flex-col space-y-1.5 border-b border-mountain bg-recessed/60 px-6 py-4 text-start', className)}
+    className={cn('flex flex-col space-y-1.5 border-b border-mountain bg-recessed/60 px-4 py-3.5 text-start sm:px-6 sm:py-4', className)}
     {...props}
   />
 );
@@ -57,7 +57,7 @@ DialogHeader.displayName = 'DialogHeader';
 
 const DialogFooter = ({ className, ...props }) => (
   <div
-    className={cn('flex flex-col-reverse gap-2 border-t border-mountain px-6 py-4 sm:flex-row sm:justify-end', className)}
+    className={cn('flex flex-col-reverse gap-2 border-t border-mountain px-4 py-3.5 sm:flex-row sm:justify-end sm:px-6 sm:py-4', className)}
     {...props}
   />
 );

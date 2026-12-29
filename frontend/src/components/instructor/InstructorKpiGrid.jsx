@@ -33,8 +33,8 @@ const KpiSkeletonGrid = ({ t }) => (
   </div>
 );
 
-const KpiCard = ({ label, value, valueClass, sublabel, icon, iconClass, children }) => (
-  <article className="flex min-h-[154px] flex-col rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)] card-lift">
+const KpiCard = ({ label, value, valueClass, sublabel, icon, iconClass, borderClass = 'border-mountain', children }) => (
+  <article className={`flex min-h-[154px] flex-col rounded-md border ${borderClass} bg-surface p-5 shadow-[var(--shadow-sheet-sm)] card-lift`}>
     <div className="flex items-start justify-between gap-3">
       <p className="text-start text-xs font-medium text-ink-secondary">{label}</p>
       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border ${iconClass}`}>
@@ -74,7 +74,8 @@ const buildKpiPresentation = (kpis, scope, t) => {
   return {
     enrolledSub: scope === 'all' ? t('instructor.kpiEnrolledAllSub') : t('instructor.kpiEnrolledMineSub'),
     pendingSub: hasPending ? t('instructor.kpiPendingSub') : t('instructor.kpiPendingClear'),
-    pendingValueClass: hasPending ? 'text-gold-ink' : 'text-success',
+    pendingValueClass: hasPending ? 'text-ink' : 'text-success',
+    pendingBorderClass: hasPending ? 'border-gold/55 dark:border-gold/45' : 'border-mountain',
     pendingIconClass: hasPending
       ? 'border-gold/40 bg-gold-soft text-gold-ink'
       : 'border-success-border bg-success-bg text-success',
@@ -102,7 +103,7 @@ export const InstructorKpiGrid = ({ kpis, scope, loading, t }) => {
   return (
     <section
       aria-label={t('instructor.title')}
-      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      className="content-reveal grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
     >
       <KpiCard
         label={t('instructor.kpiTotalCourses')}
@@ -124,6 +125,7 @@ export const InstructorKpiGrid = ({ kpis, scope, loading, t }) => {
         label={t('instructor.kpiPendingGrading')}
         value={kpis.pendingGradingCount}
         valueClass={view.pendingValueClass}
+        borderClass={view.pendingBorderClass}
         sublabel={view.pendingSub}
         icon={<ClockCountdown size={18} weight="duotone" aria-hidden="true" />}
         iconClass={view.pendingIconClass}

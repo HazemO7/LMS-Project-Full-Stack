@@ -1,5 +1,5 @@
 /**
- * @file Visual password strength meter and requirement checklist using Folded Sheet tokens.
+ * @file Visual password strength meter and requirement checklist using Refined Academic Cobalt tokens.
  */
 import React from 'react';
 import { CheckCircle, Circle } from '@phosphor-icons/react';

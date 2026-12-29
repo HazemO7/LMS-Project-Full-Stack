@@ -3,13 +3,15 @@
  */
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowClockwise } from '@phosphor-icons/react';
+import { ArrowClockwise, ArrowRight } from '@phosphor-icons/react';
 import { filesAPI } from '@/services/api';
 import { getAssetId } from '@/components/media/mediaFormatters';
 import { CourseCoverArt } from '@/components/course/CourseCoverArt';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SmoothImage } from '@/components/ui/SmoothImage';
+import { getPrefetchProps } from '@/routes/routeLoaders';
 
 const CourseIndexSkeleton = () => (
   <div aria-busy="true" className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -18,15 +20,15 @@ const CourseIndexSkeleton = () => (
         key={card}
         className="flex flex-col overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]"
       >
-        <Skeleton className="h-32 w-full rounded-none" />
+        <Skeleton className="h-40 w-full rounded-none" />
         <div className="flex-1 space-y-2.5 p-5">
           <Skeleton className="h-5 w-3/4" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-5/6" />
         </div>
-        <div className="flex items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-5 py-3.5">
-          <Skeleton className="h-9 w-28" />
-          <Skeleton className="h-9 w-28" />
+        <div className="flex items-center justify-between gap-2.5 border-t border-mountain bg-surface px-5 py-3.5">
+          <Skeleton className="h-9 flex-1" />
+          <Skeleton className="h-9 flex-1" />
         </div>
       </div>
     ))}
@@ -88,38 +90,38 @@ const CourseIndexCard = ({ course, userToken, formatCount, onPreviewCourse, t })
   const showThumb = Boolean(thumbId) && failedThumbId !== thumbId;
 
   const moduleBadge = (
-    <Badge variant={meta.badgeVariant} className="relative z-10 shadow-sm">
+    <Badge
+      variant="default"
+      className="relative z-10 border-white/70 bg-surface/95 font-mono-tabular text-ink shadow-xs backdrop-blur-xs"
+    >
       <span className="tabular-nums">{formatCount(meta.moduleCount, 'module')}</span>
     </Badge>
   );
 
   return (
-    <article className="flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] card-lift">
+    <article className="group card-lift flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       {showThumb ? (
-        <div className="relative h-32 w-full overflow-hidden border-b border-mountain/60 bg-recessed">
-          <img
+        <div className="relative h-40 w-full overflow-hidden border-b border-mountain/60 bg-recessed">
+          <SmoothImage
             src={filesAPI.getFileUrl(thumbId)}
             alt={meta.title}
             loading="lazy"
             onError={() => setFailedThumbId(thumbId)}
-            className="h-full w-full object-cover"
+            wrapperClassName="h-full w-full"
+            className="cover-art-motion h-full w-full object-cover"
           />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-slate-950/60 to-transparent"
-          />
-          <div className="absolute bottom-3 start-3 z-10">{moduleBadge}</div>
+          <div className="absolute top-3 end-3 z-10">{moduleBadge}</div>
         </div>
       ) : (
-        <CourseCoverArt seed={meta.id || meta.title} heightClass="h-32">
+        <CourseCoverArt seed={meta.id || meta.title} title={meta.title} heightClass="h-40">
           {moduleBadge}
         </CourseCoverArt>
       )}
 
-      <div className="flex flex-1 flex-col p-5">
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
         <h3
           dir="auto"
-          className="break-words font-display text-lg font-bold leading-snug text-ink ltr:text-left rtl:text-right"
+          className="break-words text-start font-display text-lg font-bold leading-snug text-ink"
         >
           {meta.title}
         </h3>
@@ -129,21 +131,33 @@ const CourseIndexCard = ({ course, userToken, formatCount, onPreviewCourse, t })
         {course.description && (
           <p
             dir="auto"
-            className="mt-2 line-clamp-2 break-words text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+            className="mt-2 line-clamp-3 break-words text-start text-sm leading-relaxed text-ink-secondary"
           >
             {course.description}
           </p>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-5 py-3.5">
-        <Button type="button" variant="outline" size="sm" onClick={() => onPreviewCourse(course)}>
-          {t('home.previewSyllabus')}
-        </Button>
-        <Button asChild variant="default" size="sm">
-          <Link to={meta.actionTo} state={meta.actionState}>
+      <div className="flex flex-wrap items-center gap-2 border-t border-mountain/70 bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
+        <Button
+          asChild
+          variant="default"
+          size="sm"
+          className="group/cta min-h-11 min-w-[8.5rem] flex-1 justify-center sm:min-h-9"
+        >
+          <Link to={meta.actionTo} state={meta.actionState} {...getPrefetchProps(meta.actionTo)}>
             {meta.actionLabel}
+            <ArrowRight size={14} weight="bold" aria-hidden="true" className="cta-arrow-glide rtl:rotate-180" />
           </Link>
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => onPreviewCourse(course)}
+          className="min-h-11 flex-1 justify-center sm:min-h-9"
+        >
+          {t('home.previewSyllabus')}
         </Button>
       </div>
     </article>
@@ -165,7 +179,7 @@ export const CourseIndexRows = ({
   if (courses.length === 0) return <CourseIndexEmpty t={t} />;
 
   return (
-    <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    <div className="content-reveal mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       {courses.map((course) => {
         const key = course._id || course.id;
         return (

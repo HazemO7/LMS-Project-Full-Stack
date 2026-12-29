@@ -8,6 +8,7 @@ import { ArrowClockwise, CheckCircle, Clock, Lock, XCircle } from '@phosphor-ico
 import { AlertBanner } from '../ui/AlertBanner';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { Progress } from '../ui/progress';
 
 const getAttemptStatusMeta = (attempt, t) => {
   if (attempt.status === 'expired') {
@@ -43,15 +44,22 @@ const AttemptSummaryCard = ({
   const { Icon } = statusMeta;
   // Prefer the passingScoreSnapshot captured when the attempt ran so later edits do not alter history.
   const passingTarget = attempt.passingScoreSnapshot ?? quiz.passingScore ?? 70;
+  const scorePercent = Math.max(0, Math.min(100, Number(attempt.percentage ?? 0)));
+  const scoreBarClass =
+    attempt.status === 'expired'
+      ? 'bg-warning'
+      : attempt.passed
+        ? 'bg-success'
+        : 'bg-danger';
 
   return (
-    <div className="rounded-sm border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1.5 text-start">
+    <div className="rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
+      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-2 text-start">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold tabular-nums text-valley-ink">
+            <Badge variant="cobalt" className="tabular-nums">
               {t('quiz.attemptBadge', { num: attempt.attemptNumber })}
-            </span>
+            </Badge>
             <Badge variant={statusMeta.badgeVariant}>
               <Icon size={14} weight="fill" aria-hidden="true" />
               {statusMeta.label}
@@ -76,6 +84,12 @@ const AttemptSummaryCard = ({
             </span>
           </div>
 
+          <Progress
+            value={scorePercent}
+            className="h-2 max-w-xs"
+            indicatorClassName={scoreBarClass}
+          />
+
           {attempt.status === 'expired' && (
             <p className="text-xs text-warning">{t('quiz.expiredScoreNote')}</p>
           )}
@@ -87,6 +101,7 @@ const AttemptSummaryCard = ({
             variant="default"
             disabled={startingAttempt}
             onClick={onStartAttempt}
+            className="w-full justify-center sm:w-auto"
           >
             <ArrowClockwise size={16} weight="bold" aria-hidden="true" />
             {startingAttempt ? t('quiz.startingAttempt') : t('quiz.retakeBtn')}
@@ -105,7 +120,7 @@ const AttemptHistoryList = ({ attempts, activeAttemptId, onSelectAttempt, t }) =
       <h3 className="font-display text-sm font-semibold text-ink">
         {t('quiz.attemptHistoryHeading')}
       </h3>
-      <ul className="divide-y divide-mountain overflow-hidden rounded-sm border border-mountain bg-surface">
+      <ul className="divide-y divide-mountain overflow-hidden rounded-md border border-mountain bg-surface">
         {attempts.map((item) => {
           const itemId = item._id || item.id;
           const isSelected = itemId === activeAttemptId;
@@ -114,7 +129,7 @@ const AttemptHistoryList = ({ attempts, activeAttemptId, onSelectAttempt, t }) =
             <li
               key={itemId}
               className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
-                isSelected ? 'bg-valley' : 'bg-surface hover:bg-elevated/60'
+                isSelected ? 'bg-cobalt-soft/55 dark:bg-cobalt-soft' : 'bg-surface hover:bg-elevated/60'
               }`}
             >
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
@@ -154,10 +169,10 @@ const GradedQuestionItem = ({ item, index, t }) => {
   const correctSet = new Set((item.correctOptionIds || []).map(String));
 
   return (
-    <div className="rounded-sm border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
+    <div className="rounded-md border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-mountain pb-2.5">
-        <p dir="auto" className="text-sm font-semibold text-ink ltr:text-left rtl:text-right">
-          <span className="me-2 tabular-nums text-valley-ink">
+        <p dir="auto" className="text-start text-sm font-semibold text-ink">
+          <span className="me-2 tabular-nums text-cobalt-ink">
             {t('quiz.questionNum', { num: index + 1 })}
           </span>
           {item.prompt}
@@ -188,7 +203,7 @@ const GradedQuestionItem = ({ item, index, t }) => {
                 isCorrect
               )}`}
             >
-              <span dir="auto" className="ltr:text-left rtl:text-right">
+              <span dir="auto" className="text-start">
                 {opt.text}
               </span>
               <div className="flex items-center gap-1.5 font-semibold">
@@ -203,9 +218,9 @@ const GradedQuestionItem = ({ item, index, t }) => {
       {item.explanation && (
         <div
           dir="auto"
-          className="mt-3 rounded-xs border border-mountain bg-recessed p-3 text-xs leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+          className="mt-3 rounded-sm border border-valley-line/60 bg-cobalt-soft/40 p-3 text-start text-xs leading-relaxed text-ink-secondary dark:bg-cobalt-soft/30"
         >
-          <span className="font-semibold text-valley-ink">{t('quiz.explanationLabel')}: </span>
+          <span className="font-semibold text-cobalt-ink">{t('quiz.explanationLabel')}: </span>
           {item.explanation}
         </div>
       )}
@@ -231,7 +246,7 @@ const LockedAnswersNotice = ({ maxAttempts, t }) => {
 
 const ReviewLoadingSpinner = ({ t }) => (
   <div className="flex items-center justify-center py-8" role="status">
-    <span className="h-6 w-6 animate-spin rounded-full border-2 border-valley-ink border-t-transparent" />
+    <span className="h-6 w-6 animate-spin rounded-full border-2 border-cobalt-ink border-t-transparent" />
     <span className="sr-only">{t('common.loading')}</span>
   </div>
 );

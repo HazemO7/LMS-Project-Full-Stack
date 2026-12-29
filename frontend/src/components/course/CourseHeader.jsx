@@ -17,16 +17,15 @@ import { Button } from '../ui/button';
 import { Progress } from '../ui/progress';
 import { getCourseStatusMeta } from '../media/mediaFormatters';
 
-const BAND_OUTLINE_CLASS =
-  'border-white/30 bg-white/10 text-white shadow-none hover:bg-white/20 hover:text-white focus-visible:outline-white';
-const BAND_ACTIVE_CLASS =
-  'border-white bg-white text-cobalt-deep shadow-none hover:bg-blue-50 hover:text-cobalt-deep focus-visible:outline-white';
+const HEADER_ACTION_OUTLINE_CLASS = '';
+const HEADER_ACTION_ACTIVE_CLASS =
+  'border-valley-line bg-cobalt-soft text-cobalt-ink hover:bg-cobalt-soft hover:brightness-95 dark:hover:brightness-110';
 
 const InstructorByline = ({ instructor, t }) => {
   if (!instructor?.name) return null;
   const specialtySuffix = instructor.specialty ? ` · ${instructor.specialty}` : '';
   return (
-    <p className="mt-1.5 text-start text-xs font-semibold text-amber-200">
+    <p className="mt-1.5 text-start text-xs font-semibold text-cobalt-ink">
       {t('courses.byInstructor', { name: instructor.name })}
       {specialtySuffix}
     </p>
@@ -51,6 +50,7 @@ const buildBreakdownItems = (summary, t) => {
   if (summary.lessons && summary.lessons.total > 0) {
     items.push({
       key: 'lessons',
+      toneClass: 'border-mountain bg-surface text-ink-secondary',
       label: t('progress.lessonsCount', {
         done: summary.lessons.completed ?? 0,
         total: summary.lessons.total,
@@ -60,6 +60,7 @@ const buildBreakdownItems = (summary, t) => {
   if (summary.quizzes && summary.quizzes.total > 0) {
     items.push({
       key: 'quizzes',
+      toneClass: 'border-success-border bg-success-bg text-success',
       label: t('progress.quizzesCount', {
         done: summary.quizzes.passed ?? 0,
         total: summary.quizzes.total,
@@ -69,6 +70,7 @@ const buildBreakdownItems = (summary, t) => {
   if (summary.assignments && summary.assignments.total > 0) {
     items.push({
       key: 'assignments',
+      toneClass: 'border-indigo/25 bg-indigo-soft text-indigo-ink',
       label: t('progress.assignmentsCount', {
         done: summary.assignments.completed ?? 0,
         total: summary.assignments.total,
@@ -83,30 +85,37 @@ const CourseProgressCard = ({ summary, t }) => {
   const isComplete = summary.percentage === 100 && summary.total > 0;
 
   return (
-    <div className="rounded-md border border-white/25 bg-surface p-4 text-ink shadow-[0_10px_28px_-8px_rgba(7,16,36,0.35)] lg:col-span-4">
-      <div className="flex items-center justify-between gap-2 text-xs font-medium">
-        <span className="text-ink-secondary">{t('player.progressLabel')}</span>
-        <span
-          dir="ltr"
-          className={`font-mono-tabular font-semibold ${isComplete ? 'text-success' : 'text-cobalt-ink'}`}
-        >
-          {summary.completed}/{summary.total} ({summary.percentage}%)
-        </span>
+    <div className="mt-6 flex flex-col gap-3.5 rounded-md border border-mountain bg-recessed/55 px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:gap-6">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+          <span className="text-ink">
+            {t('player.progressLabel')}{' '}
+            <span dir="ltr" className="font-mono-tabular text-ink-secondary">
+              — {summary.completed}/{summary.total} ({summary.percentage}%)
+            </span>
+          </span>
+          <span
+            dir="ltr"
+            className={`hidden font-mono-tabular font-semibold sm:inline ${isComplete ? 'text-success' : 'text-cobalt-ink'}`}
+          >
+            {summary.percentage}%
+          </span>
+        </div>
+
+        <Progress
+          value={summary.percentage}
+          aria-label={t('player.progressLabel')}
+          className="mt-2 h-2 bg-surface"
+          indicatorClassName="bg-success"
+        />
       </div>
 
-      <Progress
-        value={summary.percentage}
-        aria-label={t('player.progressLabel')}
-        className="mt-2 h-2.5 bg-recessed"
-        indicatorClassName={isComplete ? 'bg-success' : 'bg-cobalt'}
-      />
-
       {breakdownItems.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
           {breakdownItems.map((item) => (
             <span
               key={item.key}
-              className="rounded-xs border border-mountain bg-recessed px-2 py-0.5 text-xs font-medium tabular-nums text-ink-secondary"
+              className={`rounded-xs border px-2.5 py-1 text-xs font-semibold tabular-nums ${item.toneClass}`}
             >
               {item.label}
             </span>
@@ -115,7 +124,7 @@ const CourseProgressCard = ({ summary, t }) => {
       )}
 
       {isComplete && (
-        <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-success">
+        <p className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-success">
           <SealCheck size={15} weight="fill" aria-hidden="true" />
           {t('player.allCompleted')}
         </p>
@@ -139,7 +148,7 @@ const GradebookToggleButton = ({ canManage, isGradebookView, onToggleGradebook, 
       size="sm"
       aria-pressed={isGradebookView}
       onClick={onToggleGradebook}
-      className={`min-h-11 sm:min-h-9 ${isGradebookView ? BAND_ACTIVE_CLASS : BAND_OUTLINE_CLASS}`}
+      className={`min-h-11 sm:min-h-9 ${isGradebookView ? HEADER_ACTION_ACTIVE_CLASS : HEADER_ACTION_OUTLINE_CLASS}`}
     >
       <Icon size={15} aria-hidden="true" />
       {label}
@@ -154,7 +163,7 @@ const FocusModeButton = ({ focusMode, onToggleFocusMode, t }) => (
     size="sm"
     aria-pressed={focusMode}
     onClick={onToggleFocusMode}
-    className={`hidden lg:inline-flex ${focusMode ? BAND_ACTIVE_CLASS : BAND_OUTLINE_CLASS}`}
+    className={`hidden lg:inline-flex ${focusMode ? HEADER_ACTION_ACTIVE_CLASS : HEADER_ACTION_OUTLINE_CLASS}`}
   >
     {focusMode ? (
       <CornersIn size={15} aria-hidden="true" />
@@ -172,17 +181,17 @@ const ManageCourseButtons = ({ onEditCourse, onAddModule, t }) => (
       variant="outline"
       size="sm"
       onClick={onEditCourse}
-      className={`min-h-11 sm:min-h-9 ${BAND_OUTLINE_CLASS}`}
+      className="min-h-11 sm:min-h-9"
     >
       <PencilSimple size={15} aria-hidden="true" />
       {t('player.editCourse')}
     </Button>
     <Button
       type="button"
-      variant="accent"
+      variant="default"
       size="sm"
       onClick={onAddModule}
-      className="min-h-11 focus-visible:outline-white sm:min-h-9"
+      className="min-h-11 sm:min-h-9"
     >
       <Plus size={15} weight="bold" aria-hidden="true" />
       {t('player.addModule')}
@@ -295,49 +304,48 @@ export const CourseHeader = ({
   });
 
   return (
-    <section className="cobalt-band border-b border-cobalt-deep/30 text-white">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Breadcrumb
-            invert
-            ariaLabel={t('nav.breadcrumbAria')}
-            items={[
-              { label: t('nav.home'), to: '/' },
-              { label: t('nav.courses'), to: '/courses' },
-              { label: course.title },
-            ]}
-          />
+    <section className="border-b border-mountain bg-surface">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <Breadcrumb
+          ariaLabel={t('nav.breadcrumbAria')}
+          items={[
+            { label: t('nav.home'), to: '/' },
+            { label: t('nav.courses'), to: '/courses' },
+            { label: course.title },
+          ]}
+        />
 
-          <CourseHeaderActions
-            accessDenied={accessDenied}
-            canManage={canManage}
-            isStudent={isStudent}
-            isGradebookView={isGradebookView}
-            onToggleGradebook={onToggleGradebook}
-            focusMode={focusMode}
-            onToggleFocusMode={onToggleFocusMode}
-            onEditCourse={onEditCourse}
-            onAddModule={onAddModule}
-            t={t}
-          />
-        </div>
-
-        <div className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-end">
-          <div className="text-start lg:col-span-8">
+        <div className="mt-4 flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+          <div className="min-w-0 flex-1 text-start">
             <CourseStatusPill canManage={canManage} status={course.status} t={t} />
-            <h1 dir="auto" className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl ltr:text-left rtl:text-right">
+            <h1 dir="auto" className="text-start font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
               {course.title}
             </h1>
             <InstructorByline instructor={course.instructor} t={t} />
-            <p dir="auto" className="mt-2 max-w-[68ch] text-sm leading-relaxed text-blue-100 sm:text-base ltr:text-left rtl:text-right">
+            <p dir="auto" className="mt-2 max-w-[68ch] text-start text-sm leading-relaxed text-ink-secondary sm:text-base">
               {course.description}
             </p>
           </div>
 
-          {!accessDenied && progressData && (
-            <CourseProgressCard summary={summary} t={t} />
-          )}
+          <div className="w-full shrink-0 lg:w-auto">
+            <CourseHeaderActions
+              accessDenied={accessDenied}
+              canManage={canManage}
+              isStudent={isStudent}
+              isGradebookView={isGradebookView}
+              onToggleGradebook={onToggleGradebook}
+              focusMode={focusMode}
+              onToggleFocusMode={onToggleFocusMode}
+              onEditCourse={onEditCourse}
+              onAddModule={onAddModule}
+              t={t}
+            />
+          </div>
         </div>
+
+        {!accessDenied && progressData && (
+          <CourseProgressCard summary={summary} t={t} />
+        )}
       </div>
     </section>
   );

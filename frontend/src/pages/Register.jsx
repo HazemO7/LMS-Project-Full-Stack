@@ -3,7 +3,7 @@
  * Creates a new student account with live password strength checks and redirects to sign in.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { UserPlus } from '@phosphor-icons/react';
@@ -38,14 +38,6 @@ export const Register = () => {
   const [loading, setLoading] = useState(false);
 
   const watchedPassword = watch('password', '');
-
-  // Auto-dismiss transient registration error banners after 6 seconds.
-  useEffect(() => {
-    if (error) {
-      const timer = setTimeout(() => setError(''), 6000);
-      return () => clearTimeout(timer);
-    }
-  }, [error]);
 
   const onSubmit = async (data) => {
     setError('');

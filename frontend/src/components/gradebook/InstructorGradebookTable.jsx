@@ -19,6 +19,7 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { Select } from '../ui/select';
 import { Pagination } from '../ui/Pagination';
 import { Progress } from '../ui/progress';
 import { Skeleton } from '../ui/skeleton';
@@ -46,7 +47,7 @@ const getStudentName = (student, t) =>
   student?.name ? student.name : t('grading.unknownStudent');
 
 const SearchControl = ({ searchInput, onSearchChange, onClearSearch, t }) => (
-  <div className="min-w-[220px] flex-1 sm:max-w-sm">
+  <div className="w-full min-w-0 flex-1 sm:min-w-[220px] sm:max-w-sm">
     <Label htmlFor="gradebook-search-input" className="mb-1 text-start text-xs font-semibold text-ink-secondary">
       {t('gradebook.searchLabel')}
     </Label>
@@ -80,27 +81,28 @@ const SearchControl = ({ searchInput, onSearchChange, onClearSearch, t }) => (
 );
 
 const SortControl = ({ sort, onSortChange, t }) => (
-  <div>
+  <div className="w-full sm:w-auto">
     <Label htmlFor="gradebook-sort-select" className="mb-1 text-start text-xs font-semibold text-ink-secondary">
       {t('gradebook.sortLabel')}
     </Label>
-    <select
+    <Select
+      size="sm"
       id="gradebook-sort-select"
       value={sort}
       onChange={(e) => onSortChange(e.target.value)}
-      className="min-h-11 rounded-sm border border-strong bg-surface py-2 ps-3 pe-8 text-xs font-semibold text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25"
+      className="ps-3 pe-8 sm:w-auto"
     >
       {GRADEBOOK_SORT_OPTIONS.map((option) => (
         <option key={option} value={option}>
           {t(SORT_LABEL_KEYS[option])}
         </option>
       ))}
-    </select>
+    </Select>
   </div>
 );
 
 const GradebookToolbar = ({ gradebook, courseTitle, t }) => (
-  <div className="flex flex-wrap items-end justify-between gap-3">
+  <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
     <SearchControl
       searchInput={gradebook.searchInput}
       onSearchChange={gradebook.setSearchInput}
@@ -138,12 +140,12 @@ const GradebookToolbar = ({ gradebook, courseTitle, t }) => (
 );
 
 const SummaryMetricCard = ({ label, value, icon, iconBoxClass }) => (
-  <div className="flex items-center gap-3 bg-surface px-4 py-3.5">
-    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border ${iconBoxClass}`}>
+  <div className="flex items-center gap-3.5 rounded-md border border-mountain bg-surface px-4 py-4 shadow-[var(--shadow-sheet-sm)]">
+    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border ${iconBoxClass}`}>
       {icon}
     </span>
     <div className="min-w-0 text-start">
-      <p className="text-xs font-medium text-ink-muted">{label}</p>
+      <p className="text-xs font-medium text-ink-secondary">{label}</p>
       <p dir="ltr" className="w-fit font-mono-tabular text-xl font-bold text-ink">
         {value}
       </p>
@@ -156,24 +158,24 @@ const GradebookSummaryStrip = ({ data, t }) => {
   const quizCount = data.assessments.quizzes.length;
   const assignmentCount = data.assessments.assignments.length;
   return (
-    <div className="grid gap-px overflow-hidden rounded-sm border border-mountain bg-mountain sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-3">
       <SummaryMetricCard
         label={t('gradebook.summaryStudents')}
         value={data.pagination.total}
         icon={<UsersThree size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-valley-line bg-valley text-valley-ink"
+        iconBoxClass="border-valley-line bg-cobalt-soft text-cobalt-ink"
       />
       <SummaryMetricCard
         label={t('gradebook.summaryAssessments')}
         value={quizCount + assignmentCount}
         icon={<ListChecks size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-mountain bg-recessed text-ink-secondary"
+        iconBoxClass="border-indigo/25 bg-indigo-soft text-indigo-ink"
       />
       <SummaryMetricCard
         label={t('gradebook.summaryPossiblePoints')}
         value={formatPointsValue(data.assessments.totalPossiblePoints)}
         icon={<ClipboardText size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-gold/50 bg-gold-soft text-gold-ink"
+        iconBoxClass="border-gold/40 bg-gold-soft text-gold-ink"
       />
     </div>
   );
@@ -246,8 +248,8 @@ const AssessmentColumnHeader = ({ item, typeLabel, typeVariant, maxPoints }) => 
 const StudentStickyCell = ({ student, t }) => {
   const studentName = getStudentName(student, t);
   return (
-    <td className="sticky start-0 z-10 min-w-[220px] max-w-[260px] border-e border-mountain bg-surface px-4 py-3 text-start align-top transition-colors group-hover:bg-elevated">
-      <div className="max-w-[228px]">
+    <td className="sticky start-0 z-10 min-w-[140px] max-w-[165px] border-e border-mountain bg-surface px-3 py-3 text-start align-top transition-colors group-hover:bg-elevated sm:min-w-[220px] sm:max-w-[260px] sm:px-4">
+      <div className="max-w-[140px] sm:max-w-[228px]">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
             dir="auto"
@@ -386,12 +388,12 @@ const GradebookMatrixTable = ({ data, lang, t }) => {
       role="region"
       aria-label={t('gradebook.tableRegionAria')}
       tabIndex={0}
-      className="overflow-x-auto rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink"
+      className="overflow-x-auto rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
     >
       <table className="w-full min-w-max border-collapse text-start text-sm text-ink">
-        <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
+        <thead className="border-b border-mountain bg-recessed/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
           <tr>
-            <th className="sticky start-0 z-20 min-w-[220px] max-w-[260px] border-e border-mountain bg-recessed px-4 py-3 text-start align-bottom">
+            <th className="sticky start-0 z-20 min-w-[140px] max-w-[165px] border-e border-mountain bg-recessed px-3 py-3 text-start align-bottom sm:min-w-[220px] sm:max-w-[260px] sm:px-4">
               {t('gradebook.colStudent')}
             </th>
             <th className="whitespace-nowrap px-3 py-3 text-start align-bottom">

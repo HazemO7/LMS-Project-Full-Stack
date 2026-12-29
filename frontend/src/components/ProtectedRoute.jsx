@@ -5,16 +5,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-
-const AccessLoadingSpinner = ({ label }) => (
-  <div className="flex min-h-screen items-center justify-center">
-    <div
-      className="h-7 w-7 animate-spin rounded-full border-2 border-mountain border-t-gold-deep"
-      role="status"
-      aria-label={label}
-    />
-  </div>
-);
+import { PageLoadingSkeleton } from './ui/RouteLoadingBar';
 
 /**
  * Checks whether an authenticated user lacks any role required by the route.
@@ -84,8 +75,9 @@ export const ProtectedRoute = ({ children, allowedRoles }) => {
   const location = useLocation();
 
   // Only block while resolving user profile on role-restricted routes to avoid delaying generic auth pages.
-  if (userToken && allowedRoles && userLoading) {
-    return <AccessLoadingSpinner label={t('common.verifyingAccess')} />;
+  const requiresRoleCheck = Boolean(userToken && allowedRoles);
+  if (requiresRoleCheck && userLoading) {
+    return <PageLoadingSkeleton label={t('common.verifyingAccess')} />;
   }
 
   const redirect = getRedirectTarget({

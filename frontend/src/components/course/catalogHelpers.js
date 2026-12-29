@@ -176,3 +176,31 @@ export const getEmptyStateContent = ({ activeTab, searchQuery, canCreate, t }) =
   }
   return getAllTabEmptyState(canCreate, t);
 };
+
+/**
+ * Returns a sorted copy of catalog courses without mutating the input array.
+ *
+ * @param {Array<object>} courses Courses to order.
+ * @param {'default'|'most_modules'|'title_asc'} [sortBy='default'] Selected sort key.
+ * @returns {Array<object>} Sorted course list.
+ */
+export const sortCatalogCourses = (courses, sortBy = 'default') => {
+  if (!Array.isArray(courses)) return [];
+  if (courses.length <= 1 || sortBy === 'default') return courses;
+  const copy = [...courses];
+  if (sortBy === 'most_modules') {
+    return copy.sort((a, b) => {
+      const aLen = Array.isArray(a?.modules) ? a.modules.length : 0;
+      const bLen = Array.isArray(b?.modules) ? b.modules.length : 0;
+      return bLen - aLen;
+    });
+  }
+  if (sortBy === 'title_asc') {
+    return copy.sort((a, b) =>
+      String(a?.title || '').localeCompare(String(b?.title || ''), undefined, {
+        sensitivity: 'base',
+      })
+    );
+  }
+  return copy;
+};

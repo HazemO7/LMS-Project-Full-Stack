@@ -15,10 +15,13 @@ import {
   Table,
   UsersThree,
 } from '@phosphor-icons/react';
+import { useLanguage } from '@/context/LanguageContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SmoothImage } from '@/components/ui/SmoothImage';
+import { getPrefetchProps } from '@/routes/routeLoaders';
 import { CourseCoverArt } from '../course/CourseCoverArt';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -58,14 +61,11 @@ const getStatusCount = (status, kpis) => {
   return kpis.statusCounts[status] ?? 0;
 };
 
-const isRtlDoc = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
-
 // Mirror horizontal arrow-key navigation in RTL so focus follows visual tab order.
-const getNextTabIndex = (key, idx, count) => {
-  const rtl = isRtlDoc();
+const getNextTabIndex = (key, idx, count, isRtl) => {
   const moves = {
-    ArrowRight: rtl ? (idx - 1 + count) % count : (idx + 1) % count,
-    ArrowLeft: rtl ? (idx + 1) % count : (idx - 1 + count) % count,
+    ArrowRight: isRtl ? (idx - 1 + count) % count : (idx + 1) % count,
+    ArrowLeft: isRtl ? (idx + 1) % count : (idx - 1 + count) % count,
     Home: 0,
     End: count - 1,
   };
@@ -73,8 +73,9 @@ const getNextTabIndex = (key, idx, count) => {
 };
 
 const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
+  const { isRtl } = useLanguage();
   const handleKeyDown = (e, idx) => {
-    const nextIdx = getNextTabIndex(e.key, idx, COURSE_STATUS_FILTERS.length);
+    const nextIdx = getNextTabIndex(e.key, idx, COURSE_STATUS_FILTERS.length, isRtl);
     if (nextIdx < 0) return;
     e.preventDefault();
     const nextStatus = COURSE_STATUS_FILTERS[nextIdx];
@@ -86,17 +87,17 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
     <div
       role="tablist"
       aria-label={t('instructor.filterStatusAria')}
-      className="flex flex-wrap gap-1 rounded-sm border border-mountain bg-recessed p-1"
+      className="flex flex-wrap gap-2"
     >
       {COURSE_STATUS_FILTERS.map((status, idx) => {
         const active = statusFilter === status;
         const count = getStatusCount(status, kpis);
         const btnClass = active
-          ? 'bg-surface text-cobalt-ink ring-1 ring-mountain shadow-[0_1px_3px_rgba(15,23,42,0.10)] dark:bg-elevated dark:text-cobalt-ink'
-          : 'text-ink-secondary hover:bg-surface/70 hover:text-ink';
+          ? 'border-cobalt bg-cobalt text-on-cobalt shadow-[var(--shadow-cta)]'
+          : 'border-mountain bg-surface text-ink-secondary hover:bg-recessed hover:text-ink';
         const pillClass = active
-          ? 'bg-cobalt-soft text-cobalt-ink'
-          : 'bg-surface text-ink-muted';
+          ? 'bg-white/20 text-white'
+          : 'bg-recessed text-ink-muted';
         return (
           <button
             key={status}
@@ -108,7 +109,7 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
             tabIndex={active ? 0 : -1}
             onClick={() => onStatusChange(status)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-xs px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${btnClass}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-sm border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${btnClass}`}
           >
             <span>{t(STATUS_TAB_LABEL_KEYS[status])}</span>
             {count !== null && (
@@ -123,27 +124,37 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
   );
 };
 
-const CourseThumbnailPlaceholder = ({ seed }) => (
-  <CourseCoverArt seed={seed} heightClass="h-32" />
+const CourseThumbnailPlaceholder = ({ seed, title, children }) => (
+  <CourseCoverArt seed={seed} title={title} heightClass="h-40" className="items-start justify-start">
+    {children}
+  </CourseCoverArt>
 );
 
 const shouldHideThumb = ({ thumbId, src, failed, failedThumbId }) =>
   !thumbId || !src || failed || failedThumbId === thumbId;
 
-const CourseThumbnail = ({ courseId, title, thumbId, isProtected, failedThumbId, onError }) => {
+const CourseThumbnail = ({ courseId, title, thumbId, isProtected, failedThumbId, onError, children }) => {
   const { src, failed } = useProtectedCoverUrl({ courseId, thumbId, isProtected });
   if (shouldHideThumb({ thumbId, src, failed, failedThumbId })) {
-    return <CourseThumbnailPlaceholder seed={courseId || title} />;
+    return (
+      <CourseThumbnailPlaceholder seed={courseId || title} title={title}>
+        {children}
+      </CourseThumbnailPlaceholder>
+    );
   }
   return (
-    <div className="h-32 w-full overflow-hidden border-b border-mountain bg-recessed">
-      <img
+    <div className="relative h-40 w-full overflow-hidden border-b border-mountain bg-recessed">
+      <SmoothImage
         src={src}
         alt={title}
         loading="lazy"
         onError={() => onError(thumbId)}
+        wrapperClassName="h-full w-full"
         className="h-full w-full object-cover"
       />
+      <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-2">
+        {children}
+      </div>
     </div>
   );
 };
@@ -234,14 +245,16 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
           isProtected={isProtectedThumb}
           failedThumbId={failedThumbId}
           onError={setFailedThumbId}
-        />
-        <div className="p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge variant={meta.statusVariant}>
+        >
+          <div className="relative z-10 flex w-full flex-wrap items-center gap-2">
+            <Badge variant={meta.statusVariant} className="shadow-xs">
               {t(meta.statusMeta.key)}
             </Badge>
             {meta.pendingCount > 0 && (
-              <Badge variant="warning">
+              <Badge
+                variant="warning"
+                className="border-gold-deep/30 bg-gold-bright font-bold text-on-gold shadow-xs"
+              >
                 <ClockCountdown size={12} weight="fill" aria-hidden="true" />
                 <span>
                   <TokenizedText template={t('instructor.coursePendingBadge', { count: TOKEN_SENTINEL })}>
@@ -251,10 +264,11 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
               </Badge>
             )}
           </div>
-
+        </CourseThumbnail>
+        <div className="p-5">
           <h3
             dir="auto"
-            className="mt-3 line-clamp-2 text-start font-display text-base font-semibold leading-snug text-ink ltr:text-left rtl:text-right"
+            className="line-clamp-2 text-start font-display text-base font-bold leading-snug text-ink"
           >
             {course.title}
           </h3>
@@ -278,16 +292,15 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-5 py-3">
-        <Link
-          to={`/course/${encodeURIComponent(meta.id)}`}
-          className="inline-flex min-h-11 items-center gap-1.5 py-1 text-sm font-semibold text-cobalt-ink transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9"
-        >
-          {t('instructor.openCourseCta')}
-          <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
-        </Link>
-        <Button asChild variant="outline" size="sm" className="min-h-11 sm:min-h-9">
-          <Link to={`/course/${encodeURIComponent(meta.id)}?view=gradebook`}>
+      <div className="flex flex-wrap items-center gap-2.5 border-t border-mountain/70 bg-surface px-5 py-4">
+        <Button asChild variant="default" size="sm" className="min-h-11 flex-1 justify-center sm:min-h-9">
+          <Link to={`/course/${encodeURIComponent(meta.id)}`} {...getPrefetchProps(`/course/${encodeURIComponent(meta.id)}`)}>
+            {t('instructor.openCourseCta')}
+            <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
+          </Link>
+        </Button>
+        <Button asChild variant="secondary" size="sm" className="min-h-11 flex-1 justify-center sm:min-h-9">
+          <Link to={`/course/${encodeURIComponent(meta.id)}?view=gradebook`} {...getPrefetchProps(`/course/${encodeURIComponent(meta.id)}`)}>
             <Table size={14} weight="duotone" aria-hidden="true" />
             {t('instructor.gradebookCta')}
           </Link>
@@ -306,7 +319,7 @@ const CoursesSkeletonGrid = ({ t }) => (
   >
     {[1, 2, 3].map((item) => (
       <div key={item} className="min-h-[300px] overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
-        <Skeleton className="h-32 w-full rounded-none" />
+        <Skeleton className="h-40 w-full rounded-none" />
         <div className="space-y-3 p-5">
           <Skeleton className="h-5 w-20" />
           <Skeleton className="h-5 w-3/4" />
@@ -364,7 +377,7 @@ const CoursesPanelBody = ({ loading, error, courses, statusFilter, scope, lang, 
     return <CoursesEmptyState isFiltered={statusFilter !== 'all'} onResetFilter={onResetFilter} t={t} />;
   }
   return (
-    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+    <div className="content-reveal grid gap-5 md:grid-cols-2 lg:grid-cols-3">
       {courses.map((course) => (
         <InstructorCourseCard
           key={course._id || course.id}

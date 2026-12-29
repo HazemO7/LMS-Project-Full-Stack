@@ -3,7 +3,7 @@
  * Displays paginated, searchable courses with student enrollment tabs and authoring controls.
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { coursesAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -14,6 +14,7 @@ import { Pagination } from '../components/ui/Pagination';
 import {
   getCatalogSummaryText,
   getEmptyStateContent,
+  sortCatalogCourses,
 } from '../components/course/catalogHelpers';
 import {
   useCatalogData,
@@ -25,6 +26,7 @@ import {
   CoursesTabsBar,
 } from '../components/course/CoursesHeaderBar';
 import { CoursesGrid } from '../components/course/CoursesCatalogGrid';
+import { SyllabusOverviewDrawer } from '../components/home/SyllabusOverviewDrawer';
 
 const getPanelLabelId = (isStudent, activeTab) => {
   if (!isStudent) return undefined;
@@ -34,25 +36,34 @@ const getPanelLabelId = (isStudent, activeTab) => {
 const CoursesBodyContent = ({
   catalog,
   data,
+  sortedCourses,
+  sortBy,
+  onSortChange,
   isStudent,
   userToken,
   currentUser,
   summaryText,
   emptyContent,
+  onPreviewCourse,
   onDelete,
   formatCount,
   t,
   tServer,
 }) => (
   <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10 lg:px-8">
-    <CoursesTabsBar
-      isStudent={isStudent}
-      activeTab={catalog.activeTab}
-      enrolledCount={data.myCourses.length}
-      summaryText={summaryText}
-      onTabChange={catalog.handleTabChange}
-      t={t}
-    />
+    {(isStudent || sortedCourses.length > 1) && (
+      <CoursesTabsBar
+        isStudent={isStudent}
+        activeTab={catalog.activeTab}
+        enrolledCount={data.myCourses.length}
+        summaryText={isStudent ? summaryText : ''}
+        onTabChange={catalog.handleTabChange}
+        sortBy={sortBy}
+        onSortChange={onSortChange}
+        showSort={sortedCourses.length > 1}
+        t={t}
+      />
+    )}
 
     {catalog.activeTab === 'all' && (
       <ActiveSearchChip searchQuery={catalog.searchQuery} onClear={catalog.clearSearch} t={t} />
@@ -71,13 +82,14 @@ const CoursesBodyContent = ({
     >
       <CoursesGrid
         loading={data.loading}
-        displayedCourses={catalog.activeTab === 'enrolled' ? data.myCourses : data.courses}
+        displayedCourses={sortedCourses}
         emptyContent={emptyContent}
         userToken={userToken}
         canManageFn={(course) => canManageCourse(currentUser, course)}
         enrolledIds={data.enrolledIds}
         onBrowseAll={() => catalog.handleTabChange('all')}
         onClearSearch={catalog.clearSearch}
+        onPreviewCourse={onPreviewCourse}
         onDelete={onDelete}
         formatCount={formatCount}
         t={t}
@@ -99,30 +111,20 @@ const CoursesBodyContent = ({
   </div>
 );
 
-/**
- * Renders the course catalog with search, pagination, student tabs, and delete confirmation.
- * @returns {JSX.Element} Courses catalog page layout.
- */
-export const Courses = () => {
-  const { userToken, currentUser, userLoading } = useAuth();
-  const { t, formatCount, tServer } = useLanguage();
-  const isStudent = currentUser?.role === 'student';
-  const canCreate = canAuthorCourses(currentUser);
+const resolveHeaderSummary = (isStudent, loading, summaryText) => {
+  if (isStudent || loading) return '';
+  return summaryText;
+};
 
-  const catalog = useCatalogState(isStudent);
-  const data = useCatalogData({
-    userToken,
-    isStudent,
-    userLoading,
-    includeManageable: canCreate,
-    page: catalog.page,
-    searchQuery: catalog.searchQuery,
-  });
-
+const useCourseDelete = (data) => {
   const [courseToDelete, setCourseToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const handleDeleteConfirm = async () => {
+  const closeDelete = () => {
+    if (!deleting) setCourseToDelete(null);
+  };
+
+  const confirmDelete = async () => {
     if (!courseToDelete) return;
     const id = courseToDelete._id || courseToDelete.id;
     setDeleting(true);
@@ -138,7 +140,38 @@ export const Courses = () => {
     }
   };
 
+  return { courseToDelete, deleting, requestDelete: setCourseToDelete, closeDelete, confirmDelete };
+};
+
+/**
+ * Renders the course catalog with search, pagination, student tabs, and delete confirmation.
+ * @returns {JSX.Element} Courses catalog page layout.
+ */
+export const Courses = () => {
+  const { userToken, currentUser, userLoading } = useAuth();
+  const { isRtl, t, formatCount, tServer } = useLanguage();
+  const isStudent = currentUser?.role === 'student';
+  const canCreate = canAuthorCourses(currentUser);
+
+  const catalog = useCatalogState(isStudent);
+  const data = useCatalogData({
+    userToken,
+    isStudent,
+    userLoading,
+    includeManageable: canCreate,
+    page: catalog.page,
+    searchQuery: catalog.searchQuery,
+  });
+
+  const deleteState = useCourseDelete(data);
+  const [sortBy, setSortBy] = useState('default');
+  const [previewCourse, setPreviewCourse] = useState(null);
+
   const displayedCourses = catalog.activeTab === 'enrolled' ? data.myCourses : data.courses;
+  const sortedCourses = useMemo(
+    () => sortCatalogCourses(displayedCourses, sortBy),
+    [displayedCourses, sortBy]
+  );
   const summaryText = getCatalogSummaryText({
     loading: data.loading,
     hasDisplayed: displayedCourses.length > 0,
@@ -154,6 +187,12 @@ export const Courses = () => {
     canCreate,
     t,
   });
+  const handlePreviewOpenChange = (nextOpen) => {
+    if (!nextOpen) setPreviewCourse(null);
+  };
+  const deleteMessage = deleteState.courseToDelete
+    ? t('courses.deleteMsg', { title: deleteState.courseToDelete.title })
+    : '';
 
   return (
     <div>
@@ -161,6 +200,7 @@ export const Courses = () => {
         activeTab={catalog.activeTab}
         searchInput={catalog.searchInput}
         searchQuery={catalog.searchQuery}
+        summaryText={resolveHeaderSummary(isStudent, data.loading, summaryText)}
         canCreate={canCreate}
         isAuthenticated={Boolean(userToken)}
         onInputChange={catalog.setSearchInput}
@@ -172,24 +212,38 @@ export const Courses = () => {
       <CoursesBodyContent
         catalog={catalog}
         data={data}
+        sortedCourses={sortedCourses}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
         isStudent={isStudent}
         userToken={userToken}
         currentUser={currentUser}
         summaryText={summaryText}
         emptyContent={emptyContent}
-        onDelete={setCourseToDelete}
+        onPreviewCourse={setPreviewCourse}
+        onDelete={deleteState.requestDelete}
         formatCount={formatCount}
         t={t}
         tServer={tServer}
       />
 
+      <SyllabusOverviewDrawer
+        course={previewCourse}
+        open={Boolean(previewCourse)}
+        onOpenChange={handlePreviewOpenChange}
+        userToken={userToken}
+        isRtl={isRtl}
+        formatCount={formatCount}
+        t={t}
+      />
+
       <ConfirmDialog
-        open={Boolean(courseToDelete)}
-        onClose={() => !deleting && setCourseToDelete(null)}
-        onConfirm={handleDeleteConfirm}
-        loading={deleting}
+        open={Boolean(deleteState.courseToDelete)}
+        onClose={deleteState.closeDelete}
+        onConfirm={deleteState.confirmDelete}
+        loading={deleteState.deleting}
         title={t('courses.deleteTitle')}
-        message={courseToDelete ? t('courses.deleteMsg', { title: courseToDelete.title }) : ''}
+        message={deleteMessage}
         confirmLabel={t('courses.deleteConfirm')}
       />
     </div>

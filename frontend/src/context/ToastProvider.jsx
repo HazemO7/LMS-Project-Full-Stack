@@ -1,6 +1,6 @@
 /**
  * @file Toast notification provider rendering an accessible `aria-live="polite"` stack
- * styled with Folded Sheet semantic tokens for native Light and Dark mode parity.
+ * styled with Refined Academic Cobalt semantic tokens for native Light and Dark mode parity.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, Info, Warning, WarningCircle, X } from '@phosphor-icons/react';

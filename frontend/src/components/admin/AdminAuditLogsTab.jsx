@@ -4,6 +4,7 @@
 import React from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AdminPaginationBar } from './AdminPaginationBar';
 import { AUDIT_ACTIONS } from './adminConstants';
@@ -175,27 +176,28 @@ export const AdminAuditLogsTab = ({
   logs, loading, page, totalPages, actionFilter, expandedIds, onActionFilterChange, onPageChange, onToggleDetails, t,
 }) => (
   <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
+    <div className="flex flex-col items-stretch justify-between gap-3 rounded-md border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)] sm:flex-row sm:flex-wrap sm:items-center">
       <p className="text-sm font-semibold text-ink">{t('admin.auditDesc')}</p>
-      <select
+      <Select
+        size="sm"
         id="admin-audit-action-filter"
         name="action"
         aria-label={t('admin.filterByAction')}
         value={actionFilter}
         onChange={(e) => onActionFilterChange(e.target.value)}
-        className="min-h-11 rounded-sm border border-strong bg-surface px-3 py-2 text-xs font-semibold text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25"
+        className="sm:w-auto"
       >
         <option value="all">{t('admin.allActions')}</option>
         {AUDIT_ACTIONS.map((action) => (
           <option key={action} value={action}>{action}</option>
         ))}
-      </select>
+      </Select>
     </div>
-    <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+    <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <div className="hidden overflow-x-auto md:block" aria-busy={loading}>
         {loading && <p role="status" className="sr-only">{t('common.loading')}</p>}
         <table className="w-full border-collapse text-start text-xs">
-          <thead className="border-b border-mountain bg-recessed font-semibold text-ink-secondary">
+          <thead className="border-b border-mountain bg-recessed/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
             <tr>
               <th className="px-4 py-3 text-start">{t('admin.colTime')}</th>
               <th className="px-4 py-3 text-start">{t('admin.colActor')}</th>

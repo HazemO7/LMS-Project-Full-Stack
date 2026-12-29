@@ -189,10 +189,10 @@ export const AdminCoursesTab = ({
   t,
 }) => (
   <div className="space-y-4">
-    <div className="rounded-sm border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <form onSubmit={onSearchSubmit} className="flex flex-1 flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] max-w-md flex-1">
+    <div className="rounded-md border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
+      <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <form onSubmit={onSearchSubmit} className="flex flex-1 flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative min-w-0 flex-1 sm:min-w-[200px] sm:max-w-md">
             <MagnifyingGlass
               size={16}
               aria-hidden="true"
@@ -214,7 +214,7 @@ export const AdminCoursesTab = ({
           </Button>
         </form>
 
-        <Button asChild variant="ink">
+        <Button asChild variant="default">
           <Link to="/course/new">{t('nav.createCourse')}</Link>
         </Button>
       </div>
@@ -234,10 +234,10 @@ export const AdminCoursesTab = ({
       )}
     </div>
 
-    <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+    <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <div className="hidden overflow-x-auto md:block" aria-busy={loading}>
         <table className="w-full border-collapse text-start text-sm">
-          <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
+          <thead className="border-b border-mountain bg-recessed/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
             <tr>
               <th className="px-4 py-3 text-start">{t('admin.colCourse')}</th>
               <th className="px-4 py-3 text-start">{t('admin.colInstructor')}</th>

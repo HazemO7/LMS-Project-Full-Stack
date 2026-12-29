@@ -118,7 +118,7 @@ export const CourseGradebookView = ({
   const courseTitle = course?.title || '';
 
   return (
-    <section aria-label={ariaLabel} className="space-y-6 p-6 sm:p-8">
+    <section aria-label={ariaLabel} className="space-y-6 p-4 sm:p-6 lg:p-8">
       <GradebookViewHeader
         courseTitle={courseTitle}
         canManage={canManage}

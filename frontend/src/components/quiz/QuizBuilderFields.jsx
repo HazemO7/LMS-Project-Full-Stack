@@ -8,10 +8,8 @@ import { ArrowDown, ArrowUp, Lock, Plus, Trash } from '@phosphor-icons/react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { Select } from '../ui/select';
 import { Textarea } from '../ui/textarea';
-
-const SELECT_CLASS =
-  'min-h-11 w-full rounded-sm border border-strong bg-surface px-3 py-2 text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60';
 
 const QuestionCardHeader = ({ qIndex, totalQuestions, isLocked, handlers, t }) => (
   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mountain pb-3">
@@ -63,17 +61,16 @@ const QuestionMetaRow = ({ question, qIndex, isLocked, handlers, t }) => (
       <Label htmlFor={`quiz-q-${question.localId}-type`} className="mb-1.5 text-xs font-semibold">
         {t('quiz.questionTypeLabel')}
       </Label>
-      <select
+      <Select
         id={`quiz-q-${question.localId}-type`}
         disabled={isLocked}
         value={question.type}
         onChange={(e) => handlers.changeType(qIndex, e.target.value)}
-        className={SELECT_CLASS}
       >
         <option value="single_choice">{t('quiz.typeSingleChoice')}</option>
         <option value="multiple_choice">{t('quiz.typeMultipleChoice')}</option>
         <option value="true_false">{t('quiz.typeTrueFalse')}</option>
-      </select>
+      </Select>
     </div>
 
     <div className="sm:col-span-4">
@@ -302,12 +299,11 @@ const QuizIdentityFields = ({ formState, setField, modules, saving, t }) => (
       <Label htmlFor="quiz-builder-module" className="mb-1.5">
         {t('quiz.placementLabel')}
       </Label>
-      <select
+      <Select
         id="quiz-builder-module"
         disabled={saving}
         value={formState.module}
         onChange={(e) => setField('module', e.target.value)}
-        className={SELECT_CLASS}
       >
         <option value="">{t('quiz.courseFinalOption')}</option>
         {modules.filter(isModuleObject).map((mod) => {
@@ -318,7 +314,7 @@ const QuizIdentityFields = ({ formState, setField, modules, saving, t }) => (
             </option>
           );
         })}
-      </select>
+      </Select>
     </div>
 
     <div>

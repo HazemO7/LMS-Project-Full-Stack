@@ -21,7 +21,7 @@ const SubmissionTextBlock = ({ text, t }) => {
       </h4>
       <div
         dir="auto"
-        className="whitespace-pre-wrap rounded-sm border border-mountain bg-recessed p-4 text-sm leading-relaxed text-ink ltr:text-left rtl:text-right"
+        className="whitespace-pre-wrap rounded-md border border-mountain bg-recessed p-4 text-start text-sm leading-relaxed text-ink"
       >
         {text}
       </div>
@@ -42,7 +42,7 @@ const SubmissionUrlBlock = ({ externalUrl, t }) => {
           target="_blank"
           rel="noopener noreferrer"
           dir="ltr"
-          className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-sm border border-strong bg-surface px-3.5 py-2 text-sm font-medium text-valley-ink transition-colors hover:border-valley-line hover:bg-valley focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink"
+          className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-sm border border-strong bg-surface px-3.5 py-2 text-sm font-medium text-cobalt-ink transition-colors hover:border-cobalt/50 hover:bg-cobalt-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
         >
           <LinkIcon size={15} aria-hidden="true" className="shrink-0" />
           <span className="truncate">{externalUrl}</span>
@@ -61,9 +61,9 @@ const OtherSubmissionFileRow = ({ file, canAccess, t }) => {
   const fileId = getEntityId(file);
   if (!fileId) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-mountain bg-recessed px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-mountain bg-recessed px-4 py-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border border-valley-line bg-valley text-valley-ink">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
           <FileIcon size={18} aria-hidden="true" />
         </div>
         <div className="min-w-0 text-start">

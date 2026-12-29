@@ -63,7 +63,7 @@ const DecisionRadioGroup = ({ decision, saving, onDecisionChange, t }) => {
             tabIndex={active ? 0 : -1}
             disabled={saving}
             onClick={() => onDecisionChange(option)}
-            className={`min-h-11 rounded-xs px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink disabled:opacity-50 ${getRadioButtonClass(option, active)}`}
+            className={`min-h-11 rounded-sm px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt disabled:opacity-50 ${getRadioButtonClass(option, active)}`}
           >
             {t(labelKey)}
           </button>
@@ -225,7 +225,7 @@ export const SelectedStudentHeader = ({ submission, lang, t }) => {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-mountain pb-4">
       <div className="flex items-start gap-2.5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border border-valley-line bg-valley text-valley-ink">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
           <User size={18} aria-hidden="true" />
         </div>
         <div className="text-start">

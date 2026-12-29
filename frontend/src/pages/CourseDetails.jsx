@@ -34,6 +34,375 @@ import {
 import { useCourseData } from '../components/course/useCourseData';
 import { useCurriculumNavigation } from '../components/course/useCurriculumNavigation';
 import { AlertBanner } from '../components/ui/AlertBanner';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components/ui/sheet';
+
+const buildProgressCheckers = (progressData) => {
+  const completedLessonIds =
+    progressData?.lessons?.completedIds || progressData?.completedLessons || [];
+  const passedQuizIds = progressData?.quizzes?.passedIds || [];
+  const completedAssignmentIds = progressData?.assignments?.completedIds || [];
+  const resubmitAssignmentIds = progressData?.assignments?.resubmitRequestedIds || [];
+
+  return {
+    isLessonCompleted: (lessonId) => completedLessonIds.includes(lessonId),
+    isQuizPassed: (quizId) => passedQuizIds.includes(quizId),
+    isAssignmentCompleted: (assignmentId) => completedAssignmentIds.includes(assignmentId),
+    isAssignmentResubmitRequested: (assignmentId) => resubmitAssignmentIds.includes(assignmentId),
+  };
+};
+
+const MobileCurriculumDrawer = ({
+  open,
+  onOpenChange,
+  isRtl,
+  mobileSummary,
+  isGradebookView,
+  sidebarProps,
+  t,
+}) => (
+  <>
+    {!isGradebookView && (
+      <MobileSyllabusBar
+        mobileSyllabusOpen={open}
+        onToggle={() => onOpenChange((prev) => !prev)}
+        summaryLabel={mobileSummary}
+        t={t}
+      />
+    )}
+
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side={isRtl ? 'start' : 'end'}
+        closeLabel={t('player.closeCurriculum')}
+        className="w-[min(24rem,92vw)] overflow-y-auto p-4 lg:hidden"
+      >
+        <SheetTitle className="sr-only">{t('player.curriculum')}</SheetTitle>
+        <SheetDescription className="sr-only">{mobileSummary}</SheetDescription>
+        <CourseSyllabusSidebar {...sidebarProps} focusMode={false} inDrawer />
+      </SheetContent>
+    </Sheet>
+  </>
+);
+
+const buildSidebarProps = ({
+  modules,
+  data,
+  nav,
+  canManage,
+  isStudent,
+  checkers,
+  setMobileSyllabusOpen,
+  modalControls,
+  formatCount,
+  t,
+}) => ({
+  modules,
+  quizzes: data.quizzes,
+  assignments: data.assignments,
+  flattenedCount: nav.lessonCount,
+  canManage,
+  isStudent,
+  hasProgress: Boolean(data.progressData),
+  selectedLessonId: nav.selectedLessonId,
+  selectedQuizId: nav.selectedQuizId,
+  selectedAssignmentId: nav.selectedAssignmentId,
+  ...checkers,
+  onSelectLesson: (lessonId) => {
+    nav.selectLesson(lessonId);
+    setMobileSyllabusOpen(false);
+  },
+  onSelectQuiz: (quizId) => {
+    nav.selectQuiz(quizId);
+    setMobileSyllabusOpen(false);
+  },
+  onSelectAssignment: (assignmentId) => {
+    nav.selectAssignment(assignmentId);
+    setMobileSyllabusOpen(false);
+  },
+  onAddModule: () => modalControls.setShowModuleModal(true),
+  onEditModule: modalControls.setEditingModule,
+  onDeleteModule: (moduleId, title) =>
+    modalControls.setDeleteTarget({ type: 'module', id: moduleId, title }),
+  onAddLesson: (moduleId) => {
+    modalControls.setActiveModuleId(moduleId);
+    modalControls.setShowLessonModal(true);
+  },
+  onAddQuiz: (moduleId) => {
+    modalControls.setEditingQuiz(null);
+    modalControls.setQuizModuleId(moduleId);
+    modalControls.setShowQuizModal(true);
+  },
+  onAddAssignment: (moduleId) => {
+    modalControls.setEditingAssignment(null);
+    modalControls.setAssignmentModuleId(moduleId);
+    modalControls.setShowAssignmentModal(true);
+  },
+  formatCount,
+  t,
+});
+
+const buildWorkspaceActionProps = ({
+  nav,
+  versions,
+  modalControls,
+  isLessonCompleted,
+  markingComplete,
+  handleToggleComplete,
+  handleInvalidSubmission,
+  setMobileSyllabusOpen,
+}) => ({
+  quizProps: {
+    refreshVersion: versions.quizRefreshVersion,
+    onEditQuiz: (quizObj) => {
+      modalControls.setQuizModuleId(quizObj.module || null);
+      modalControls.setEditingQuiz(quizObj);
+      modalControls.setShowQuizModal(true);
+    },
+    onDeleteQuiz: (quizObj) =>
+      modalControls.setDeleteTarget({
+        type: 'quiz',
+        id: quizObj._id || quizObj.id,
+        title: quizObj.title,
+      }),
+  },
+  assignmentProps: {
+    refreshVersion: versions.assignmentRefreshVersion,
+    onInvalidSubmission: handleInvalidSubmission,
+    onEditAssignment: (assignmentObj) => {
+      modalControls.setAssignmentModuleId(assignmentObj.module || null);
+      modalControls.setEditingAssignment(assignmentObj);
+      modalControls.setShowAssignmentModal(true);
+    },
+    onDeleteAssignment: (assignmentObj) =>
+      modalControls.setDeleteTarget({
+        type: 'assignment',
+        id: assignmentObj._id || assignmentObj.id,
+        title: assignmentObj.title,
+      }),
+  },
+  lessonProps: {
+    isLessonCompleted,
+    markingComplete,
+    onEditLesson: modalControls.setEditingLesson,
+    onDeleteLesson: (entry) =>
+      modalControls.setDeleteTarget({
+        type: 'lesson',
+        id: entry.lessonId,
+        moduleId: entry.moduleId,
+        title: entry.lesson.title,
+      }),
+    onToggleComplete: handleToggleComplete,
+  },
+  gradebookProps: {
+    refreshVersion: `${versions.quizRefreshVersion}:${versions.assignmentRefreshVersion}:${versions.structureVersion}`,
+    onSelectQuiz: (quizId) => {
+      nav.selectQuiz(quizId, true);
+      setMobileSyllabusOpen(false);
+    },
+    onSelectAssignment: (assignmentId) => {
+      nav.selectAssignment(assignmentId, true);
+      setMobileSyllabusOpen(false);
+    },
+  },
+});
+
+const CourseUnlockedContent = ({
+  courseId,
+  modules,
+  isPopulated,
+  effectiveFocusMode,
+  canManage,
+  isStudent,
+  mediaSession,
+  nav,
+  data,
+  mobileSyllabusOpen,
+  setMobileSyllabusOpen,
+  isRtl,
+  sidebarProps,
+  workspaceProps,
+  lang,
+  t,
+  formatCount,
+  tServer,
+}) => {
+  const mobileSummary = buildMobileSummary(nav, formatCount);
+
+  return (
+    <div>
+      {!isPopulated && modules.length > 0 && (
+        <AlertBanner variant="warning" className="mb-6">
+          {t('player.syncWarning')}
+        </AlertBanner>
+      )}
+
+      <AssessmentLoadErrors data={data} t={t} />
+
+      <MobileCurriculumDrawer
+        open={mobileSyllabusOpen}
+        onOpenChange={setMobileSyllabusOpen}
+        isRtl={isRtl}
+        mobileSummary={mobileSummary}
+        isGradebookView={nav.isGradebookView}
+        sidebarProps={sidebarProps}
+        t={t}
+      />
+
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <CourseSyllabusSidebar
+          {...sidebarProps}
+          focusMode={effectiveFocusMode || nav.isGradebookView}
+        />
+
+        <CourseWorkspaceMain
+          courseId={courseId}
+          modulesEmpty={modules.length === 0}
+          focusMode={effectiveFocusMode}
+          canManage={canManage}
+          isStudent={isStudent}
+          mediaSession={mediaSession}
+          nav={nav}
+          data={data}
+          {...workspaceProps}
+          lang={lang}
+          t={t}
+          formatCount={formatCount}
+          tServer={tServer}
+        />
+      </div>
+    </div>
+  );
+};
+
+const useCourseModalState = () => {
+  const [showModuleModal, setShowModuleModal] = useState(false);
+  const [showLessonModal, setShowLessonModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showQuizModal, setShowQuizModal] = useState(false);
+  const [showAssignmentModal, setShowAssignmentModal] = useState(false);
+  const [activeModuleId, setActiveModuleId] = useState(null);
+  const [quizModuleId, setQuizModuleId] = useState(null);
+  const [assignmentModuleId, setAssignmentModuleId] = useState(null);
+  const [editingModule, setEditingModule] = useState(null);
+  const [editingLesson, setEditingLesson] = useState(null);
+  const [editingQuiz, setEditingQuiz] = useState(null);
+  const [editingAssignment, setEditingAssignment] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  return {
+    modals: {
+      showModule: showModuleModal,
+      showLesson: showLessonModal,
+      showEditCourse: showEditModal,
+      showQuiz: showQuizModal,
+      showAssignment: showAssignmentModal,
+      activeModuleId,
+      quizModuleId,
+      assignmentModuleId,
+      editingModule,
+      editingLesson,
+      editingQuiz,
+      editingAssignment,
+      deleteTarget,
+    },
+    controls: {
+      setShowModuleModal,
+      setShowLessonModal,
+      setShowEditModal,
+      setShowQuizModal,
+      setShowAssignmentModal,
+      setActiveModuleId,
+      setQuizModuleId,
+      setAssignmentModuleId,
+      setEditingModule,
+      setEditingLesson,
+      setEditingQuiz,
+      setEditingAssignment,
+      setDeleteTarget,
+    },
+  };
+};
+
+const buildModalHandlers = ({
+  controls,
+  data,
+  nav,
+  deleting,
+  setStructureVersion,
+  setQuizRefreshVersion,
+  setAssignmentRefreshVersion,
+  handleDeleteConfirm,
+  addToast,
+  t,
+}) => ({
+  onCloseModule: () => controls.setShowModuleModal(false),
+  onCloseLesson: () => {
+    controls.setShowLessonModal(false);
+    controls.setActiveModuleId(null);
+  },
+  onCloseEditCourse: () => controls.setShowEditModal(false),
+  onCloseEditModule: () => controls.setEditingModule(null),
+  onCloseEditLesson: () => controls.setEditingLesson(null),
+  onCloseQuiz: () => {
+    controls.setShowQuizModal(false);
+    controls.setEditingQuiz(null);
+    controls.setQuizModuleId(null);
+  },
+  onCloseAssignment: () => {
+    controls.setShowAssignmentModal(false);
+    controls.setEditingAssignment(null);
+    controls.setAssignmentModuleId(null);
+  },
+  onCloseDelete: () => !deleting && controls.setDeleteTarget(null),
+  onModuleCreated: (newMod) => {
+    data.setCourse((prev) => appendModuleToCourse(prev, newMod));
+    setStructureVersion((prev) => prev + 1);
+  },
+  onLessonCreated: (newLesson, moduleId) => {
+    data.setCourse((prev) => appendLessonToCourse(prev, moduleId, newLesson));
+    setStructureVersion((prev) => prev + 1);
+    const newId = newLesson._id || newLesson.id;
+    if (newId) nav.selectLesson(newId);
+  },
+  // Preserve populated modules because metadata update responses may omit or unpopulate them.
+  onCourseUpdated: (updated) =>
+    data.setCourse((prev) => ({
+      ...prev,
+      ...updated,
+      modules: prev?.modules || updated.modules,
+    })),
+  onModuleUpdated: (updatedMod) => {
+    data.setCourse((prev) => updateModuleInCourse(prev, updatedMod));
+    setStructureVersion((prev) => prev + 1);
+  },
+  onLessonUpdated: (updatedLesson) => {
+    data.setCourse((prev) => updateLessonInCourse(prev, updatedLesson));
+    setStructureVersion((prev) => prev + 1);
+  },
+  onQuizSaved: (savedQuiz, isEdit) =>
+    handleSavedAssessment({
+      savedItem: savedQuiz,
+      isEdit,
+      refreshList: data.refreshQuizzes,
+      bumpVersion: setQuizRefreshVersion,
+      selectItem: nav.selectQuiz,
+      toastKeys: { created: 'quiz.toastCreated', updated: 'quiz.toastUpdated' },
+      addToast,
+      t,
+    }),
+  onAssignmentSaved: (savedAssignment, isEdit) =>
+    handleSavedAssessment({
+      savedItem: savedAssignment,
+      isEdit,
+      refreshList: data.refreshAssignments,
+      bumpVersion: setAssignmentRefreshVersion,
+      selectItem: nav.selectAssignment,
+      toastKeys: { created: 'assignment.toastCreated', updated: 'assignment.toastUpdated' },
+      addToast,
+      t,
+    }),
+  onDeleteConfirm: handleDeleteConfirm,
+});
 
 /**
  * Orchestrates course detail loading, media session gating, URL-synced curriculum navigation,
@@ -43,7 +412,7 @@ import { AlertBanner } from '../components/ui/AlertBanner';
 export const CourseDetails = () => {
   const { id } = useParams();
   const { currentUser, userLoading } = useAuth();
-  const { lang, t, formatCount, tServer } = useLanguage();
+  const { lang, isRtl, t, formatCount, tServer } = useLanguage();
   const { addToast } = useToast();
 
   const data = useCourseData({ id, currentUserRole: currentUser?.role, userLoading });
@@ -63,7 +432,6 @@ export const CourseDetails = () => {
     assignmentsError: data.assignmentsError,
   });
   const { clearSubmissionParam } = nav;
-  // Clear stale ?submission= deep-links when the referenced submission is missing or inaccessible.
   const handleInvalidSubmission = useCallback(() => {
     clearSubmissionParam();
     addToast(t('grading.deepLinkNotFound'), 'info');
@@ -73,39 +441,15 @@ export const CourseDetails = () => {
   const [markingComplete, setMarkingComplete] = useState(false);
   const [mobileSyllabusOpen, setMobileSyllabusOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
-
-  const [showModuleModal, setShowModuleModal] = useState(false);
-  const [showLessonModal, setShowLessonModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [showQuizModal, setShowQuizModal] = useState(false);
-  const [showAssignmentModal, setShowAssignmentModal] = useState(false);
-  const [activeModuleId, setActiveModuleId] = useState(null);
-  const [quizModuleId, setQuizModuleId] = useState(null);
-  const [assignmentModuleId, setAssignmentModuleId] = useState(null);
-  const [editingModule, setEditingModule] = useState(null);
-  const [editingLesson, setEditingLesson] = useState(null);
-  const [editingQuiz, setEditingQuiz] = useState(null);
-  const [editingAssignment, setEditingAssignment] = useState(null);
   const [quizRefreshVersion, setQuizRefreshVersion] = useState(0);
   const [assignmentRefreshVersion, setAssignmentRefreshVersion] = useState(0);
   const [structureVersion, setStructureVersion] = useState(0);
-  const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const { modals, controls } = useCourseModalState();
 
   const isStudent = currentUser?.role === 'student';
   const canManage = canManageCourse(currentUser, data.course);
-  // Detect overview fallback payloads where modules are raw IDs instead of populated objects.
-  const isPopulated = modules.length > 0 && typeof modules[0] === 'object';
-  const completedLessonIds =
-    data.progressData?.lessons?.completedIds || data.progressData?.completedLessons || [];
-  const passedQuizIds = data.progressData?.quizzes?.passedIds || [];
-  const completedAssignmentIds = data.progressData?.assignments?.completedIds || [];
-  const resubmitAssignmentIds = data.progressData?.assignments?.resubmitRequestedIds || [];
-  const isLessonCompleted = (lessonId) => completedLessonIds.includes(lessonId);
-  const isQuizPassed = (quizId) => passedQuizIds.includes(quizId);
-  const isAssignmentCompleted = (assignmentId) => completedAssignmentIds.includes(assignmentId);
-  const isAssignmentResubmitRequested = (assignmentId) =>
-    resubmitAssignmentIds.includes(assignmentId);
+  const checkers = buildProgressCheckers(data.progressData);
 
   const handleEnroll = async () => {
     setEnrolling(true);
@@ -128,7 +472,7 @@ export const CourseDetails = () => {
     data.setError('');
     try {
       const courseId = data.course._id || data.course.id;
-      const wasDone = isLessonCompleted(lessonId);
+      const wasDone = checkers.isLessonCompleted(lessonId);
       await progressAPI.completeLesson(lessonId, courseId);
       await data.refreshProgress();
       const key = wasDone ? 'player.progressMarkedUndone' : 'player.progressMarkedDone';
@@ -141,16 +485,14 @@ export const CourseDetails = () => {
   };
 
   const handleDeleteConfirm = async () => {
-    if (!deleteTarget) return;
+    if (!modals.deleteTarget) return;
     setDeleting(true);
     data.setError('');
     try {
-      await executeTargetDelete({ deleteTarget, data, addToast, t });
+      await executeTargetDelete({ deleteTarget: modals.deleteTarget, data, addToast, t });
       setStructureVersion((prev) => prev + 1);
-      if (isStudent) {
-        await data.refreshProgress();
-      }
-      setDeleteTarget(null);
+      if (isStudent) await data.refreshProgress();
+      controls.setDeleteTarget(null);
     } catch (err) {
       data.setError(err.message || 'Failed to delete item.');
     } finally {
@@ -162,11 +504,44 @@ export const CourseDetails = () => {
   if (!data.course) return <CourseNotFound error={data.error} t={t} tServer={tServer} />;
 
   const courseId = data.course._id || data.course.id;
-  const mobileSummary = buildMobileSummary(nav, formatCount);
+  // Detect overview fallback payloads where modules are raw IDs instead of populated objects.
+  const isPopulated = modules.length > 0 && typeof modules[0] === 'object';
   // Disable focus mode on the gradebook tab so full-width table layout stays readable.
   const effectiveFocusMode = focusMode && !nav.isGradebookView;
-  // Composite key triggers gradebook refetches when quizzes, assignments, or module structure change.
-  const gradebookRefreshVersion = `${quizRefreshVersion}:${assignmentRefreshVersion}:${structureVersion}`;
+  const sidebarProps = buildSidebarProps({
+    modules,
+    data,
+    nav,
+    canManage,
+    isStudent,
+    checkers,
+    setMobileSyllabusOpen,
+    modalControls: controls,
+    formatCount,
+    t,
+  });
+  const workspaceProps = buildWorkspaceActionProps({
+    nav,
+    versions: { quizRefreshVersion, assignmentRefreshVersion, structureVersion },
+    modalControls: controls,
+    isLessonCompleted: checkers.isLessonCompleted,
+    markingComplete,
+    handleToggleComplete,
+    handleInvalidSubmission,
+    setMobileSyllabusOpen,
+  });
+  const modalHandlers = buildModalHandlers({
+    controls,
+    data,
+    nav,
+    deleting,
+    setStructureVersion,
+    setQuizRefreshVersion,
+    setAssignmentRefreshVersion,
+    handleDeleteConfirm,
+    addToast,
+    t,
+  });
 
   return (
     <div>
@@ -185,8 +560,8 @@ export const CourseDetails = () => {
           nav.isGradebookView ? nav.closeGradebookView() : nav.openGradebookView()
         }
         onToggleFocusMode={() => setFocusMode((prev) => !prev)}
-        onEditCourse={() => setShowEditModal(true)}
-        onAddModule={() => setShowModuleModal(true)}
+        onEditCourse={() => controls.setShowEditModal(true)}
+        onAddModule={() => controls.setShowModuleModal(true)}
         t={t}
       />
 
@@ -207,238 +582,35 @@ export const CourseDetails = () => {
             t={t}
           />
         ) : (
-          <div>
-            {!isPopulated && modules.length > 0 && (
-              <AlertBanner variant="warning" className="mb-6">
-                {t('player.syncWarning')}
-              </AlertBanner>
-            )}
-
-            <AssessmentLoadErrors data={data} t={t} />
-
-            <MobileSyllabusBar
-              mobileSyllabusOpen={mobileSyllabusOpen}
-              onToggle={() => setMobileSyllabusOpen((prev) => !prev)}
-              summaryLabel={mobileSummary}
-              t={t}
-            />
-
-            <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-              <CourseSyllabusSidebar
-                modules={modules}
-                quizzes={data.quizzes}
-                assignments={data.assignments}
-                flattenedCount={nav.lessonCount}
-                canManage={canManage}
-                isStudent={isStudent}
-                hasProgress={Boolean(data.progressData)}
-                focusMode={effectiveFocusMode || nav.isGradebookView}
-                selectedLessonId={nav.selectedLessonId}
-                selectedQuizId={nav.selectedQuizId}
-                selectedAssignmentId={nav.selectedAssignmentId}
-                isLessonCompleted={isLessonCompleted}
-                isQuizPassed={isQuizPassed}
-                isAssignmentCompleted={isAssignmentCompleted}
-                isAssignmentResubmitRequested={isAssignmentResubmitRequested}
-                mobileSyllabusOpen={mobileSyllabusOpen}
-                onSelectLesson={(lessonId) => {
-                  nav.selectLesson(lessonId);
-                  setMobileSyllabusOpen(false);
-                }}
-                onSelectQuiz={(quizId) => {
-                  nav.selectQuiz(quizId);
-                  setMobileSyllabusOpen(false);
-                }}
-                onSelectAssignment={(assignmentId) => {
-                  nav.selectAssignment(assignmentId);
-                  setMobileSyllabusOpen(false);
-                }}
-                onAddModule={() => setShowModuleModal(true)}
-                onEditModule={setEditingModule}
-                onDeleteModule={(moduleId, title) =>
-                  setDeleteTarget({ type: 'module', id: moduleId, title })
-                }
-                onAddLesson={(moduleId) => {
-                  setActiveModuleId(moduleId);
-                  setShowLessonModal(true);
-                }}
-                onAddQuiz={(moduleId) => {
-                  setEditingQuiz(null);
-                  setQuizModuleId(moduleId);
-                  setShowQuizModal(true);
-                }}
-                onAddAssignment={(moduleId) => {
-                  setEditingAssignment(null);
-                  setAssignmentModuleId(moduleId);
-                  setShowAssignmentModal(true);
-                }}
-                formatCount={formatCount}
-                t={t}
-              />
-
-              <CourseWorkspaceMain
-                courseId={courseId}
-                modulesEmpty={modules.length === 0}
-                focusMode={effectiveFocusMode}
-                canManage={canManage}
-                isStudent={isStudent}
-                mediaSession={mediaSession}
-                nav={nav}
-                data={data}
-                quizProps={{
-                  refreshVersion: quizRefreshVersion,
-                  onEditQuiz: (quizObj) => {
-                    setQuizModuleId(quizObj.module || null);
-                    setEditingQuiz(quizObj);
-                    setShowQuizModal(true);
-                  },
-                  onDeleteQuiz: (quizObj) =>
-                    setDeleteTarget({
-                      type: 'quiz',
-                      id: quizObj._id || quizObj.id,
-                      title: quizObj.title,
-                    }),
-                }}
-                assignmentProps={{
-                  refreshVersion: assignmentRefreshVersion,
-                  onInvalidSubmission: handleInvalidSubmission,
-                  onEditAssignment: (assignmentObj) => {
-                    setAssignmentModuleId(assignmentObj.module || null);
-                    setEditingAssignment(assignmentObj);
-                    setShowAssignmentModal(true);
-                  },
-                  onDeleteAssignment: (assignmentObj) =>
-                    setDeleteTarget({
-                      type: 'assignment',
-                      id: assignmentObj._id || assignmentObj.id,
-                      title: assignmentObj.title,
-                    }),
-                }}
-                lessonProps={{
-                  isLessonCompleted,
-                  markingComplete,
-                  onEditLesson: setEditingLesson,
-                  onDeleteLesson: (entry) =>
-                    setDeleteTarget({
-                      type: 'lesson',
-                      id: entry.lessonId,
-                      moduleId: entry.moduleId,
-                      title: entry.lesson.title,
-                    }),
-                  onToggleComplete: handleToggleComplete,
-                }}
-                gradebookProps={{
-                  refreshVersion: gradebookRefreshVersion,
-                  onSelectQuiz: (quizId) => {
-                    nav.selectQuiz(quizId, true);
-                    setMobileSyllabusOpen(false);
-                  },
-                  onSelectAssignment: (assignmentId) => {
-                    nav.selectAssignment(assignmentId, true);
-                    setMobileSyllabusOpen(false);
-                  },
-                }}
-                lang={lang}
-                t={t}
-                formatCount={formatCount}
-                tServer={tServer}
-              />
-            </div>
-          </div>
+          <CourseUnlockedContent
+            courseId={courseId}
+            modules={modules}
+            isPopulated={isPopulated}
+            effectiveFocusMode={effectiveFocusMode}
+            canManage={canManage}
+            isStudent={isStudent}
+            mediaSession={mediaSession}
+            nav={nav}
+            data={data}
+            mobileSyllabusOpen={mobileSyllabusOpen}
+            setMobileSyllabusOpen={setMobileSyllabusOpen}
+            isRtl={isRtl}
+            sidebarProps={sidebarProps}
+            workspaceProps={workspaceProps}
+            lang={lang}
+            t={t}
+            formatCount={formatCount}
+            tServer={tServer}
+          />
         )}
       </div>
 
       <CourseModals
         course={data.course}
         modules={modules}
-        modals={{
-          showModule: showModuleModal,
-          showLesson: showLessonModal,
-          showEditCourse: showEditModal,
-          showQuiz: showQuizModal,
-          showAssignment: showAssignmentModal,
-          activeModuleId,
-          quizModuleId,
-          assignmentModuleId,
-          editingModule,
-          editingLesson,
-          editingQuiz,
-          editingAssignment,
-          deleteTarget,
-        }}
+        modals={modals}
         deleting={deleting}
-        handlers={{
-          onCloseModule: () => setShowModuleModal(false),
-          onCloseLesson: () => {
-            setShowLessonModal(false);
-            setActiveModuleId(null);
-          },
-          onCloseEditCourse: () => setShowEditModal(false),
-          onCloseEditModule: () => setEditingModule(null),
-          onCloseEditLesson: () => setEditingLesson(null),
-          onCloseQuiz: () => {
-            setShowQuizModal(false);
-            setEditingQuiz(null);
-            setQuizModuleId(null);
-          },
-          onCloseAssignment: () => {
-            setShowAssignmentModal(false);
-            setEditingAssignment(null);
-            setAssignmentModuleId(null);
-          },
-          onCloseDelete: () => !deleting && setDeleteTarget(null),
-          onModuleCreated: (newMod) => {
-            data.setCourse((prev) => appendModuleToCourse(prev, newMod));
-            setStructureVersion((prev) => prev + 1);
-          },
-          onLessonCreated: (newLesson, moduleId) => {
-            data.setCourse((prev) => appendLessonToCourse(prev, moduleId, newLesson));
-            setStructureVersion((prev) => prev + 1);
-            const newId = newLesson._id || newLesson.id;
-            if (newId) nav.selectLesson(newId);
-          },
-          // Preserve populated modules because metadata update responses may omit or unpopulate them.
-          onCourseUpdated: (updated) =>
-            data.setCourse((prev) => ({
-              ...prev,
-              ...updated,
-              modules: prev?.modules || updated.modules,
-            })),
-          onModuleUpdated: (updatedMod) => {
-            data.setCourse((prev) => updateModuleInCourse(prev, updatedMod));
-            setStructureVersion((prev) => prev + 1);
-          },
-          onLessonUpdated: (updatedLesson) => {
-            data.setCourse((prev) => updateLessonInCourse(prev, updatedLesson));
-            setStructureVersion((prev) => prev + 1);
-          },
-          onQuizSaved: (savedQuiz, isEdit) =>
-            handleSavedAssessment({
-              savedItem: savedQuiz,
-              isEdit,
-              refreshList: data.refreshQuizzes,
-              bumpVersion: setQuizRefreshVersion,
-              selectItem: nav.selectQuiz,
-              toastKeys: { created: 'quiz.toastCreated', updated: 'quiz.toastUpdated' },
-              addToast,
-              t,
-            }),
-          onAssignmentSaved: (savedAssignment, isEdit) =>
-            handleSavedAssessment({
-              savedItem: savedAssignment,
-              isEdit,
-              refreshList: data.refreshAssignments,
-              bumpVersion: setAssignmentRefreshVersion,
-              selectItem: nav.selectAssignment,
-              toastKeys: {
-                created: 'assignment.toastCreated',
-                updated: 'assignment.toastUpdated',
-              },
-              addToast,
-              t,
-            }),
-          onDeleteConfirm: handleDeleteConfirm,
-        }}
+        handlers={modalHandlers}
         t={t}
       />
     </div>

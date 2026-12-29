@@ -623,7 +623,7 @@ export const CourseFinalAssessmentsCard = ({
   if (!hasAny && !canManage) return null;
 
   return (
-    <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+    <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mountain bg-recessed px-4 py-3 text-start">
         <div className="flex items-center gap-2">
           <GraduationCap size={17} weight="duotone" aria-hidden="true" className="text-gold-ink" />

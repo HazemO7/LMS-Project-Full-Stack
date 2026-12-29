@@ -20,7 +20,7 @@ const TabsTrigger = React.forwardRef(({ className, ...props }, ref) => (
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xs px-3.5 py-2 text-sm font-semibold transition-colors',
+      'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xs px-3.5 py-2 text-sm font-semibold transition-colors sm:min-h-10',
       'hover:bg-surface/70 hover:text-ink',
       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink',
       'disabled:pointer-events-none disabled:opacity-50',

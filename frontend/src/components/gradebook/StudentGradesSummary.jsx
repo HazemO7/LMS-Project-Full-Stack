@@ -31,14 +31,17 @@ const AttemptsMeta = ({ count, formatCount }) => (
 
 const StudentGradesSkeleton = ({ t }) => (
   <div role="status" aria-busy="true" aria-label={t('common.loading')} className="space-y-5">
-    <div className="grid gap-px overflow-hidden rounded-sm border border-mountain bg-mountain sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-3">
       {[1, 2, 3].map((idx) => (
-        <div key={idx} className="bg-surface p-5">
+        <div
+          key={idx}
+          className="rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]"
+        >
           <Skeleton className="h-20 w-full" />
         </div>
       ))}
     </div>
-    <div className="space-y-2 rounded-sm border border-mountain bg-surface p-4">
+    <div className="space-y-2 rounded-md border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
       {[1, 2, 3, 4].map((idx) => (
         <Skeleton key={idx} className="h-12 w-full" />
       ))}
@@ -81,10 +84,10 @@ const StudentGradesError = ({ assessmentState, t }) => {
 };
 
 const StudentKpiCard = ({ label, value, valueClass, icon, iconBoxClass, children }) => (
-  <article className="flex flex-col justify-between bg-surface p-5">
+  <article className="card-lift flex flex-col justify-between rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
     <div className="flex items-start justify-between gap-3">
-      <p className="text-start text-xs font-semibold text-ink-muted">{label}</p>
-      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border ${iconBoxClass}`}>
+      <p className="text-start text-xs font-semibold text-ink-secondary">{label}</p>
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border ${iconBoxClass}`}>
         {icon}
       </span>
     </div>
@@ -101,11 +104,11 @@ const ProgressBarTrack = ({ value, label }) => {
     return (
       <div
         aria-hidden="true"
-        className="mt-2.5 h-2 w-full overflow-hidden rounded-xs border border-mountain bg-recessed"
+        className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-recessed"
       />
     );
   }
-  return <Progress value={width} aria-label={label} className="mt-2.5 w-full" />;
+  return <Progress value={width} aria-label={label} indicatorClassName="bg-success" className="mt-2.5 w-full" />;
 };
 
 const ProgressStaleNotice = ({ assessmentState, t }) => {
@@ -140,13 +143,13 @@ const StudentKpiStrip = ({ summary, progressLoadFailed, t }) => {
   const pendingPointsLabel = formatPointsValue(summary.pendingPoints);
 
   return (
-    <div className="grid gap-px overflow-hidden rounded-sm border border-mountain bg-mountain sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-3">
       <StudentKpiCard
         label={t('gradebook.studentKpiOverallGrade')}
         value={gradeLabel}
-        valueClass="text-valley-ink"
+        valueClass="text-cobalt-ink"
         icon={<GraduationCap size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-valley-line bg-valley text-valley-ink"
+        iconBoxClass="border-valley-line bg-cobalt-soft text-cobalt-ink"
       >
         {hasPending && (
           <p className="mt-1.5 text-xs text-ink-muted">
@@ -162,7 +165,7 @@ const StudentKpiStrip = ({ summary, progressLoadFailed, t }) => {
         value={pointsLabel}
         valueClass="text-ink"
         icon={<ClipboardText size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-gold/50 bg-gold-soft text-gold-ink"
+        iconBoxClass="border-gold/40 bg-gold-soft text-gold-ink"
       >
         {hasPending && (
           <p className="mt-1.5 text-xs text-ink-muted">
@@ -173,9 +176,9 @@ const StudentKpiStrip = ({ summary, progressLoadFailed, t }) => {
       <StudentKpiCard
         label={t('gradebook.studentKpiCourseProgress')}
         value={progressLabel}
-        valueClass="text-ink"
+        valueClass="text-success"
         icon={<TrendUp size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-mountain bg-recessed text-ink-secondary"
+        iconBoxClass="border-success-border bg-success-bg text-success"
       >
         <ProgressBarTrack value={progressValue} label={progressLabel} />
       </StudentKpiCard>
@@ -244,10 +247,10 @@ const AssessmentGroupList = ({ heading, rows, isQuiz, onSelect, formatCount, t }
         <Icon size={18} weight="duotone" aria-hidden="true" className="text-valley-ink" />
         <h3 className="font-display text-base font-bold text-ink">{heading}</h3>
       </div>
-      <div className="overflow-hidden rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+      <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
         <div
           aria-hidden="true"
-          className="hidden grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 border-b border-mountain bg-recessed px-4 py-2.5 text-xs font-semibold text-ink-secondary sm:grid"
+          className="hidden grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 border-b border-mountain bg-recessed/60 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted sm:grid"
         >
           <span className="text-start">{t('gradebook.studentColAssessment')}</span>
           <span className="w-44 text-start">{t('gradebook.studentColStatus')}</span>
