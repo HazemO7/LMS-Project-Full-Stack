@@ -5,7 +5,53 @@
 import React, { useCallback, useState } from 'react';
 import { cn } from '@/lib/utils';
 
+const INITIAL_LOAD_STATE = { src: '', state: 'idle' };
+
 const isImageAlreadyComplete = (node) => Boolean(node?.complete) && node.naturalWidth > 0;
+
+const markLoaded = (src) => (prev) =>
+  prev.src === src && prev.state === 'loaded' ? prev : { src, state: 'loaded' };
+
+const invokeOptional = (callback, event) => {
+  if (typeof callback === 'function') callback(event);
+};
+
+const resolveImagePhase = (src, loadState) => {
+  if (!src || loadState.src !== src) return 'idle';
+  return loadState.state;
+};
+
+const useSmoothImageState = (src, onLoad, onError) => {
+  const [loadState, setLoadState] = useState(INITIAL_LOAD_STATE);
+  const phase = resolveImagePhase(src, loadState);
+
+  const imgRef = useCallback(
+    (node) => {
+      if (src && isImageAlreadyComplete(node)) {
+        setLoadState(markLoaded(src));
+      }
+    },
+    [src]
+  );
+
+  const handleLoad = (event) => {
+    setLoadState({ src: src || '', state: 'loaded' });
+    invokeOptional(onLoad, event);
+  };
+
+  const handleError = (event) => {
+    setLoadState({ src: src || '', state: 'error' });
+    invokeOptional(onError, event);
+  };
+
+  return {
+    isLoaded: phase === 'loaded',
+    showPlaceholder: phase === 'idle',
+    imgRef,
+    handleLoad,
+    handleError,
+  };
+};
 
 /**
  * Renders an image over a shimmer placeholder that fades in smoothly once loaded.
@@ -35,31 +81,16 @@ export function SmoothImage({
   onError,
   ...imgProps
 }) {
-  const [loadedSrc, setLoadedSrc] = useState('');
-  const [failedSrc, setFailedSrc] = useState('');
-
-  const isLoaded = Boolean(src) && loadedSrc === src;
-  const isFailed = Boolean(src) && failedSrc === src;
-  const showPlaceholder = !isLoaded && !isFailed;
-
-  const imgRef = useCallback(
-    (node) => {
-      if (isImageAlreadyComplete(node) && src) {
-        setLoadedSrc((prev) => (prev === src ? prev : src));
-      }
-    },
-    [src]
+  const { isLoaded, showPlaceholder, imgRef, handleLoad, handleError } = useSmoothImageState(
+    src,
+    onLoad,
+    onError
   );
-
-  const handleLoad = (event) => {
-    setLoadedSrc(src || '');
-    onLoad?.(event);
-  };
-
-  const handleError = (event) => {
-    setFailedSrc(src || '');
-    onError?.(event);
-  };
+  const imgClassName = cn(
+    'transition-opacity duration-300 ease-out motion-reduce:transition-none',
+    isLoaded ? 'opacity-100' : 'opacity-0',
+    className
+  );
 
   return (
     <span className={cn('relative block overflow-hidden', wrapperClassName)}>
@@ -80,11 +111,7 @@ export function SmoothImage({
         decoding={decoding}
         onLoad={handleLoad}
         onError={handleError}
-        className={cn(
-          'transition-opacity duration-300 ease-out motion-reduce:transition-none',
-          isLoaded ? 'opacity-100' : 'opacity-0',
-          className
-        )}
+        className={imgClassName}
         {...imgProps}
       />
     </span>

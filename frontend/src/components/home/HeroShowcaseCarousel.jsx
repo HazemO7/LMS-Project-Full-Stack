@@ -102,41 +102,36 @@ const HeroWaveBackdrop = () => (
   </svg>
 );
 
-const HeroFloatingPill = ({ pill, positionClass }) => {
-  const Icon = PILL_ICONS[pill.iconName] || Sparkle;
-  const toneClass = PILL_TONE_CLASSES[pill.tone || 'cobalt'] || PILL_TONE_CLASSES.cobalt;
-
-  return (
-    <div
-      className={`absolute z-10 hidden max-w-[17.5rem] items-center gap-2.5 rounded-xl border border-mountain/85 bg-surface/95 px-3 py-2 shadow-[var(--shadow-sheet-md)] backdrop-blur-sm sm:flex ${positionClass}`}
-    >
-      <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${toneClass}`}
-      >
-        <Icon size={16} weight="duotone" aria-hidden="true" />
-      </span>
-      <div className="min-w-0 leading-tight">
-        <p className="text-[10px] leading-tight font-medium text-ink-muted">{pill.label}</p>
-        <p className="text-xs leading-snug font-bold text-ink">{pill.value}</p>
-      </div>
-    </div>
-  );
+const PILL_VARIANTS = {
+  floating: {
+    container: 'absolute z-10 hidden max-w-[17.5rem] gap-2.5 rounded-xl border-mountain/85 bg-surface/95 px-3 py-2 shadow-[var(--shadow-sheet-md)] backdrop-blur-sm sm:flex',
+    iconBox: 'h-8 w-8 rounded-lg',
+    iconSize: 16,
+    valueText: 'text-xs',
+  },
+  mobile: {
+    container: 'flex min-w-0 gap-2 rounded-lg border-mountain bg-surface px-2.5 py-2 shadow-[var(--shadow-sheet-sm)]',
+    iconBox: 'h-7 w-7 rounded-md',
+    iconSize: 14,
+    valueText: 'text-[11px]',
+  },
 };
 
-const HeroMobileStatPill = ({ pill }) => {
+const HeroStatPill = ({ pill, variant = 'floating', positionClass = '' }) => {
   const Icon = PILL_ICONS[pill.iconName] || Sparkle;
   const toneClass = PILL_TONE_CLASSES[pill.tone || 'cobalt'] || PILL_TONE_CLASSES.cobalt;
+  const styles = PILL_VARIANTS[variant] || PILL_VARIANTS.floating;
 
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-mountain bg-surface px-2.5 py-2 shadow-[var(--shadow-sheet-sm)]">
+    <div className={`items-center border ${styles.container} ${positionClass}`}>
       <span
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${toneClass}`}
+        className={`flex shrink-0 items-center justify-center border ${styles.iconBox} ${toneClass}`}
       >
-        <Icon size={14} weight="duotone" aria-hidden="true" />
+        <Icon size={styles.iconSize} weight="duotone" aria-hidden="true" />
       </span>
       <div className="min-w-0 leading-tight">
         <p className="text-[10px] leading-tight font-medium text-ink-muted">{pill.label}</p>
-        <p className="text-[11px] leading-snug font-bold text-ink">{pill.value}</p>
+        <p className={`leading-snug font-bold text-ink ${styles.valueText}`}>{pill.value}</p>
       </div>
     </div>
   );
@@ -144,8 +139,8 @@ const HeroMobileStatPill = ({ pill }) => {
 
 const HeroMobileStatStrip = ({ slide }) => (
   <div className="mt-2.5 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:hidden">
-    <HeroMobileStatPill pill={slide.topPill} />
-    <HeroMobileStatPill pill={slide.bottomPill} />
+    <HeroStatPill pill={slide.topPill} variant="mobile" />
+    <HeroStatPill pill={slide.bottomPill} variant="mobile" />
   </div>
 );
 
@@ -165,8 +160,8 @@ const HeroSlidePhotoCard = ({ slide, index }) => (
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1120]/35 via-transparent to-transparent"
       />
-      <HeroFloatingPill pill={slide.topPill} positionClass="top-3 end-3" />
-      <HeroFloatingPill pill={slide.bottomPill} positionClass="bottom-3 start-3" />
+      <HeroStatPill pill={slide.topPill} positionClass="top-3 end-3" />
+      <HeroStatPill pill={slide.bottomPill} positionClass="bottom-3 start-3" />
     </div>
     <HeroMobileStatStrip slide={slide} />
   </div>
@@ -231,16 +226,23 @@ const HeroPaginationDot = ({ index, active, onSelect, t }) => {
   );
 };
 
-const HeroCarouselControls = ({ slides, activeIndex, onPrev, onNext, onSelect, t }) => (
-  <div className="mt-5 flex items-center justify-center gap-2 sm:mt-8 sm:gap-2.5">
+const HeroNavButton = ({ onClick, label, icon }) => {
+  const NavIcon = icon;
+  return (
     <button
       type="button"
-      onClick={onPrev}
-      aria-label={t('home.heroPrevSlide')}
+      onClick={onClick}
+      aria-label={label}
       className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface text-ink-secondary shadow-[var(--shadow-sheet-sm)] transition-colors hover:text-cobalt-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:h-9 sm:w-9"
     >
-      <CaretLeft size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
+      <NavIcon size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
     </button>
+  );
+};
+
+const HeroCarouselControls = ({ slides, activeIndex, onPrev, onNext, onSelect, t }) => (
+  <div className="mt-5 flex items-center justify-center gap-2 sm:mt-8 sm:gap-2.5">
+    <HeroNavButton onClick={onPrev} label={t('home.heroPrevSlide')} icon={CaretLeft} />
 
     <div className="flex items-center px-0.5 sm:gap-0.5">
       {slides.map((slide, idx) => (
@@ -254,14 +256,7 @@ const HeroCarouselControls = ({ slides, activeIndex, onPrev, onNext, onSelect, t
       ))}
     </div>
 
-    <button
-      type="button"
-      onClick={onNext}
-      aria-label={t('home.heroNextSlide')}
-      className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface text-ink-secondary shadow-[var(--shadow-sheet-sm)] transition-colors hover:text-cobalt-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:h-9 sm:w-9"
-    >
-      <CaretRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
-    </button>
+    <HeroNavButton onClick={onNext} label={t('home.heroNextSlide')} icon={CaretRight} />
   </div>
 );
 
@@ -273,69 +268,99 @@ const resolveSwipeDelta = (deltaX, deltaY, isRtl) => {
   return forward ? 1 : -1;
 };
 
-export const HeroShowcaseCarousel = ({ userToken, courseCount, isRtl, formatCount, t }) => {
+const useCarouselFocusPause = () => {
   const [focused, setFocused] = useState(false);
-  const touchStartRef = useRef(null);
-  const slides = buildHeroSlides({ courseCount, formatCount, t });
-  const { activeIndex, setActiveIndex, goPrev, goNext } = useHeroAutoplay(slides.length, focused);
-  const trackShift = isRtl ? activeIndex * 100 : -activeIndex * 100;
 
-  const handleTouchStart = (event) => {
-    const touch = event.touches[0];
-    touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  const onFocusCapture = (event) => {
+    setFocused(Boolean(event.target?.matches?.(':focus-visible')));
   };
 
-  const handleTouchEnd = (event) => {
-    const start = touchStartRef.current;
-    const endTouch = event.changedTouches[0];
-    touchStartRef.current = null;
-    if (!start || !endTouch) return;
-    const step = resolveSwipeDelta(endTouch.clientX - start.x, endTouch.clientY - start.y, isRtl);
-    if (step === 1) goNext();
-    if (step === -1) goPrev();
-  };
-
-  const handleBlurCapture = (event) => {
+  const onBlurCapture = (event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) {
       setFocused(false);
     }
   };
 
-  const handleFocusCapture = (event) => {
-    setFocused(Boolean(event.target?.matches?.(':focus-visible')));
+  return { focused, onFocusCapture, onBlurCapture };
+};
+
+const useCarouselSwipe = ({ isRtl, onPrev, onNext }) => {
+  const touchStartRef = useRef(null);
+
+  const onTouchStart = (event) => {
+    const touch = event.touches[0];
+    touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
   };
+
+  const onTouchEnd = (event) => {
+    const start = touchStartRef.current;
+    const endTouch = event.changedTouches[0];
+    touchStartRef.current = null;
+    if (!start || !endTouch) return;
+    const step = resolveSwipeDelta(endTouch.clientX - start.x, endTouch.clientY - start.y, isRtl);
+    if (step === 1) onNext();
+    if (step === -1) onPrev();
+  };
+
+  return { onTouchStart, onTouchEnd };
+};
+
+const HeroSlideTrack = ({ slides, activeIndex, isRtl, userToken, t }) => {
+  const trackShift = isRtl ? activeIndex * 100 : -activeIndex * 100;
+
+  return (
+    <div className="overflow-hidden py-2">
+      <div
+        className="flex transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        style={{ transform: `translateX(${trackShift}%)` }}
+      >
+        {slides.map((slide, idx) => {
+          const isActive = activeIndex === idx;
+          return (
+            <div
+              key={slide.id}
+              aria-hidden={!isActive}
+              inert={!isActive}
+              className="grid w-full shrink-0 items-center gap-5 overflow-hidden px-1 py-1 sm:gap-8 lg:grid-cols-12 lg:gap-10"
+            >
+              <HeroSlideCopy slide={slide} isActive={isActive} userToken={userToken} t={t} />
+              <div className="lg:col-span-7">
+                <HeroSlidePhotoCard slide={slide} index={idx} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export const HeroShowcaseCarousel = ({ userToken, courseCount, isRtl, formatCount, t }) => {
+  const slides = buildHeroSlides({ courseCount, formatCount, t });
+  const focusPause = useCarouselFocusPause();
+  const { activeIndex, setActiveIndex, goPrev, goNext } = useHeroAutoplay(
+    slides.length,
+    focusPause.focused
+  );
+  const swipeHandlers = useCarouselSwipe({ isRtl, onPrev: goPrev, onNext: goNext });
 
   return (
     <div
       role="region"
       aria-roledescription="carousel"
       aria-label={t('home.heroCarouselAria')}
-      onFocusCapture={handleFocusCapture}
-      onBlurCapture={handleBlurCapture}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      onFocusCapture={focusPause.onFocusCapture}
+      onBlurCapture={focusPause.onBlurCapture}
+      onTouchStart={swipeHandlers.onTouchStart}
+      onTouchEnd={swipeHandlers.onTouchEnd}
     >
-      <div className="overflow-hidden py-2">
-        <div
-          className="flex transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-          style={{ transform: `translateX(${trackShift}%)` }}
-        >
-          {slides.map((slide, idx) => (
-            <div
-              key={slide.id}
-              aria-hidden={activeIndex !== idx}
-              inert={activeIndex !== idx}
-              className="grid w-full shrink-0 items-center gap-5 overflow-hidden px-1 py-1 sm:gap-8 lg:grid-cols-12 lg:gap-10"
-            >
-              <HeroSlideCopy slide={slide} isActive={activeIndex === idx} userToken={userToken} t={t} />
-              <div className="lg:col-span-7">
-                <HeroSlidePhotoCard slide={slide} index={idx} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
+      <HeroSlideTrack
+        slides={slides}
+        activeIndex={activeIndex}
+        isRtl={isRtl}
+        userToken={userToken}
+        t={t}
+      />
       <HeroCarouselControls
         slides={slides}
         activeIndex={activeIndex}
