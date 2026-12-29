@@ -16,3 +16,7 @@ README.md
 
 npm-debug.log
 yarn-error.log
+
+logs
+uploads
+coverage
