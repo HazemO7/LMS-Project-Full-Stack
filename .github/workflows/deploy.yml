@@ -284,17 +284,34 @@ jobs:
             --cluster "${ECS_CLUSTER}" \
             --services "${ECS_SERVICE}"
 
-          # Verify the primary deployment actually completed on NEW_TD_ARN (detects circuit-breaker rollback)
-          aws ecs describe-services \
-            --cluster "${ECS_CLUSTER}" \
-            --services "${ECS_SERVICE}" \
-            --output json > "${SVC_FILE}"
+          # Verify the primary deployment actually completed on NEW_TD_ARN (detects circuit-breaker rollback).
+          # Poll briefly because `aws ecs wait services-stable` can return before ECS flips rolloutState
+          # from IN_PROGRESS to COMPLETED while old targets finish draining.
+          PRIMARY_TD=""
+          ROLLOUT_STATE=""
+          EFFECTIVE_DESIRED=""
+          for attempt in $(seq 1 18); do
+            aws ecs describe-services \
+              --cluster "${ECS_CLUSTER}" \
+              --services "${ECS_SERVICE}" \
+              --output json > "${SVC_FILE}"
 
-          PRIMARY_TD=$(jq -r '.services[0].deployments[] | select(.status == "PRIMARY") | .taskDefinition' "${SVC_FILE}")
-          ROLLOUT_STATE=$(jq -r '.services[0].deployments[] | select(.status == "PRIMARY") | .rolloutState' "${SVC_FILE}")
-          EFFECTIVE_DESIRED=$(jq -r '.services[0].desiredCount' "${SVC_FILE}")
+            PRIMARY_TD=$(jq -r '(.services[0].deployments[] | select(.status == "PRIMARY") | .taskDefinition) // ""' "${SVC_FILE}")
+            ROLLOUT_STATE=$(jq -r '(.services[0].deployments[] | select(.status == "PRIMARY") | .rolloutState) // ""' "${SVC_FILE}")
+            EFFECTIVE_DESIRED=$(jq -r '.services[0].desiredCount // ""' "${SVC_FILE}")
 
-          echo "Primary deployment -> taskDefinition: ${PRIMARY_TD}, rolloutState: ${ROLLOUT_STATE}, desiredCount: ${EFFECTIVE_DESIRED}"
+            echo "Primary deployment [${attempt}/18] -> taskDefinition: ${PRIMARY_TD}, rolloutState: ${ROLLOUT_STATE}, desiredCount: ${EFFECTIVE_DESIRED}"
+            if [ "${PRIMARY_TD}" = "${NEW_TD_ARN}" ] && [ "${ROLLOUT_STATE}" = "COMPLETED" ]; then
+              break
+            fi
+            if [ "${PRIMARY_TD}" != "${NEW_TD_ARN}" ] || [ "${ROLLOUT_STATE}" = "FAILED" ]; then
+              break
+            fi
+            if [ "${attempt}" -lt 18 ]; then
+              sleep 10
+            fi
+          done
+
           if [ "${PRIMARY_TD}" != "${NEW_TD_ARN}" ] || [ "${ROLLOUT_STATE}" != "COMPLETED" ]; then
             echo "::error::ECS deployment failed or rolled back! Expected ${NEW_TD_ARN} (COMPLETED), got ${PRIMARY_TD} (${ROLLOUT_STATE})."
             exit 1
