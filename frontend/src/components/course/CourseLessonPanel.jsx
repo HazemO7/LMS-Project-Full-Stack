@@ -168,7 +168,7 @@ const LessonNavigationBar = ({
   onToggleComplete,
   t,
 }) => (
-  <div className="mt-8 flex flex-col-reverse gap-3 border-t border-mountain pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+  <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-8 flex flex-col-reverse gap-3 border-t border-mountain bg-surface/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur-sm sm:static sm:mx-0 sm:mb-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:bg-transparent sm:px-0 sm:pt-6 sm:pb-0 sm:shadow-none sm:backdrop-blur-none">
     <div className="flex items-center gap-2">
       <Button
         type="button"

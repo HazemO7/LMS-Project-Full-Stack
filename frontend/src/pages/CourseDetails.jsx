@@ -34,6 +34,7 @@ import {
 import { useCourseData } from '../components/course/useCourseData';
 import { useCurriculumNavigation } from '../components/course/useCurriculumNavigation';
 import { AlertBanner } from '../components/ui/AlertBanner';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components/ui/sheet';
 
 /**
  * Orchestrates course detail loading, media session gating, URL-synced curriculum navigation,
@@ -43,7 +44,7 @@ import { AlertBanner } from '../components/ui/AlertBanner';
 export const CourseDetails = () => {
   const { id } = useParams();
   const { currentUser, userLoading } = useAuth();
-  const { lang, t, formatCount, tServer } = useLanguage();
+  const { lang, isRtl, t, formatCount, tServer } = useLanguage();
   const { addToast } = useToast();
 
   const data = useCourseData({ id, currentUserRole: currentUser?.role, userLoading });
@@ -167,6 +168,54 @@ export const CourseDetails = () => {
   const effectiveFocusMode = focusMode && !nav.isGradebookView;
   // Composite key triggers gradebook refetches when quizzes, assignments, or module structure change.
   const gradebookRefreshVersion = `${quizRefreshVersion}:${assignmentRefreshVersion}:${structureVersion}`;
+  const sidebarProps = {
+    modules,
+    quizzes: data.quizzes,
+    assignments: data.assignments,
+    flattenedCount: nav.lessonCount,
+    canManage,
+    isStudent,
+    hasProgress: Boolean(data.progressData),
+    selectedLessonId: nav.selectedLessonId,
+    selectedQuizId: nav.selectedQuizId,
+    selectedAssignmentId: nav.selectedAssignmentId,
+    isLessonCompleted,
+    isQuizPassed,
+    isAssignmentCompleted,
+    isAssignmentResubmitRequested,
+    onSelectLesson: (lessonId) => {
+      nav.selectLesson(lessonId);
+      setMobileSyllabusOpen(false);
+    },
+    onSelectQuiz: (quizId) => {
+      nav.selectQuiz(quizId);
+      setMobileSyllabusOpen(false);
+    },
+    onSelectAssignment: (assignmentId) => {
+      nav.selectAssignment(assignmentId);
+      setMobileSyllabusOpen(false);
+    },
+    onAddModule: () => setShowModuleModal(true),
+    onEditModule: setEditingModule,
+    onDeleteModule: (moduleId, title) =>
+      setDeleteTarget({ type: 'module', id: moduleId, title }),
+    onAddLesson: (moduleId) => {
+      setActiveModuleId(moduleId);
+      setShowLessonModal(true);
+    },
+    onAddQuiz: (moduleId) => {
+      setEditingQuiz(null);
+      setQuizModuleId(moduleId);
+      setShowQuizModal(true);
+    },
+    onAddAssignment: (moduleId) => {
+      setEditingAssignment(null);
+      setAssignmentModuleId(moduleId);
+      setShowAssignmentModal(true);
+    },
+    formatCount,
+    t,
+  };
 
   return (
     <div>
@@ -216,64 +265,31 @@ export const CourseDetails = () => {
 
             <AssessmentLoadErrors data={data} t={t} />
 
-            <MobileSyllabusBar
-              mobileSyllabusOpen={mobileSyllabusOpen}
-              onToggle={() => setMobileSyllabusOpen((prev) => !prev)}
-              summaryLabel={mobileSummary}
-              t={t}
-            />
+            {!nav.isGradebookView && (
+              <MobileSyllabusBar
+                mobileSyllabusOpen={mobileSyllabusOpen}
+                onToggle={() => setMobileSyllabusOpen((prev) => !prev)}
+                summaryLabel={mobileSummary}
+                t={t}
+              />
+            )}
+
+            <Sheet open={mobileSyllabusOpen} onOpenChange={setMobileSyllabusOpen}>
+              <SheetContent
+                side={isRtl ? 'start' : 'end'}
+                closeLabel={t('player.closeCurriculum')}
+                className="w-[min(24rem,92vw)] overflow-y-auto p-4 lg:hidden"
+              >
+                <SheetTitle className="sr-only">{t('player.curriculum')}</SheetTitle>
+                <SheetDescription className="sr-only">{mobileSummary}</SheetDescription>
+                <CourseSyllabusSidebar {...sidebarProps} focusMode={false} inDrawer />
+              </SheetContent>
+            </Sheet>
 
             <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
               <CourseSyllabusSidebar
-                modules={modules}
-                quizzes={data.quizzes}
-                assignments={data.assignments}
-                flattenedCount={nav.lessonCount}
-                canManage={canManage}
-                isStudent={isStudent}
-                hasProgress={Boolean(data.progressData)}
+                {...sidebarProps}
                 focusMode={effectiveFocusMode || nav.isGradebookView}
-                selectedLessonId={nav.selectedLessonId}
-                selectedQuizId={nav.selectedQuizId}
-                selectedAssignmentId={nav.selectedAssignmentId}
-                isLessonCompleted={isLessonCompleted}
-                isQuizPassed={isQuizPassed}
-                isAssignmentCompleted={isAssignmentCompleted}
-                isAssignmentResubmitRequested={isAssignmentResubmitRequested}
-                mobileSyllabusOpen={mobileSyllabusOpen}
-                onSelectLesson={(lessonId) => {
-                  nav.selectLesson(lessonId);
-                  setMobileSyllabusOpen(false);
-                }}
-                onSelectQuiz={(quizId) => {
-                  nav.selectQuiz(quizId);
-                  setMobileSyllabusOpen(false);
-                }}
-                onSelectAssignment={(assignmentId) => {
-                  nav.selectAssignment(assignmentId);
-                  setMobileSyllabusOpen(false);
-                }}
-                onAddModule={() => setShowModuleModal(true)}
-                onEditModule={setEditingModule}
-                onDeleteModule={(moduleId, title) =>
-                  setDeleteTarget({ type: 'module', id: moduleId, title })
-                }
-                onAddLesson={(moduleId) => {
-                  setActiveModuleId(moduleId);
-                  setShowLessonModal(true);
-                }}
-                onAddQuiz={(moduleId) => {
-                  setEditingQuiz(null);
-                  setQuizModuleId(moduleId);
-                  setShowQuizModal(true);
-                }}
-                onAddAssignment={(moduleId) => {
-                  setEditingAssignment(null);
-                  setAssignmentModuleId(moduleId);
-                  setShowAssignmentModal(true);
-                }}
-                formatCount={formatCount}
-                t={t}
               />
 
               <CourseWorkspaceMain
