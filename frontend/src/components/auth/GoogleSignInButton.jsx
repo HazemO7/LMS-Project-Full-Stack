@@ -8,8 +8,10 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
   clampGoogleButtonWidth,
+  createGoogleFlowId,
   loadGoogleIdentityScript,
   renderGoogleButton,
+  unregisterGoogleFlow,
 } from '../../services/googleIdentity';
 
 const MODE_TO_GIS_TEXT = {
@@ -54,6 +56,8 @@ export const GoogleSignInButton = ({
   const onCredentialRef = useRef(onCredential);
   const onErrorRef = useRef(onError);
   const onAvailabilityRef = useRef(onAvailabilityChange);
+  const disabledRef = useRef(disabled);
+  const [flowId] = useState(() => createGoogleFlowId(mode));
 
   const [provider, setProvider] = useState({ enabled: false, clientId: null });
   const [scriptReady, setScriptReady] = useState(false);
@@ -64,7 +68,10 @@ export const GoogleSignInButton = ({
     onCredentialRef.current = onCredential;
     onErrorRef.current = onError;
     onAvailabilityRef.current = onAvailabilityChange;
+    disabledRef.current = disabled;
   });
+
+  useEffect(() => () => unregisterGoogleFlow(flowId), [flowId]);
 
   useEffect(() => {
     let active = true;
@@ -125,13 +132,17 @@ export const GoogleSignInButton = ({
     }
     renderGoogleButton(buttonHostRef.current, {
       clientId: provider.clientId,
-      onCredential: (credential) => onCredentialRef.current?.(credential),
+      flowId,
+      onCredential: (credential) => {
+        if (disabledRef.current) return;
+        onCredentialRef.current?.(credential);
+      },
       theme: isDark ? 'filled_black' : 'outline',
       locale: lang,
       text: MODE_TO_GIS_TEXT[mode] || MODE_TO_GIS_TEXT.signin,
       width: measuredWidth,
     });
-  }, [scriptReady, provider.enabled, provider.clientId, isDark, lang, mode, measuredWidth]);
+  }, [scriptReady, provider.enabled, provider.clientId, flowId, isDark, lang, mode, measuredWidth]);
 
   if (!provider.enabled || !provider.clientId || loadFailed) {
     return null;
@@ -140,6 +151,7 @@ export const GoogleSignInButton = ({
   return (
     <div ref={containerRef} className="w-full">
       <div
+        inert={disabled}
         aria-busy={!scriptReady || disabled}
         aria-disabled={disabled}
         className={`flex min-h-[44px] w-full items-center justify-center transition-opacity ${

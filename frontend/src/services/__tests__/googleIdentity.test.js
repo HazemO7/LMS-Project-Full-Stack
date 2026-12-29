@@ -1,6 +1,6 @@
 /**
  * @file Node 22 unit tests for Google Identity Services lazy loader, width clamping,
- * callback delegation, and logout auto-select cleanup.
+ * per-button flow ownership, unmount/logout invalidation, and auto-select cleanup.
  */
 
 import test from 'node:test';
@@ -9,9 +9,11 @@ import {
   GIS_SCRIPT_SRC,
   __resetGoogleIdentityForTests,
   clampGoogleButtonWidth,
+  createGoogleFlowId,
   disableGoogleAutoSelect,
   loadGoogleIdentityScript,
   renderGoogleButton,
+  unregisterGoogleFlow,
 } from '../googleIdentity.js';
 
 const createMockDocument = () => {
@@ -34,6 +36,40 @@ const createMockDocument = () => {
     },
   };
   return { doc, appended };
+};
+
+const createMockGisWindow = () => {
+  let initCallback = null;
+  let initializeCalls = 0;
+  let disableAutoSelectCalls = 0;
+  const renderedButtons = [];
+
+  const win = {
+    google: {
+      accounts: {
+        id: {
+          initialize(opts) {
+            initializeCalls += 1;
+            initCallback = opts.callback;
+          },
+          renderButton(_el, opts) {
+            renderedButtons.push(opts);
+          },
+          disableAutoSelect() {
+            disableAutoSelectCalls += 1;
+          },
+        },
+      },
+    },
+  };
+
+  return {
+    win,
+    getInitCallback: () => initCallback,
+    getInitializeCalls: () => initializeCalls,
+    getDisableAutoSelectCalls: () => disableAutoSelectCalls,
+    getRenderedButtons: () => renderedButtons,
+  };
 };
 
 test('clampGoogleButtonWidth clamps values to GIS [200, 400] bounds with safe fallback', () => {
@@ -70,87 +106,123 @@ test('loadGoogleIdentityScript deduplicates concurrent loads and recovers after 
   assert.equal(resolvedApi, mockApi);
 });
 
-test('renderGoogleButton delegates callbacks without stale closures and clamps width', () => {
+test('renderGoogleButton updates handler for same flowId, binds state, and clamps width', () => {
   __resetGoogleIdentityForTests();
-  let initCallback = null;
-  let initializeCalls = 0;
-  let lastRenderOptions = null;
-
-  const win = {
-    google: {
-      accounts: {
-        id: {
-          initialize(opts) {
-            initializeCalls += 1;
-            initCallback = opts.callback;
-          },
-          renderButton(_el, opts) {
-            lastRenderOptions = opts;
-          },
-        },
-      },
-    },
-  };
-
+  const gis = createMockGisWindow();
   const container = { innerHTML: 'stale' };
   const received = [];
+  const flowId = createGoogleFlowId('signin');
 
-  assert.equal(
-    renderGoogleButton(
-      container,
-      {
-        clientId: 'client-1.apps.googleusercontent.com',
-        onCredential: (token) => received.push(`first:${token}`),
-        theme: 'outline',
-        locale: 'en',
-        text: 'signin_with',
-        width: 550,
-      },
-      win
-    ),
-    true
+  const boundId = renderGoogleButton(
+    container,
+    {
+      clientId: 'client-1.apps.googleusercontent.com',
+      flowId,
+      onCredential: (token) => received.push(`first:${token}`),
+      theme: 'outline',
+      locale: 'en',
+      text: 'signin_with',
+      width: 550,
+    },
+    gis.win
   );
-  assert.equal(initializeCalls, 1);
+  assert.equal(boundId, flowId);
+  assert.equal(gis.getInitializeCalls(), 1);
   assert.equal(container.innerHTML, '');
-  assert.equal(lastRenderOptions.width, 400);
+  const firstOpts = gis.getRenderedButtons()[0];
+  assert.equal(firstOpts.width, 400);
+  assert.equal(firstOpts.state, flowId);
 
-  initCallback({ credential: 'tok-1' });
+  gis.getInitCallback()({ credential: 'tok-1', state: flowId });
 
   renderGoogleButton(
     container,
     {
       clientId: 'client-1.apps.googleusercontent.com',
+      flowId,
       onCredential: (token) => received.push(`second:${token}`),
       theme: 'filled_black',
       locale: 'ar',
       text: 'continue_with',
       width: 150,
     },
-    win
+    gis.win
   );
-  assert.equal(initializeCalls, 1);
-  assert.equal(lastRenderOptions.width, 200);
-  assert.equal(lastRenderOptions.theme, 'filled_black');
-  assert.equal(lastRenderOptions.locale, 'ar');
+  assert.equal(gis.getInitializeCalls(), 1);
+  const secondOpts = gis.getRenderedButtons()[1];
+  assert.equal(secondOpts.width, 200);
+  assert.equal(secondOpts.theme, 'filled_black');
+  assert.equal(secondOpts.locale, 'ar');
 
-  initCallback({ credential: 'tok-2' });
+  gis.getInitCallback()({ credential: 'tok-2', state: flowId });
   assert.deepEqual(received, ['first:tok-1', 'second:tok-2']);
 });
 
-test('disableGoogleAutoSelect is a safe no-op when GIS is absent and invokes API when loaded', () => {
+test('abandoned link popup after unmount cannot trigger newly mounted sign-in handler', () => {
+  __resetGoogleIdentityForTests();
+  const gis = createMockGisWindow();
+  const received = [];
+
+  const linkFlowId = createGoogleFlowId('link');
+  renderGoogleButton(
+    { innerHTML: '' },
+    {
+      clientId: 'client-1.apps.googleusercontent.com',
+      flowId: linkFlowId,
+      onCredential: (token) => received.push(`link:${token}`),
+      text: 'continue_with',
+    },
+    gis.win
+  );
+  const linkOpts = gis.getRenderedButtons()[0];
+  linkOpts.click_listener();
+
+  // User leaves Profile (link button unmounts) and visits Login (sign-in button mounts).
+  unregisterGoogleFlow(linkFlowId);
+  const signinFlowId = createGoogleFlowId('signin');
+  renderGoogleButton(
+    { innerHTML: '' },
+    {
+      clientId: 'client-1.apps.googleusercontent.com',
+      flowId: signinFlowId,
+      onCredential: (token) => received.push(`signin:${token}`),
+      text: 'signin_with',
+    },
+    gis.win
+  );
+
+  // Delayed popup completions (both with state and without state) must be ignored.
+  gis.getInitCallback()({ credential: 'abandoned-with-state', state: linkFlowId });
+  gis.getInitCallback()({ credential: 'abandoned-no-state' });
+  assert.deepEqual(received, []);
+
+  // Only a credential bound to the active sign-in flow reaches the sign-in handler.
+  gis.getInitCallback()({ credential: 'fresh-signin', state: signinFlowId });
+  assert.deepEqual(received, ['signin:fresh-signin']);
+});
+
+test('disableGoogleAutoSelect invalidates active flows and is a safe no-op when GIS is absent', () => {
+  __resetGoogleIdentityForTests();
   assert.doesNotThrow(() => disableGoogleAutoSelect({}));
 
-  let called = 0;
-  disableGoogleAutoSelect({
-    google: {
-      accounts: {
-        id: {
-          disableAutoSelect() {
-            called += 1;
-          },
-        },
-      },
+  const gis = createMockGisWindow();
+  const received = [];
+  const flowId = createGoogleFlowId('signin');
+  renderGoogleButton(
+    { innerHTML: '' },
+    {
+      clientId: 'client-1.apps.googleusercontent.com',
+      flowId,
+      onCredential: (token) => received.push(token),
     },
-  });
-  assert.equal(called, 1);
+    gis.win
+  );
+  gis.getRenderedButtons()[0].click_listener();
+
+  disableGoogleAutoSelect(gis.win);
+  assert.equal(gis.getDisableAutoSelectCalls(), 1);
+
+  gis.getInitCallback()({ credential: 'post-logout-token', state: flowId });
+  gis.getInitCallback()({ credential: 'post-logout-no-state' });
+  assert.deepEqual(received, []);
 });

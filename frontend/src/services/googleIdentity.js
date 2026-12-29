@@ -1,7 +1,7 @@
 /**
  * @file Zero-dependency lazy loader and button renderer for Google Identity Services (GIS).
- * Uses a module-level credential delegate so GIS's singleton `initialize()` never holds
- * stale React closures across route transitions.
+ * Tracks per-button flow ownership via `state` and `click_listener` so abandoned popups
+ * from unmounted or logged-out views can never trigger a replacement handler.
  */
 
 export const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
@@ -11,9 +11,41 @@ const DEFAULT_BUTTON_WIDTH = 320;
 
 let scriptLoadPromise = null;
 let initializedClientId = null;
-let activeCredentialHandler = null;
+let flowCounter = 0;
+let lastClickedFlowId = null;
+const flowHandlers = new Map();
 
 const getGoogleIdApi = (win = globalThis.window) => win?.google?.accounts?.id || null;
+
+/**
+ * Generates a unique flow identifier for a mounted Google button instance.
+ * @param {string} [prefix='gis'] - Optional descriptive prefix (`signin`, `signup`, `link`).
+ * @returns {string} Unique flow ID.
+ */
+export const createGoogleFlowId = (prefix = 'gis') => {
+  flowCounter += 1;
+  return `${prefix}_${flowCounter}`;
+};
+
+/**
+ * Unregisters a button's flow handler when the component unmounts.
+ * @param {string | null | undefined} flowId - Flow ID to remove.
+ */
+export const unregisterGoogleFlow = (flowId) => {
+  if (!flowId) return;
+  flowHandlers.delete(flowId);
+  if (lastClickedFlowId === flowId) {
+    lastClickedFlowId = null;
+  }
+};
+
+/**
+ * Clears all registered flow handlers and pending click ownership (e.g., on logout).
+ */
+export const invalidateGoogleFlows = () => {
+  flowHandlers.clear();
+  lastClickedFlowId = null;
+};
 
 /**
  * Clamps a candidate Google button pixel width to GIS's supported `[200, 400]` range.
@@ -29,8 +61,25 @@ export const clampGoogleButtonWidth = (rawWidth) => {
 };
 
 const handleGisCredentialResponse = (response) => {
-  if (response?.credential && typeof activeCredentialHandler === 'function') {
-    activeCredentialHandler(response.credential);
+  if (!response?.credential) return;
+  const responseState = typeof response.state === 'string' && response.state ? response.state : null;
+  if (responseState) {
+    if (lastClickedFlowId === responseState) {
+      lastClickedFlowId = null;
+    }
+    const handler = flowHandlers.get(responseState);
+    if (typeof handler === 'function') {
+      handler(response.credential);
+    }
+    return;
+  }
+
+  const clickedFlowId = lastClickedFlowId;
+  lastClickedFlowId = null;
+  if (!clickedFlowId) return;
+  const handler = flowHandlers.get(clickedFlowId);
+  if (typeof handler === 'function') {
+    handler(response.credential);
   }
 };
 
@@ -83,17 +132,15 @@ export const loadGoogleIdentityScript = (doc = globalThis.document, win = global
 };
 
 /**
- * Initializes GIS once per `clientId` and swaps the delegated credential handler on every call.
+ * Initializes GIS once per `clientId` with the flow-routed credential callback.
  * @param {string} clientId - Google OAuth 2.0 Web Client ID.
- * @param {(credential: string) => void} onCredential - Latest credential callback.
  * @param {Window} [win] - Window override for unit testing.
  * @returns {object | null} The GIS ID API when available.
  */
-export const initializeGoogleIdentity = (clientId, onCredential, win = globalThis.window) => {
+export const initializeGoogleIdentity = (clientId, win = globalThis.window) => {
   const api = getGoogleIdApi(win);
   if (!api || !clientId) return null;
 
-  activeCredentialHandler = onCredential;
   if (initializedClientId !== clientId) {
     api.initialize({
       client_id: clientId,
@@ -107,26 +154,30 @@ export const initializeGoogleIdentity = (clientId, onCredential, win = globalThi
 };
 
 /**
- * Renders the official Google Sign-In button into `containerEl`.
+ * Renders the official Google Sign-In button into `containerEl` bound to a per-button flow ID.
  * @param {HTMLElement} containerEl - Host DOM node for Google's iframe button.
  * @param {object} options - Rendering configuration.
  * @param {string} options.clientId - Google OAuth 2.0 Web Client ID.
+ * @param {string} [options.flowId] - Caller-managed flow ID for unmount cleanup.
  * @param {(credential: string) => void} options.onCredential - Callback invoked with the ID token.
  * @param {'outline' | 'filled_black' | 'filled_blue'} [options.theme='outline'] - GIS visual theme.
  * @param {string} [options.locale='en'] - Button UI locale (`'en'` or `'ar'`).
  * @param {'signin_with' | 'signup_with' | 'continue_with'} [options.text='signin_with'] - Button label variant.
  * @param {number} [options.width] - Desired width in pixels (clamped to `[200, 400]`).
  * @param {Window} [win] - Window override for unit testing.
- * @returns {boolean} `true` when the button was rendered.
+ * @returns {string | null} Bound flow ID when rendered, otherwise `null`.
  */
 export const renderGoogleButton = (
   containerEl,
-  { clientId, onCredential, theme = 'outline', locale = 'en', text = 'signin_with', width },
+  { clientId, flowId, onCredential, theme = 'outline', locale = 'en', text = 'signin_with', width },
   win = globalThis.window
 ) => {
-  if (!containerEl) return false;
-  const api = initializeGoogleIdentity(clientId, onCredential, win);
-  if (!api) return false;
+  if (!containerEl) return null;
+  const api = initializeGoogleIdentity(clientId, win);
+  if (!api) return null;
+
+  const effectiveFlowId = flowId || createGoogleFlowId('gis');
+  flowHandlers.set(effectiveFlowId, onCredential);
 
   containerEl.innerHTML = '';
   api.renderButton(containerEl, {
@@ -137,15 +188,21 @@ export const renderGoogleButton = (
     shape: 'rectangular',
     width: clampGoogleButtonWidth(width),
     locale,
+    state: effectiveFlowId,
+    click_listener: () => {
+      lastClickedFlowId = effectiveFlowId;
+    },
   });
-  return true;
+  return effectiveFlowId;
 };
 
 /**
- * Disables GIS automatic account re-selection after sign-out. Safe no-op if GIS was never loaded.
+ * Invalidates active Google button flows and disables GIS automatic account re-selection after sign-out.
+ * Safe no-op if GIS was never loaded.
  * @param {Window} [win] - Window override for unit testing.
  */
 export const disableGoogleAutoSelect = (win = globalThis.window) => {
+  invalidateGoogleFlows();
   try {
     getGoogleIdApi(win)?.disableAutoSelect?.();
   } catch {
@@ -159,5 +216,6 @@ export const disableGoogleAutoSelect = (win = globalThis.window) => {
 export const __resetGoogleIdentityForTests = () => {
   scriptLoadPromise = null;
   initializedClientId = null;
-  activeCredentialHandler = null;
+  flowCounter = 0;
+  invalidateGoogleFlows();
 };

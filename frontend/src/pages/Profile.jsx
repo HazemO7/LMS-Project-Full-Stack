@@ -74,7 +74,7 @@ const ForcePasswordBanner = ({ show, t }) => {
  * @returns {JSX.Element} Profile page layout.
  */
 export const Profile = () => {
-  const { currentUser, userLoading, refreshUser, logoutUser } = useAuth();
+  const { currentUser, userLoading, refreshUser, setCurrentUser, logoutUser } = useAuth();
   const { t } = useLanguage();
 
   // Only block with a skeleton on initial hydration so background refreshes keep the form mounted.
@@ -131,6 +131,7 @@ export const Profile = () => {
             currentUser={currentUser}
             mustRotatePw={mustRotatePw}
             refreshUser={refreshUser}
+            setCurrentUser={setCurrentUser}
           />
         </div>
       </div>

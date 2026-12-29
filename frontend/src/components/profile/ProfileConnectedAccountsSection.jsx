@@ -56,13 +56,21 @@ const UnlinkGoogleControl = ({ disabled, hasPassword, busy, onConfirm, t }) => (
  * @param {object|null} props.currentUser - Authenticated user document.
  * @param {boolean} props.mustRotatePw - Disables mutations during forced password rotation.
  * @param {() => Promise<object|null>} props.refreshUser - Reloads AuthContext user profile.
+ * @param {(user: object) => void} [props.setCurrentUser] - Updates AuthContext user directly from mutation responses.
  * @returns {React.ReactElement | null}
  */
-export const ProfileConnectedAccountsSection = ({ currentUser, mustRotatePw, refreshUser }) => {
+export const ProfileConnectedAccountsSection = ({
+  currentUser,
+  mustRotatePw,
+  refreshUser,
+  setCurrentUser,
+}) => {
   const { t, tServer } = useLanguage();
   const { addToast } = useToast();
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshWarning, setRefreshWarning] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -85,14 +93,36 @@ export const ProfileConnectedAccountsSection = ({ currentUser, mustRotatePw, ref
     return null;
   }
 
+  const syncUserAfterMutation = async (mutationRes) => {
+    if (mutationRes?.data && typeof mutationRes.data === 'object' && typeof setCurrentUser === 'function') {
+      setCurrentUser(mutationRes.data);
+      setRefreshWarning(false);
+      return true;
+    }
+    const refreshed = await refreshUser();
+    setRefreshWarning(!refreshed);
+    return Boolean(refreshed);
+  };
+
+  const handleRetryRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const refreshed = await refreshUser();
+      setRefreshWarning(!refreshed);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const handleLink = async (credential) => {
     if (mustRotatePw) return;
     setBusy(true);
     setError('');
     setSuccess('');
+    setRefreshWarning(false);
     try {
-      await authAPI.linkGoogle(credential);
-      await refreshUser();
+      const res = await authAPI.linkGoogle(credential);
+      await syncUserAfterMutation(res);
       const message = t('profile.googleLinkedSuccess');
       setSuccess(message);
       addToast(message, 'success');
@@ -108,9 +138,10 @@ export const ProfileConnectedAccountsSection = ({ currentUser, mustRotatePw, ref
     setBusy(true);
     setError('');
     setSuccess('');
+    setRefreshWarning(false);
     try {
-      await authAPI.unlinkGoogle();
-      await refreshUser();
+      const res = await authAPI.unlinkGoogle();
+      await syncUserAfterMutation(res);
       const message = t('profile.googleUnlinkedSuccess');
       setSuccess(message);
       addToast(message, 'success');
@@ -147,6 +178,22 @@ export const ProfileConnectedAccountsSection = ({ currentUser, mustRotatePw, ref
         {success && (
           <AlertBanner variant="success" onDismiss={() => setSuccess('')}>
             {success}
+          </AlertBanner>
+        )}
+        {refreshWarning && (
+          <AlertBanner variant="warning">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{t('profile.refreshSyncWarning')}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={refreshing}
+                onClick={handleRetryRefresh}
+              >
+                {t('common.retry')}
+              </Button>
+            </div>
           </AlertBanner>
         )}
       </div>

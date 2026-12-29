@@ -658,6 +658,8 @@ export const TRANSLATIONS = {
     'profile.unlinkDialogBody':
       'You will still be able to sign in using your email and password, and you can re-link Google anytime.',
     'profile.unlinkConfirmBtn': 'Confirm unlink',
+    'profile.refreshSyncWarning':
+      'Your change was saved, but we could not refresh your latest profile status. Retry refreshing.',
 
     // Admin Console
     'admin.title': 'Platform Administration',
@@ -1879,6 +1881,8 @@ export const TRANSLATIONS = {
     'profile.unlinkDialogBody':
       'سيظل بإمكانك تسجيل الدخول باستخدام بريدك الإلكتروني وكلمة المرور، ويمكنك إعادة الربط في أي وقت.',
     'profile.unlinkConfirmBtn': 'تأكيد إلغاء الربط',
+    'profile.refreshSyncWarning':
+      'تم حفظ التغيير، ولكن تعذّر تحديث حالة ملفك الشخصي. أعد المحاولة لتحديث العرض.',
 
     // Admin Console
     'admin.title': 'إدارة المنصة',
