@@ -101,35 +101,45 @@ const ModuleHeaderTop = ({
   onEditModule,
   onDeleteModule,
   t,
-}) => (
-  <div className="flex items-start justify-between gap-2">
-    <div className="min-w-0 flex-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="cobalt" className="tabular-nums">
-          {t('player.moduleLabel', { num: String(mIdx + 1).padStart(2, '0') })}
-        </Badge>
-        {showProgress && (
-          <span dir="ltr" className="font-mono-tabular text-xs font-semibold text-ink-secondary">
-            {doneInMod}/{totalItems}
-          </span>
-        )}
+}) => {
+  const modComplete = showProgress && totalItems > 0 && doneInMod === totalItems;
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Badge variant="cobalt" className="tabular-nums">
+            {t('player.moduleLabel', { num: String(mIdx + 1).padStart(2, '0') })}
+          </Badge>
+          {showProgress && (
+            <span
+              dir="ltr"
+              className={`rounded-xs border px-2 py-0.5 font-mono-tabular text-xs font-semibold ${
+                modComplete
+                  ? 'border-success-border bg-success-bg text-success'
+                  : 'border-valley-line bg-cobalt-soft text-cobalt-ink'
+              }`}
+            >
+              {doneInMod}/{totalItems}
+            </span>
+          )}
+        </div>
+        <h3 dir="auto" className="mt-1.5 font-display text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+          {mod.title}
+        </h3>
       </div>
-      <h3 dir="auto" className="mt-1.5 font-display text-sm font-semibold text-ink ltr:text-left rtl:text-right">
-        {mod.title}
-      </h3>
-    </div>
 
-    {canManage && (
-      <ModuleActions
-        mod={mod}
-        mId={mId}
-        onEditModule={onEditModule}
-        onDeleteModule={onDeleteModule}
-        t={t}
-      />
-    )}
-  </div>
-);
+      {canManage && (
+        <ModuleActions
+          mod={mod}
+          mId={mId}
+          onEditModule={onEditModule}
+          onDeleteModule={onDeleteModule}
+          t={t}
+        />
+      )}
+    </div>
+  );
+};
 
 const ModuleHeaderDetails = ({
   description,
@@ -367,8 +377,8 @@ const EmptyModulesState = ({ canManage, onAddModule, t }) => (
   </div>
 );
 
-const buildSidebarSummary = ({ modulesCount, flattenedCount, quizzesCount, assignmentsCount, formatCount }) => {
-  const parts = [formatCount(modulesCount, 'module'), formatCount(flattenedCount, 'lesson')];
+const buildSidebarSummary = ({ flattenedCount, quizzesCount, assignmentsCount, formatCount }) => {
+  const parts = [formatCount(flattenedCount, 'lesson')];
   if (quizzesCount > 0) parts.push(formatCount(quizzesCount, 'quiz'));
   if (assignmentsCount > 0) parts.push(formatCount(assignmentsCount, 'assignment'));
   return parts.join(' · ');
@@ -529,7 +539,6 @@ export const CourseSyllabusSidebar = (rawProps) => {
     assignmentFinal: assignmentGroups.courseFinal,
   });
   const summaryText = buildSidebarSummary({
-    modulesCount: modules.length,
     flattenedCount,
     quizzesCount: quizzes.length,
     assignmentsCount: assignments.length,
@@ -542,13 +551,18 @@ export const CourseSyllabusSidebar = (rawProps) => {
       aria-label={t('player.curriculum')}
       className={visibilityClass}
     >
-      <div className="mb-3 hidden items-center justify-between gap-2 lg:flex">
-        <h2 className="font-display text-sm font-semibold text-ink">
-          {t('player.curriculum')}
-        </h2>
-        <span className="text-xs font-medium tabular-nums text-ink-secondary">
+      <div className="mb-4 hidden rounded-md border border-mountain bg-surface px-4 py-3 shadow-[var(--shadow-sheet-sm)] lg:block">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-sm font-bold text-ink">
+            {t('player.curriculum')}
+          </h2>
+          <Badge variant="cobalt" className="font-mono-tabular">
+            {formatCount(modules.length, 'module')}
+          </Badge>
+        </div>
+        <p className="mt-1 font-mono-tabular text-xs text-ink-muted">
           {summaryText}
-        </span>
+        </p>
       </div>
 
       <div className="space-y-4">

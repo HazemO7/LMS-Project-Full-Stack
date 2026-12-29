@@ -45,14 +45,16 @@ const CoursesBodyContent = ({
   tServer,
 }) => (
   <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10 lg:px-8">
-    <CoursesTabsBar
-      isStudent={isStudent}
-      activeTab={catalog.activeTab}
-      enrolledCount={data.myCourses.length}
-      summaryText={summaryText}
-      onTabChange={catalog.handleTabChange}
-      t={t}
-    />
+    {isStudent && (
+      <CoursesTabsBar
+        isStudent={isStudent}
+        activeTab={catalog.activeTab}
+        enrolledCount={data.myCourses.length}
+        summaryText={summaryText}
+        onTabChange={catalog.handleTabChange}
+        t={t}
+      />
+    )}
 
     {catalog.activeTab === 'all' && (
       <ActiveSearchChip searchQuery={catalog.searchQuery} onClear={catalog.clearSearch} t={t} />
@@ -161,6 +163,7 @@ export const Courses = () => {
         activeTab={catalog.activeTab}
         searchInput={catalog.searchInput}
         searchQuery={catalog.searchQuery}
+        summaryText={!isStudent && !data.loading ? summaryText : ''}
         canCreate={canCreate}
         isAuthenticated={Boolean(userToken)}
         onInputChange={catalog.setSearchInput}

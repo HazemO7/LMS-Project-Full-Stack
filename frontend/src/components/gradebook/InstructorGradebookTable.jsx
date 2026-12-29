@@ -138,12 +138,12 @@ const GradebookToolbar = ({ gradebook, courseTitle, t }) => (
 );
 
 const SummaryMetricCard = ({ label, value, icon, iconBoxClass }) => (
-  <div className="flex items-center gap-3 bg-surface px-4 py-3.5">
-    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border ${iconBoxClass}`}>
+  <div className="flex items-center gap-3.5 rounded-md border border-mountain bg-surface px-4 py-4 shadow-[var(--shadow-sheet-sm)]">
+    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border ${iconBoxClass}`}>
       {icon}
     </span>
     <div className="min-w-0 text-start">
-      <p className="text-xs font-medium text-ink-muted">{label}</p>
+      <p className="text-xs font-medium text-ink-secondary">{label}</p>
       <p dir="ltr" className="w-fit font-mono-tabular text-xl font-bold text-ink">
         {value}
       </p>
@@ -156,24 +156,24 @@ const GradebookSummaryStrip = ({ data, t }) => {
   const quizCount = data.assessments.quizzes.length;
   const assignmentCount = data.assessments.assignments.length;
   return (
-    <div className="grid gap-px overflow-hidden rounded-sm border border-mountain bg-mountain sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-3">
       <SummaryMetricCard
         label={t('gradebook.summaryStudents')}
         value={data.pagination.total}
         icon={<UsersThree size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-valley-line bg-valley text-valley-ink"
+        iconBoxClass="border-valley-line bg-cobalt-soft text-cobalt-ink"
       />
       <SummaryMetricCard
         label={t('gradebook.summaryAssessments')}
         value={quizCount + assignmentCount}
         icon={<ListChecks size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-mountain bg-recessed text-ink-secondary"
+        iconBoxClass="border-indigo/25 bg-indigo-soft text-indigo-ink"
       />
       <SummaryMetricCard
         label={t('gradebook.summaryPossiblePoints')}
         value={formatPointsValue(data.assessments.totalPossiblePoints)}
         icon={<ClipboardText size={18} weight="duotone" aria-hidden="true" />}
-        iconBoxClass="border-gold/50 bg-gold-soft text-gold-ink"
+        iconBoxClass="border-gold/40 bg-gold-soft text-gold-ink"
       />
     </div>
   );
@@ -386,10 +386,10 @@ const GradebookMatrixTable = ({ data, lang, t }) => {
       role="region"
       aria-label={t('gradebook.tableRegionAria')}
       tabIndex={0}
-      className="overflow-x-auto rounded-sm border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-valley-ink"
+      className="overflow-x-auto rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
     >
       <table className="w-full min-w-max border-collapse text-start text-sm text-ink">
-        <thead className="border-b border-mountain bg-recessed text-xs font-semibold text-ink-secondary">
+        <thead className="border-b border-mountain bg-recessed/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
           <tr>
             <th className="sticky start-0 z-20 min-w-[220px] max-w-[260px] border-e border-mountain bg-recessed px-4 py-3 text-start align-bottom">
               {t('gradebook.colStudent')}

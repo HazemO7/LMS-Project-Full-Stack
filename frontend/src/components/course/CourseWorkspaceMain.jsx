@@ -28,23 +28,21 @@ const CourseGradebookView = React.lazy(() =>
  */
 export const CourseDetailsSkeleton = () => (
   <div role="status" aria-busy="true" className="min-h-screen">
-    <section className="cobalt-band border-b border-cobalt-deep/30">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Skeleton className="h-5 w-56 bg-white/15" />
+    <section className="border-b border-mountain bg-surface">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <Skeleton className="h-4 w-56" />
+        <div className="mt-4 flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+          <div className="space-y-2.5 lg:w-2/3">
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-5 w-5/6" />
+          </div>
           <div className="flex items-center gap-2">
-            <Skeleton className="h-9 w-28 bg-white/15" />
-            <Skeleton className="h-9 w-28 bg-white/15" />
+            <Skeleton className="h-9 w-28" />
+            <Skeleton className="h-9 w-28" />
           </div>
         </div>
-        <div className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-end">
-          <div className="space-y-2.5 lg:col-span-8">
-            <Skeleton className="h-5 w-16 bg-white/15" />
-            <Skeleton className="h-9 w-2/3 bg-white/20" />
-            <Skeleton className="h-4 w-48 bg-white/15" />
-            <Skeleton className="h-5 w-5/6 bg-white/15" />
-          </div>
-        </div>
+        <Skeleton className="mt-6 h-16 w-full rounded-md" />
       </div>
     </section>
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">

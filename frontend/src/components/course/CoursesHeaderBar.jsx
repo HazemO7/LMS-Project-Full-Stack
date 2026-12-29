@@ -11,8 +11,8 @@ import { Input } from '../ui/input';
 import { resolveTabFromKey } from './catalogHelpers';
 
 const CoursesSearchForm = ({ searchInput, searchQuery, onInputChange, onSubmit, onClear, t }) => (
-  <form onSubmit={onSubmit} className="flex items-center gap-2">
-    <div className="relative min-w-[220px] flex-1">
+  <form onSubmit={onSubmit} className="flex w-full items-center gap-2 sm:w-auto">
+    <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none lg:w-80">
       <MagnifyingGlass
         size={16}
         aria-hidden="true"
@@ -26,7 +26,7 @@ const CoursesSearchForm = ({ searchInput, searchQuery, onInputChange, onSubmit, 
         placeholder={t('courses.searchPlaceholder')}
         value={searchInput}
         onChange={(e) => onInputChange(e.target.value)}
-        className="border-white/25 bg-surface ps-9 pe-11 text-ink shadow-[0_2px_8px_rgba(7,16,36,0.18)] focus-visible:border-white focus-visible:ring-white/30"
+        className="ps-9 pe-11"
       />
       {(searchInput || searchQuery) && (
         <button
@@ -39,7 +39,7 @@ const CoursesSearchForm = ({ searchInput, searchQuery, onInputChange, onSubmit, 
         </button>
       )}
     </div>
-    <Button type="submit" variant="accent" className="focus-visible:outline-white">
+    <Button type="submit" variant="default" className="shrink-0">
       {t('courses.searchBtn')}
     </Button>
   </form>
@@ -63,6 +63,7 @@ export const CoursesHeader = ({
   activeTab,
   searchInput,
   searchQuery,
+  summaryText = '',
   canCreate,
   isAuthenticated = false,
   onInputChange,
@@ -79,17 +80,24 @@ export const CoursesHeader = ({
         : 'courses.catalogSubtitle';
 
   return (
-    <section className="cobalt-band border-b border-cobalt-deep/30 text-white">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10 lg:px-8">
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-          <div>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
-              {t(titleKey)}
-            </h1>
-            <p className="mt-2 max-w-xl text-sm text-blue-100">{t(subKey)}</p>
+    <section className="border-b border-mountain bg-surface">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-9 lg:px-8">
+        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                {t(titleKey)}
+              </h1>
+              {summaryText && (
+                <Badge variant="cobalt" className="font-mono-tabular px-2.5 py-0.5">
+                  {summaryText}
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1.5 max-w-xl text-sm text-ink-secondary">{t(subKey)}</p>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center lg:w-auto">
             {activeTab === 'all' && (
               <CoursesSearchForm
                 searchInput={searchInput}
@@ -102,7 +110,7 @@ export const CoursesHeader = ({
             )}
 
             {canCreate && (
-              <Button asChild variant="accent" className="focus-visible:outline-white">
+              <Button asChild variant="default" className="shrink-0">
                 <Link to="/course/new">
                   <Plus size={16} weight="bold" aria-hidden="true" />
                   {t('nav.createCourse')}

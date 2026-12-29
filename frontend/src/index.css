@@ -210,7 +210,7 @@
   --accent-valley-ink: #93C5FD;
   --accent-valley-line: #2F548F;
 
-  --border-mountain: #253552;
+  --border-mountain: #233354;
   --border-strong: #566E94;
 
   --status-success: #34D399;
@@ -298,15 +298,26 @@ html[dir="rtl"] .font-display {
   font-variant-numeric: tabular-nums;
 }
 
-/* Deep Academic Cobalt header & hero band with balanced depth in Light & Dark modes */
-.cobalt-band {
+/* Deep Academic Cobalt header & CTA stage with balanced depth in Light & Dark modes */
+.cobalt-band,
+.cobalt-stage {
   background-image: linear-gradient(128deg, #0F295C 0%, #1E3A8A 52%, #1D4ED8 100%);
   color: #FFFFFF;
 }
 
-.dark .cobalt-band {
+.dark .cobalt-band,
+.dark .cobalt-stage {
   background-image: linear-gradient(128deg, #071024 0%, #10244D 55%, #1A3A78 100%);
   color: #F8FAFC;
+}
+
+/* Light neutral architectural bezel for interactive hero previews and showcase panels */
+.architectural-frame {
+  background: linear-gradient(145deg, #F8FAFC 0%, #E4EBF3 100%);
+}
+
+.dark .architectural-frame {
+  background: linear-gradient(145deg, #152038 0%, #10182B 100%);
 }
 
 /* Directional cobalt scrim over editorial Hero photography for AAA white-text contrast */

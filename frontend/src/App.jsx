@@ -71,23 +71,25 @@ const RouteFallback = () => {
 const NotFound = () => {
   const { t } = useLanguage();
   return (
-    <section className="mx-auto flex max-w-xl flex-col items-center px-4 py-24 text-center">
-      <Badge variant="cobalt" className="font-mono-tabular px-2.5 py-1">
-        404
-      </Badge>
-      <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-ink">
-        {t('notFound.title')}
-      </h1>
-      <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
-        {t('notFound.body')}
-      </p>
-      <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-        <Button asChild className="px-6">
-          <Link to="/courses">{t('notFound.cta')}</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/">{t('notFound.homeCta')}</Link>
-        </Button>
+    <section className="mx-auto max-w-xl px-4 py-16 sm:py-24">
+      <div className="flex flex-col items-center rounded-md border border-mountain bg-surface p-8 text-center shadow-[var(--shadow-sheet-sm)] sm:p-12">
+        <Badge variant="cobalt" className="font-mono-tabular px-2.5 py-1">
+          404
+        </Badge>
+        <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          {t('notFound.title')}
+        </h1>
+        <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
+          {t('notFound.body')}
+        </p>
+        <div className="mt-7 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <Button asChild className="px-6">
+            <Link to="/courses">{t('notFound.cta')}</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/">{t('notFound.homeCta')}</Link>
+          </Button>
+        </div>
       </div>
     </section>
   );

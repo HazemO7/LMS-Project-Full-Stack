@@ -1,6 +1,6 @@
 /**
  * @file Contact page for route `/contact` (public access).
- * Deep cobalt header banner above elevated support info and preview inquiry form cards.
+ * Airy architectural header above elevated support info and preview inquiry form cards.
  */
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -138,12 +138,12 @@ export const Contact = () => {
 
   return (
     <div className="bg-canvas text-ink">
-      <section className="cobalt-band border-b border-cobalt-deep/30 text-white">
-        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8 lg:py-12">
-          <h1 className="font-display text-3xl font-bold text-white text-balance sm:text-4xl ltr:tracking-[-0.02em]">
+      <section className="border-b border-mountain bg-surface">
+        <div className="mx-auto max-w-5xl px-4 py-9 sm:px-6 lg:px-8 lg:py-10">
+          <h1 className="font-display text-2xl font-bold text-ink text-balance sm:text-3xl ltr:tracking-[-0.02em]">
             {t('contact.title')}
           </h1>
-          <p className="mt-3 max-w-[56ch] text-base leading-relaxed text-blue-100">
+          <p className="mt-2 max-w-[56ch] text-sm leading-relaxed text-ink-secondary sm:text-base">
             {t('contact.subtitle')}
           </p>
         </div>

@@ -168,13 +168,14 @@ const LessonNavigationBar = ({
   onToggleComplete,
   t,
 }) => (
-  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-mountain pt-6">
+  <div className="mt-8 flex flex-col-reverse gap-3 border-t border-mountain pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
     <div className="flex items-center gap-2">
       <Button
         type="button"
         variant="outline"
         disabled={!prevItem}
         onClick={() => prevItem && onSelectItem(prevItem.type, prevItem.id, true)}
+        className="flex-1 justify-center sm:flex-initial"
       >
         <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
         {t('player.prevLesson')}
@@ -184,6 +185,7 @@ const LessonNavigationBar = ({
         variant="outline"
         disabled={!nextItem}
         onClick={() => nextItem && onSelectItem(nextItem.type, nextItem.id, true)}
+        className="flex-1 justify-center sm:flex-initial"
       >
         {t('player.nextLesson')}
         <ArrowRight size={15} aria-hidden="true" className="rtl:rotate-180" />

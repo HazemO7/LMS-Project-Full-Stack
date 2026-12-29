@@ -55,8 +55,8 @@ export const AuthShell = ({ title, subtitle, asideTitle, asideBody, asidePoints 
         />
       </svg>
 
-      <div className="relative z-10 mx-auto grid w-full max-w-6xl gap-6 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:items-stretch lg:gap-8 lg:px-8 lg:py-14">
-        <div className="cobalt-band relative flex min-h-[420px] flex-col justify-between overflow-hidden rounded-md border border-cobalt-deep/30 p-8 text-white shadow-[var(--shadow-sheet-md)] lg:col-span-5 lg:p-10">
+      <div className="relative z-10 mx-auto grid w-full max-w-6xl gap-6 px-4 py-6 sm:px-6 sm:py-10 lg:grid-cols-12 lg:items-stretch lg:gap-8 lg:px-8 lg:py-14">
+        <div className="cobalt-band relative flex min-h-[240px] flex-col justify-between overflow-hidden rounded-md border border-cobalt-deep/30 p-6 text-white shadow-[var(--shadow-sheet-md)] sm:min-h-[300px] sm:p-8 lg:col-span-5 lg:min-h-[480px] lg:p-10">
           <img
             src={authCobaltBg}
             alt=""

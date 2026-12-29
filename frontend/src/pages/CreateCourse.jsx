@@ -38,43 +38,39 @@ const getCourseSelectClass = (hasError) => {
  * @returns {JSX.Element} Top navigation bar.
  */
 const CreateCourseTopBar = ({ t }) => (
-  <div className="flex flex-wrap items-center justify-between gap-3">
-    <Breadcrumb
-      ariaLabel={t('nav.breadcrumbAria')}
-      items={[
-        { label: t('nav.home'), to: '/' },
-        { label: t('nav.courses'), to: '/courses' },
-        { label: t('createCourse.title') },
-      ]}
-    />
-    <Link
-      to="/courses"
-      className="inline-flex min-h-9 items-center gap-1.5 py-1 text-xs font-medium text-cobalt-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
-    >
-      <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
-      {t('createCourse.back')}
-    </Link>
-  </div>
-);
+  <section className="border-b border-mountain bg-surface">
+    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Breadcrumb
+          ariaLabel={t('nav.breadcrumbAria')}
+          items={[
+            { label: t('nav.home'), to: '/' },
+            { label: t('nav.courses'), to: '/courses' },
+            { label: t('createCourse.title') },
+          ]}
+        />
+        <Link
+          to="/courses"
+          className="inline-flex min-h-9 items-center gap-1.5 py-1 text-xs font-semibold text-cobalt-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+        >
+          <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
+          {t('createCourse.back')}
+        </Link>
+      </div>
 
-/**
- * Renders the icon, heading, and subtitle for the course creation sheet.
- * @param {Object} props
- * @param {Function} props.t - Translation function.
- * @returns {JSX.Element} Card header.
- */
-const CreateCourseCardHeader = ({ t }) => (
-  <div className="flex items-start gap-3.5 border-b border-mountain pb-6">
-    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
-      <BookBookmark size={22} weight="duotone" aria-hidden="true" />
+      <div className="mt-4 flex items-start gap-3.5 sm:items-center">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
+          <BookBookmark size={22} weight="duotone" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            {t('createCourse.title')}
+          </h1>
+          <p className="mt-1 text-sm text-ink-secondary">{t('createCourse.subtitle')}</p>
+        </div>
+      </div>
     </div>
-    <div>
-      <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
-        {t('createCourse.title')}
-      </h1>
-      <p className="mt-1 text-sm text-ink-secondary">{t('createCourse.subtitle')}</p>
-    </div>
-  </div>
+  </section>
 );
 
 /**
@@ -529,41 +525,41 @@ export const CreateCourse = () => {
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:py-12 lg:px-8">
+    <div>
       <CreateCourseTopBar t={t} />
 
-      <div className="mt-4 overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
-        <div className="p-6 sm:p-8">
-          <CreateCourseCardHeader t={t} />
+      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+        <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+          <div className="p-6 sm:p-8">
+            <div className="space-y-4 empty:hidden">
+              {error && (
+                <AlertBanner variant="error" onDismiss={() => setError('')}>
+                  {tServer(error)}
+                </AlertBanner>
+              )}
 
-          <div className="mt-6 space-y-4">
-            {error && (
-              <AlertBanner variant="error" onDismiss={() => setError('')}>
-                {tServer(error)}
-              </AlertBanner>
-            )}
+              <FormErrorSummary
+                errors={errors}
+                submitCount={submitCount}
+                fieldMap={{
+                  title: 'course-title',
+                  description: 'course-description',
+                }}
+              />
+            </div>
 
-            <FormErrorSummary
+            <CreateCourseForm
+              register={register}
               errors={errors}
-              submitCount={submitCount}
-              fieldMap={{
-                title: 'course-title',
-                description: 'course-description',
-              }}
+              loading={loading}
+              selectedStatus={selectedStatus}
+              titleValue={titleValue}
+              descriptionValue={descriptionValue}
+              coverState={{ coverFile, previewUrl, coverProgress, setCoverFile }}
+              onSubmit={handleSubmit(onSubmit)}
+              t={t}
             />
           </div>
-
-          <CreateCourseForm
-            register={register}
-            errors={errors}
-            loading={loading}
-            selectedStatus={selectedStatus}
-            titleValue={titleValue}
-            descriptionValue={descriptionValue}
-            coverState={{ coverFile, previewUrl, coverProgress, setCoverFile }}
-            onSubmit={handleSubmit(onSubmit)}
-            t={t}
-          />
         </div>
       </div>
     </div>

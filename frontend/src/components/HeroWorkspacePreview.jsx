@@ -105,14 +105,17 @@ const formatClock = (totalSeconds) => {
 };
 
 const PreviewCourseHeader = ({ doneSteps, totalSteps, percentage, t }) => (
-  <div className="border-b border-mountain bg-recessed/70 px-4 py-3.5 sm:px-5">
+  <div className="border-b border-mountain bg-recessed/55 px-4 py-3.5 sm:px-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-display text-base font-bold leading-snug text-ink">
-        {t('preview.courseTitle')}
-      </h3>
+      <div className="flex min-w-0 items-center gap-2">
+        <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full bg-gold-bright" />
+        <h3 className="truncate font-display text-sm font-bold leading-snug text-ink sm:text-base">
+          {t('preview.courseTitle')}
+        </h3>
+      </div>
       <span
         aria-live="polite"
-        className="rounded-xs border border-success-border bg-success-bg px-2.5 py-0.5 text-xs font-semibold tabular-nums text-success"
+        className="rounded-xs border border-success-border bg-success-bg px-2.5 py-0.5 font-mono-tabular text-xs font-semibold text-success"
       >
         {t('preview.progress', { done: doneSteps, total: totalSteps, pct: percentage })}
       </span>
@@ -180,7 +183,7 @@ const LessonSyllabusRail = ({ lessons, activeLessonId, lessonDoneIds, onSelectLe
 const LessonStagePanel = ({ activeLesson, isLessonDone, onToggleDone, onTryQuiz, t }) => (
   <div className="flex flex-col justify-between gap-4 p-4 sm:col-span-7 sm:p-5">
     <div className="space-y-3">
-      <div className="rounded-md border border-[#253552] bg-[#0B1120] p-4 text-[#F8FAFC]">
+      <div className="rounded-md border border-[#1E3A8A]/60 bg-[#0F234B] p-4 text-[#F8FAFC] dark:border-mountain dark:bg-[#070D1A]">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-xs border border-[#FBBF24]/40 bg-[#FBBF24]/15 px-2 py-0.5 text-xs font-medium text-[#FDE68A]">
             <Play size={11} weight="fill" aria-hidden="true" />
@@ -193,7 +196,7 @@ const LessonStagePanel = ({ activeLesson, isLessonDone, onToggleDone, onTryQuiz,
         </h4>
         <pre
           dir="ltr"
-          className="mt-3 overflow-x-auto rounded-sm border border-[#1E2D4D] bg-[#070D1A] px-3 py-2.5 text-left font-mono-tabular text-xs leading-relaxed text-[#E2E8F0]"
+          className="mt-3 overflow-x-auto rounded-sm border border-[#1E3A8A]/70 bg-[#0A1836] px-3 py-2.5 text-left font-mono-tabular text-xs leading-relaxed text-[#E2E8F0] dark:border-mountain dark:bg-[#0B1120]"
         >
           <code>{activeLesson.codeHint}</code>
         </pre>
@@ -206,11 +209,14 @@ const LessonStagePanel = ({ activeLesson, isLessonDone, onToggleDone, onTryQuiz,
     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
       <Button
         type="button"
-        variant={isLessonDone ? 'secondary' : 'outline'}
+        variant={isLessonDone ? 'outline' : 'default'}
         size="sm"
         aria-pressed={isLessonDone}
         onClick={() => onToggleDone(activeLesson.id)}
-        className="min-h-11 flex-1 justify-center sm:flex-initial"
+        className={cn(
+          'min-h-11 flex-1 justify-center sm:min-h-9 sm:flex-initial',
+          isLessonDone && 'border-success-border bg-success-bg text-success hover:brightness-95'
+        )}
       >
         {isLessonDone ? (
           <>
@@ -226,10 +232,10 @@ const LessonStagePanel = ({ activeLesson, isLessonDone, onToggleDone, onTryQuiz,
       </Button>
       <Button
         type="button"
-        variant="ghost"
+        variant="accent"
         size="sm"
         onClick={onTryQuiz}
-        className="min-h-11 text-cobalt-ink hover:text-cobalt-ink"
+        className="min-h-11 flex-1 justify-center sm:min-h-9 sm:flex-initial"
       >
         {t('preview.tryQuizCta')}
       </Button>
@@ -432,17 +438,9 @@ export const HeroWorkspacePreview = () => {
 
   return (
     <section aria-label={t('preview.aria')} className="w-full">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-100">
-        <span className="inline-flex items-center gap-2 font-medium">
-          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-gold-bright" />
-          {t('preview.sampleLabel')}
-        </span>
-        <span className="text-blue-200">{t('preview.hint')}</span>
-      </div>
-
       <h2 className="sr-only">{t('preview.aria')}</h2>
 
-      <div className="overflow-hidden rounded-md border border-white/25 bg-surface text-ink shadow-[0_20px_44px_-12px_rgba(7,16,36,0.45)]">
+      <div className="overflow-hidden rounded-md border border-mountain bg-surface text-ink shadow-[var(--shadow-sheet-sm)]">
         <PreviewCourseHeader
           doneSteps={doneSteps}
           totalSteps={totalSteps}

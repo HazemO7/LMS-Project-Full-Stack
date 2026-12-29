@@ -14,7 +14,7 @@ const footerLinkClass =
 
 const FooterLinkColumn = ({ title, links }) => (
   <div>
-    <h2 className="text-xs font-semibold text-ink">{title}</h2>
+    <h2 className="font-display text-xs font-semibold uppercase tracking-wider text-ink-muted">{title}</h2>
     <ul className="mt-3 space-y-1 sm:space-y-2">
       {links.map((item) => (
         <li key={item.to}>

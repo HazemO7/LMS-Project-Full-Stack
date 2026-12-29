@@ -24,7 +24,7 @@ const MARKDOWN_COMPONENTS = {
   ),
   li: ({ children }) => <li className="leading-relaxed">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="my-4 border-s-2 border-cobalt bg-cobalt-soft/55 px-4 py-2.5 text-sm text-ink-secondary">
+    <blockquote className="my-4 rounded-md border border-gold/40 bg-gold-soft/75 px-4 py-3.5 text-sm text-ink dark:bg-gold-soft [&_p:last-child]:mb-0">
       {children}
     </blockquote>
   ),
@@ -36,7 +36,7 @@ const MARKDOWN_COMPONENTS = {
   pre: ({ children }) => (
     <pre
       dir="ltr"
-      className="my-4 overflow-x-auto rounded-md border border-[#253552] bg-[#0F172A] p-3.5 text-[#F8FAFC] [&_code]:block [&_code]:rounded-none [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:text-[#F8FAFC]"
+      className="my-4 overflow-x-auto rounded-md border border-[#1E3A8A]/60 bg-[#0F234B] p-4 text-[#F8FAFC] sm:p-5 dark:border-mountain dark:bg-[#070D1A] [&_code]:block [&_code]:rounded-none [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-xs [&_code]:leading-relaxed [&_code]:text-[#F8FAFC]"
     >
       {children}
     </pre>

@@ -63,7 +63,20 @@ const pct = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
 
 const DistributionBar = ({ title, segments, ariaLabel }) => (
   <div className="space-y-2.5">
-    <p className="text-xs font-semibold text-ink">{title}</p>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-xs font-semibold text-ink">{title}</p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-secondary">
+        {segments.map((seg) => (
+          <span key={seg.key} className="inline-flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-full ${seg.barClass}`} aria-hidden="true" />
+            <span>{seg.label}:</span>
+            <strong dir="ltr" className="font-mono-tabular font-semibold text-ink">
+              {seg.count} ({seg.pct}%)
+            </strong>
+          </span>
+        ))}
+      </div>
+    </div>
     <div
       role="img"
       aria-label={ariaLabel}
@@ -78,17 +91,6 @@ const DistributionBar = ({ title, segments, ariaLabel }) => (
           />
         ) : null
       )}
-    </div>
-    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-secondary">
-      {segments.map((seg) => (
-        <span key={seg.key} className="inline-flex items-center gap-1.5">
-          <span className={`h-2.5 w-2.5 rounded-full ${seg.barClass}`} aria-hidden="true" />
-          <span>{seg.label}:</span>
-          <strong dir="ltr" className="font-mono-tabular font-semibold text-ink">
-            {seg.count} ({seg.pct}%)
-          </strong>
-        </span>
-      ))}
     </div>
   </div>
 );
@@ -113,9 +115,9 @@ const PlatformDistributionCard = ({ stats, t }) => {
   ];
 
   return (
-    <div className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)]">
-      <h2 className="font-display text-lg font-semibold text-ink">{t('admin.distributionTitle')}</h2>
-      <div className="mt-5 grid gap-6 md:grid-cols-2">
+    <div className="flex flex-col justify-between rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] lg:col-span-7">
+      <h2 className="font-display text-lg font-bold text-ink">{t('admin.distributionTitle')}</h2>
+      <div className="mt-6 space-y-6">
         <DistributionBar
           title={t('admin.accountHealth')}
           segments={healthSegments}
@@ -180,26 +182,28 @@ export const AdminOverviewTab = ({ stats, statsLoading, isSuperAdmin, onOpenCrea
         />
       </div>
 
-      <PlatformDistributionCard stats={stats} t={t} />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <PlatformDistributionCard stats={stats} t={t} />
 
-      <div className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)]">
-        <h2 className="font-display text-lg font-semibold text-ink">{t('admin.quickActionsTitle')}</h2>
-        <p className="mt-1 text-sm text-ink-secondary">{t('admin.quickActionsDesc')}</p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Button type="button" onClick={onOpenCreateStaff}>
-            <UserPlus size={16} weight="bold" aria-hidden="true" />
-            {t('admin.addInstructorCta')}
-          </Button>
-          <Button type="button" variant="outline" onClick={() => onSelectTab('courses')}>
-            <BookOpen size={16} weight="duotone" aria-hidden="true" />
-            {t('admin.tabCourses')}
-          </Button>
-          {isSuperAdmin && (
-            <Button type="button" variant="outline" onClick={() => onSelectTab('audit')}>
-              <ClipboardText size={16} weight="duotone" aria-hidden="true" />
-              {t('admin.tabAudit')}
+        <div className="flex flex-col rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] lg:col-span-5">
+          <h2 className="font-display text-lg font-bold text-ink">{t('admin.quickActionsTitle')}</h2>
+          <p className="mt-1 text-sm text-ink-secondary">{t('admin.quickActionsDesc')}</p>
+          <div className="mt-5 flex flex-col gap-2.5">
+            <Button type="button" onClick={onOpenCreateStaff} className="w-full justify-center">
+              <UserPlus size={16} weight="bold" aria-hidden="true" />
+              {t('admin.addInstructorCta')}
             </Button>
-          )}
+            <Button type="button" variant="outline" onClick={() => onSelectTab('courses')} className="w-full justify-center">
+              <BookOpen size={16} weight="duotone" aria-hidden="true" />
+              {t('admin.tabCourses')}
+            </Button>
+            {isSuperAdmin && (
+              <Button type="button" variant="outline" onClick={() => onSelectTab('audit')} className="w-full justify-center">
+                <ClipboardText size={16} weight="duotone" aria-hidden="true" />
+                {t('admin.tabAudit')}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>

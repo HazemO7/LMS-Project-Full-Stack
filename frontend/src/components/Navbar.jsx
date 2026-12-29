@@ -76,12 +76,22 @@ const runSheetTransition = (callback) => {
   });
 };
 
+const getInitials = (name) => {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+};
+
 const desktopLinkClass = ({ isActive }) =>
   cn(
-    'relative inline-flex min-h-10 items-center whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors',
+    'relative inline-flex min-h-9 items-center whitespace-nowrap rounded-xs px-3 py-1.5 text-sm font-medium transition-colors',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt',
     isActive
-      ? 'font-semibold text-cobalt-ink after:absolute after:bottom-0 after:inset-x-2 after:h-0.5 after:rounded-full after:bg-cobalt dark:text-cobalt-ink'
+      ? 'bg-cobalt-soft font-semibold text-cobalt-ink'
       : 'text-ink-secondary hover:bg-recessed/70 hover:text-ink'
   );
 
@@ -116,15 +126,25 @@ const PublicLinks = ({ mobile = false, onNavigate, t }) => {
 
 const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
   const profileLabel = currentUser?.name || t('nav.profile');
+  const initials = getInitials(currentUser?.name);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-sm border border-mountain bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
+          className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-sm border border-mountain bg-recessed/60 py-1.5 ps-1.5 pe-3 text-sm font-semibold text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
         >
-          <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
+          {initials ? (
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs bg-cobalt font-display text-xs font-bold text-on-cobalt"
+            >
+              {initials}
+            </span>
+          ) : (
+            <UserCircle size={20} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
+          )}
           <span className="max-w-[9rem] truncate">{profileLabel}</span>
           <CaretDown size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
         </button>
@@ -268,43 +288,55 @@ const DesktopUtilityControls = ({
   </div>
 );
 
-const MobileDrawerFooter = ({ userToken, currentUser, roleLabel, onClose, onLogout, t }) => (
-  <div className="border-t border-mountain pt-4">
-    {!userToken ? (
-      <div className="grid grid-cols-2 gap-2">
-        <Button asChild variant="outline">
-          <Link to="/login" onClick={onClose}>{t('nav.signIn')}</Link>
-        </Button>
-        <Button asChild>
-          <Link to="/register" onClick={onClose}>{t('nav.createAccount')}</Link>
-        </Button>
-      </div>
-    ) : (
-      <div className="flex flex-col gap-2">
-        <Link
-          to="/profile"
-          onClick={onClose}
-          className="flex min-h-11 items-center justify-between gap-2 rounded-sm border border-mountain bg-recessed/70 px-3.5 py-2 text-sm font-medium text-ink"
-        >
-          <span className="inline-flex min-w-0 items-center gap-2">
-            <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
-            <span className="truncate">{currentUser?.name || t('nav.profile')}</span>
-          </span>
-          {roleLabel && <Badge variant="gold">{roleLabel}</Badge>}
-        </Link>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onLogout}
-          className="border-danger-border bg-danger-bg text-danger hover:bg-danger-bg/80"
-        >
-          <SignOut size={16} aria-hidden="true" className="rtl:rotate-180" />
-          {t('nav.signOut')}
-        </Button>
-      </div>
-    )}
-  </div>
-);
+const MobileDrawerFooter = ({ userToken, currentUser, roleLabel, onClose, onLogout, t }) => {
+  const initials = getInitials(currentUser?.name);
+  return (
+    <div className="border-t border-mountain pt-4">
+      {!userToken ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Button asChild variant="outline">
+            <Link to="/login" onClick={onClose}>{t('nav.signIn')}</Link>
+          </Button>
+          <Button asChild>
+            <Link to="/register" onClick={onClose}>{t('nav.createAccount')}</Link>
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Link
+            to="/profile"
+            onClick={onClose}
+            className="flex min-h-11 items-center justify-between gap-2 rounded-sm border border-mountain bg-recessed/70 px-3 py-2 text-sm font-medium text-ink"
+          >
+            <span className="inline-flex min-w-0 items-center gap-2.5">
+              {initials ? (
+                <span
+                  aria-hidden="true"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs bg-cobalt font-display text-xs font-bold text-on-cobalt"
+                >
+                  {initials}
+                </span>
+              ) : (
+                <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
+              )}
+              <span className="truncate">{currentUser?.name || t('nav.profile')}</span>
+            </span>
+            {roleLabel && <Badge variant="gold">{roleLabel}</Badge>}
+          </Link>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onLogout}
+            className="border-danger-border bg-danger-bg text-danger hover:bg-danger-bg/80"
+          >
+            <SignOut size={16} aria-hidden="true" className="rtl:rotate-180" />
+            {t('nav.signOut')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const MobileControlsDrawer = ({
   mobileOpen,
@@ -433,7 +465,7 @@ export const Navbar = () => {
 
   return (
     <TooltipProvider delayDuration={200}>
-      <header className="sticky top-0 z-40 h-16 overflow-x-clip border-b border-mountain bg-surface/95 shadow-[0_1px_3px_rgba(15,23,42,0.06)] backdrop-blur-sm">
+      <header className="sticky top-0 z-40 h-16 overflow-x-clip border-b border-mountain bg-surface/95 shadow-[0_1px_3px_rgba(15,23,42,0.04)] backdrop-blur-sm lg:h-[72px]">
         <div className="relative z-10 mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6 lg:gap-10">
             <Link

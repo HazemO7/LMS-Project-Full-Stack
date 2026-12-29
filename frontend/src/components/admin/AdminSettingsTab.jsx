@@ -109,9 +109,9 @@ const SettingsForm = ({ form, saving, onFieldChange, onSubmit, t }) => (
 export const AdminSettingsTab = ({
   form, loaded, loading, saving, loadError, onRetry, onFieldChange, onSubmit, t, tServer,
 }) => (
-  <div className="max-w-2xl rounded-sm border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)]">
-    <h2 className="font-display text-lg font-semibold text-ink">{t('admin.settingsTitle')}</h2>
-    <p className="mt-1 text-xs text-ink-secondary">{t('admin.settingsDesc')}</p>
+  <div className="max-w-3xl rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8">
+    <h2 className="font-display text-lg font-bold text-ink">{t('admin.settingsTitle')}</h2>
+    <p className="mt-1 text-sm text-ink-secondary">{t('admin.settingsDesc')}</p>
     {loading ? (
       <p className="mt-6 text-sm text-ink-muted">{t('common.loading')}</p>
     ) : !loaded ? (
