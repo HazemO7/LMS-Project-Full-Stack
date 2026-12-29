@@ -44,7 +44,7 @@ resource "aws_cloudfront_cache_policy" "spa_origin_cache_control" {
 
 locals {
   media_origin = "https://${var.media_bucket_regional_domain_name}"
-  csp_value    = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: ${local.media_origin}; media-src 'self' blob: ${local.media_origin}; connect-src 'self' ${local.media_origin}; frame-src 'self' https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+  csp_value    = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: ${local.media_origin}; media-src 'self' blob: ${local.media_origin}; connect-src 'self' ${local.media_origin} https://accounts.google.com/gsi/; frame-src 'self' https://www.youtube.com https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 }
 
 # -----------------------------------------------------------------------------
