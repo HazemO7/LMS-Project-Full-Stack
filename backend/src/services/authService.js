@@ -103,6 +103,9 @@ const replaceUserPassword = async ({ User, user, newPasswordHash, extraFilter = 
             passwordChangedAt: new Date(),
             mustChangePassword: false,
         },
+        $addToSet: {
+            authProviders: 'local',
+        },
         $inc: { tokenVersion: 1 },
     };
     if (clearReset) {
@@ -113,6 +116,25 @@ const replaceUserPassword = async ({ User, user, newPasswordHash, extraFilter = 
         };
     }
     return User.findOneAndUpdate(filter, update, { returnDocument: 'after' });
+};
+
+/**
+ * Signs a 1-day Bearer JWT embedding the user ID, role, and monotonic `tokenVersion`.
+ * @param {Object} user - User document providing `_id`, `role`, and optional `tokenVersion`.
+ * @returns {string|null} Signed JWT string, or `null` when `JWT_SECRET` is not configured.
+ */
+const issueAuthToken = (user) => {
+    if (!process.env.JWT_SECRET) return null;
+    return jwt.sign(
+        {
+            id: user._id,
+            role: user.role,
+            // Bound to user.tokenVersion so logout/password changes revoke issued tokens immediately.
+            tokenVersion: user.tokenVersion ?? 0,
+        },
+        process.env.JWT_SECRET,
+        { expiresIn: '1d' }
+    );
 };
 
 const extractBearerToken = (req) => {
@@ -166,5 +188,6 @@ module.exports = {
     clearMediaCookie,
     buildTokenVersionFilter,
     replaceUserPassword,
+    issueAuthToken,
     revokeBearerSessionOnLogout,
 };

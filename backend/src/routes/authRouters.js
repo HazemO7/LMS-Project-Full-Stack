@@ -13,6 +13,10 @@ const {
   forgotPassword,
   resetPassword,
   changePassword,
+  getAuthProviders,
+  googleAuth,
+  linkGoogleAccount,
+  unlinkGoogleAccount,
 } = require("../controllers/authController");
 
 const {
@@ -21,6 +25,7 @@ const {
   forgotPasswordSchema,
   resetPasswordSchema,
   changePasswordSchema,
+  googleAuthSchema,
   validateRequest,
 } = require("../validators/authValidator");
 
@@ -33,8 +38,23 @@ const {
 
 const { protect } = require("../middleware/authmiddleware");
 
+router.get("/providers", getAuthProviders);
 router.post("/register", validateRequest(registerSchema), register);
 router.post("/login", loginLimiter, validateRequest(loginSchema), login);
+router.post("/google", loginLimiter, validateRequest(googleAuthSchema), googleAuth);
+router.post(
+  "/google/link",
+  protect,
+  changePasswordLimiter,
+  validateRequest(googleAuthSchema),
+  linkGoogleAccount
+);
+router.delete(
+  "/google/link",
+  protect,
+  changePasswordLimiter,
+  unlinkGoogleAccount
+);
 // `/logout` omits `protect` so clients can perform soft logout even with an expired token.
 router.post("/logout", logout);
 router.post(

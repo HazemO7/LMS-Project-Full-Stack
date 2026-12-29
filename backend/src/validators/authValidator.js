@@ -55,6 +55,13 @@ const changePasswordSchema = Joi.object({
 });
 
 /**
+ * Joi schema for `POST /api/auth/google` and `POST /api/auth/google/link`.
+ */
+const googleAuthSchema = Joi.object({
+    credential: Joi.string().trim().min(10).max(4096).required()
+});
+
+/**
  * Creates Express middleware that validates and strips unknown keys from `req.body` against a Joi schema.
  * Responds with HTTP `400` and `{ msg }` containing joined validation errors on failure.
  *
@@ -85,5 +92,6 @@ module.exports = {
     forgotPasswordSchema,
     resetPasswordSchema,
     changePasswordSchema,
+    googleAuthSchema,
     validateRequest
 };

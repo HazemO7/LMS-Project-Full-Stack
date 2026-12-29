@@ -19,7 +19,19 @@ const userSchema = new mongoose.Schema(
         },
         password: {
             type: String,
-            required: true,
+            required: function () {
+                return !this.googleId;
+            },
+            default: null,
+        },
+        googleId: {
+            type: String,
+            default: undefined,
+        },
+        authProviders: {
+            type: [String],
+            enum: ["local", "google"],
+            default: ["local"],
         },
         role: {
             type: String,
@@ -77,6 +89,15 @@ const userSchema = new mongoose.Schema(
         },
     },
     { timestamps: true });
+
+// Partial unique index avoids duplicate-key collisions across local users without a googleId.
+userSchema.index(
+    { googleId: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { googleId: { $type: "string" } },
+    }
+);
 
 /**
  * Checks whether the account is currently locked due to repeated failed login attempts.

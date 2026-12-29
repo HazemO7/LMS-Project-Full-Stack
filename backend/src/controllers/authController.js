@@ -6,7 +6,6 @@
 const User = require("../models/User");
 const PlatformSettings = require("../models/PlatformSettings");
 const bcrypt = require("bcrypt");
-const jwt = require("jsonwebtoken");
 
 const catchAsync = require("../utils/catchAsync");
 const AppError = require("../utils/AppError");
@@ -15,9 +14,17 @@ const {
     generateResetToken,
     hashToken,
     replaceUserPassword,
+    issueAuthToken,
     clearMediaCookie,
     revokeBearerSessionOnLogout,
 } = require("../services/authService");
+const {
+    getGoogleAuthConfig,
+    verifyGoogleIdToken,
+    resolveGoogleLoginUser,
+    linkGoogleToUser,
+    unlinkGoogleFromUser,
+} = require("../services/googleAuthService");
 const { sendPasswordResetEmail } = require("../services/emailService");
 const { sanitizeUser } = require("../services/adminGovernanceHelper");
 
@@ -47,7 +54,8 @@ const register = catchAsync(async (req, res, next) => {
     }
 
     // get Data (assuming validation middleware passed and attached req.body)
-    const { name, email, password } = req.body;
+    const { name, password } = req.body;
+    const email = req.body.email.trim().toLowerCase();
     
     const existUser = await User.findOne({ email });
     if (existUser) {
@@ -85,11 +93,12 @@ const register = catchAsync(async (req, res, next) => {
  * @returns {Promise<void>}
  */
 const login = catchAsync(async (req, res, next) => {
-    const { email, password } = req.body;
+    const { password } = req.body;
+    const email = req.body.email.trim().toLowerCase();
 
     const user = await User.findOne({ email });
-    if (!user) {
-        // Step 2: Return generic message if user doesn't exist
+    if (!user || !user.password) {
+        // Return generic message if user doesn't exist or has no local password set.
         return res.status(401).json({ message: "Invalid email or password" });
     }
 
@@ -147,22 +156,10 @@ const login = catchAsync(async (req, res, next) => {
 
     logger.info("User logged in successfully", { userId: user._id, role: user.role, requestId: req.id });
 
-    if (!process.env.JWT_SECRET) {
+    const token = issueAuthToken(user);
+    if (!token) {
         return next(new AppError("JWT_SECRET is not configured on the server", 500));
     }
-
-    const token = jwt.sign(
-        {
-            id: user._id,
-            role: user.role,
-            // Bound to user.tokenVersion so logout/password changes revoke issued tokens immediately.
-            tokenVersion: user.tokenVersion ?? 0,
-        },
-        process.env.JWT_SECRET,
-        {
-            expiresIn: "1d",
-        }
-    );
 
     res.status(200).json({
         msg: "Success Login",
@@ -185,7 +182,7 @@ const login = catchAsync(async (req, res, next) => {
  * @returns {Promise<void>}
  */
 const forgotPassword = catchAsync(async (req, res, next) => {
-    const { email } = req.body;
+    const email = req.body.email.trim().toLowerCase();
 
     const user = await User.findOne({ email });
     
@@ -248,9 +245,11 @@ const resetPassword = catchAsync(async (req, res, next) => {
         return next(new AppError("Invalid or expired reset token.", 400));
     }
 
-    const samePassword = await bcrypt.compare(password, user.password);
-    if (samePassword) {
-        return next(new AppError("New password cannot be the same as the current password.", 400));
+    if (user.password) {
+        const samePassword = await bcrypt.compare(password, user.password);
+        if (samePassword) {
+            return next(new AppError("New password cannot be the same as the current password.", 400));
+        }
     }
 
     const hash = await bcrypt.hash(password, 10);
@@ -289,6 +288,10 @@ const changePassword = catchAsync(async (req, res, next) => {
     
     if (!user) {
         return next(new AppError("User not found.", 404));
+    }
+
+    if (!user.password) {
+        return next(new AppError("This account does not have a local password. Use Forgot Password to set one.", 400));
     }
 
     const isMatch = await bcrypt.compare(currentPassword, user.password);
@@ -334,6 +337,114 @@ const logout = catchAsync(async (req, res) => {
     });
 });
 
+/**
+ * GET /api/auth/providers — returns public sign-in provider configuration.
+ *
+ * @param {import("express").Request} _req
+ * @param {import("express").Response} res
+ * @returns {void}
+ */
+const getAuthProviders = (_req, res) => {
+    res.status(200).json({
+        google: getGoogleAuthConfig(),
+    });
+};
+
+const verifyConfiguredGoogleCredential = async (credential) => {
+    const config = getGoogleAuthConfig();
+    if (!config.enabled) {
+        return { error: { status: 503, body: { message: "Google Sign-In is not configured on the server." } } };
+    }
+    return verifyGoogleIdToken(credential, config.clientId);
+};
+
+/**
+ * POST /api/auth/google — verifies a Google ID token and issues a Bearer JWT for new
+ * or previously linked accounts. Returns 409 for unlinked existing local email accounts.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<void>}
+ */
+const googleAuth = catchAsync(async (req, res, next) => {
+    const { identity, error: verifyError } = await verifyConfiguredGoogleCredential(req.body.credential);
+    if (verifyError) {
+        return res.status(verifyError.status).json(verifyError.body);
+    }
+
+    const { user, isNewUser, error: resolveError } = await resolveGoogleLoginUser(identity, req);
+    if (resolveError) {
+        return res.status(resolveError.status).json(resolveError.body);
+    }
+
+    const token = issueAuthToken(user);
+    if (!token) {
+        return next(new AppError("JWT_SECRET is not configured on the server", 500));
+    }
+
+    logger.info("User authenticated via Google", {
+        userId: user._id,
+        role: user.role,
+        isNewUser,
+        requestId: req.id,
+    });
+
+    res.status(200).json({
+        msg: "Success Login",
+        token,
+        role: user.role,
+        mustChangePassword: Boolean(user.mustChangePassword),
+        isNewUser,
+    });
+});
+
+/**
+ * POST /api/auth/google/link — explicitly links a verified Google account matching
+ * the authenticated user's profile email.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<void>}
+ */
+const linkGoogleAccount = catchAsync(async (req, res) => {
+    const { identity, error: verifyError } = await verifyConfiguredGoogleCredential(req.body.credential);
+    if (verifyError) {
+        return res.status(verifyError.status).json(verifyError.body);
+    }
+
+    const { user, error: linkError } = await linkGoogleToUser(req.user.id, identity);
+    if (linkError) {
+        return res.status(linkError.status).json(linkError.body);
+    }
+
+    logger.info("Google account linked successfully", { userId: user._id, requestId: req.id });
+    res.status(200).json({
+        status: "success",
+        data: sanitizeUser(user),
+    });
+});
+
+/**
+ * DELETE /api/auth/google/link — unlinks Google Sign-In when a local password exists.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {Promise<void>}
+ */
+const unlinkGoogleAccount = catchAsync(async (req, res) => {
+    const { user, error: unlinkError } = await unlinkGoogleFromUser(req.user.id);
+    if (unlinkError) {
+        return res.status(unlinkError.status).json(unlinkError.body);
+    }
+
+    logger.info("Google account unlinked successfully", { userId: user._id, requestId: req.id });
+    res.status(200).json({
+        status: "success",
+        data: sanitizeUser(user),
+    });
+});
+
 module.exports = {
     register,
     login,
@@ -341,5 +452,9 @@ module.exports = {
     forgotPassword,
     resetPassword,
     changePassword,
+    getAuthProviders,
+    googleAuth,
+    linkGoogleAccount,
+    unlinkGoogleAccount,
 };
 
