@@ -29,7 +29,7 @@ const BANNED_AR_RULES = [
 ];
 
 const extractPlaceholders = (text) =>
-  [...String(text).matchAll(PLACEHOLDER_RE)].map((match) => match[1].trim()).sort();
+  [...String(text).matchAll(PLACEHOLDER_RE)].map((match) => match[1]).sort();
 
 const collectSourceFiles = (dir, acc = []) => {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

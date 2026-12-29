@@ -42,20 +42,45 @@ const PILL_TONE_CLASSES = {
   indigo: 'border-indigo/25 bg-indigo-soft text-indigo-ink',
 };
 
-const useHeroAutoplay = (slideCount, paused) => {
-  const [activeIndex, setActiveIndex] = useState(0);
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+const subscribeMediaQuery = (mediaQuery, listener) => {
+  if (mediaQuery.addEventListener) {
+    mediaQuery.addEventListener('change', listener);
+    return () => mediaQuery.removeEventListener('change', listener);
+  }
+  mediaQuery.addListener?.(listener);
+  return () => mediaQuery.removeListener?.(listener);
+};
+
+const usePrefersReducedMotion = () => {
+  const [prefersReduced, setPrefersReduced] = useState(
+    () => Boolean(window.matchMedia?.(REDUCED_MOTION_QUERY)?.matches),
+  );
 
   useEffect(() => {
-    if (paused || slideCount <= 1) return undefined;
-    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return undefined;
+    const mediaQuery = window.matchMedia?.(REDUCED_MOTION_QUERY);
+    if (!mediaQuery) return undefined;
+    return subscribeMediaQuery(mediaQuery, (event) => setPrefersReduced(event.matches));
+  }, []);
 
-    const timer = window.setInterval(() => {
-      setActiveIndex((prev) => stepSlideIndex(prev, 1, slideCount));
+  return prefersReduced;
+};
+
+const useHeroAutoplay = (slideCount, paused) => {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const prefersReduced = usePrefersReducedMotion();
+
+  useEffect(() => {
+    if (paused || prefersReduced) return undefined;
+    if (slideCount <= 1) return undefined;
+
+    const timer = window.setTimeout(() => {
+      setActiveIndex(stepSlideIndex(activeIndex, 1, slideCount));
     }, HERO_AUTOPLAY_MS);
 
-    return () => window.clearInterval(timer);
-  }, [paused, slideCount]);
+    return () => window.clearTimeout(timer);
+  }, [paused, prefersReduced, slideCount, activeIndex]);
 
   const goPrev = () => setActiveIndex((prev) => stepSlideIndex(prev, -1, slideCount));
   const goNext = () => setActiveIndex((prev) => stepSlideIndex(prev, 1, slideCount));
@@ -221,32 +246,42 @@ const HeroCarouselControls = ({ slides, activeIndex, onPrev, onNext, onSelect, t
   </div>
 );
 
-const resolveSwipeDelta = (deltaX, isRtl) => {
+const resolveSwipeDelta = (deltaX, deltaY, isRtl) => {
   if (Math.abs(deltaX) < HERO_SWIPE_THRESHOLD_PX) return 0;
+  if (Math.abs(deltaX) <= Math.abs(deltaY)) return 0;
   const forward = deltaX < 0;
   if (isRtl) return forward ? -1 : 1;
   return forward ? 1 : -1;
 };
 
 export const HeroShowcaseCarousel = ({ userToken, courseCount, isRtl, formatCount, t }) => {
-  const [paused, setPaused] = useState(false);
-  const touchStartXRef = useRef(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const touchStartRef = useRef(null);
+  const paused = hovered || focused;
   const slides = buildHeroSlides({ courseCount, formatCount, t });
   const { activeIndex, setActiveIndex, goPrev, goNext } = useHeroAutoplay(slides.length, paused);
   const trackShift = isRtl ? activeIndex * 100 : -activeIndex * 100;
 
   const handleTouchStart = (event) => {
-    touchStartXRef.current = event.touches[0]?.clientX ?? null;
+    const touch = event.touches[0];
+    touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
   };
 
   const handleTouchEnd = (event) => {
-    const startX = touchStartXRef.current;
-    const endX = event.changedTouches[0]?.clientX;
-    touchStartXRef.current = null;
-    if (startX === null || endX === undefined) return;
-    const step = resolveSwipeDelta(endX - startX, isRtl);
+    const start = touchStartRef.current;
+    const endTouch = event.changedTouches[0];
+    touchStartRef.current = null;
+    if (!start || !endTouch) return;
+    const step = resolveSwipeDelta(endTouch.clientX - start.x, endTouch.clientY - start.y, isRtl);
     if (step === 1) goNext();
     if (step === -1) goPrev();
+  };
+
+  const handleBlurCapture = (event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setFocused(false);
+    }
   };
 
   return (
@@ -254,10 +289,10 @@ export const HeroShowcaseCarousel = ({ userToken, courseCount, isRtl, formatCoun
       role="region"
       aria-roledescription="carousel"
       aria-label={t('home.heroCarouselAria')}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={() => setPaused(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={handleBlurCapture}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
