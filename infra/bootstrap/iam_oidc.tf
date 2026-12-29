@@ -10,8 +10,13 @@ locals {
   github_infra_apply_arn    = "arn:aws:iam::${local.account_id}:role/${var.project_name}-github-infra-apply-role"
   github_app_deploy_arn     = "arn:aws:iam::${local.account_id}:role/${var.project_name}-github-app-deploy-role"
   backend_ecr_repo_arn      = "arn:aws:ecr:${var.aws_region}:${local.account_id}:repository/${var.project_name}-backend"
+  ecs_cluster_arn           = "arn:aws:ecs:${var.aws_region}:${local.account_id}:cluster/${var.project_name}"
+  ecs_task_def_family_arn   = "arn:aws:ecs:${var.aws_region}:${local.account_id}:task-definition/${var.project_name}-*"
   backend_ecs_service_arn   = "arn:aws:ecs:${var.aws_region}:${local.account_id}:service/${var.project_name}/backend"
+  ecs_log_group_root_arn    = "arn:aws:logs:${var.aws_region}:${local.account_id}:log-group:/ecs/${var.project_name}-backend"
   ecs_log_group_arn         = "arn:aws:logs:${var.aws_region}:${local.account_id}:log-group:/ecs/${var.project_name}-backend:*"
+  cloudwatch_alarms_arn     = "arn:aws:cloudwatch:${var.aws_region}:${local.account_id}:alarm:${var.project_name}-*"
+  alerts_sns_topic_arn      = "arn:aws:sns:${var.aws_region}:${local.account_id}:${var.project_name}-alerts"
   ssm_prod_params_arn       = "arn:aws:ssm:${var.aws_region}:${local.account_id}:parameter/lms/prod/*"
   ses_identities_arn        = "arn:aws:ses:${var.aws_region}:${local.account_id}:identity/*"
   spa_bucket_arn            = "arn:aws:s3:::${local.spa_bucket_name}"
@@ -69,6 +74,21 @@ data "aws_iam_policy_document" "github_plan_deny_sensitive" {
     actions = [
       "ssm:GetParameter*",
       "secretsmanager:GetSecretValue",
+      "secretsmanager:BatchGetSecretValue",
+      "kms:Decrypt",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "DenyLogEventReads"
+    effect = "Deny"
+    actions = [
+      "logs:GetLogEvents",
+      "logs:FilterLogEvents",
+      "logs:GetLogRecord",
+      "logs:StartQuery",
+      "logs:GetQueryResults",
     ]
     resources = ["*"]
   }
@@ -237,23 +257,98 @@ resource "aws_iam_role" "github_infra_apply" {
 }
 
 data "aws_iam_policy_document" "github_infra_apply" {
-  # checkov:skip=CKV_AWS_107:Terraform CI/CD infra-apply role gated by GitHub production environment (main only) with DenyBootstrapIam and no SSM/SecretsManager read actions.
-  # checkov:skip=CKV_AWS_109:All delegated IAM role/user mutations are name-scoped and enforced by 3 bootstrap-owned iam:PermissionsBoundary policies plus DenyBoundaryRemoval.
-  # checkov:skip=CKV_AWS_111:Workload Terraform provisioning across EC2/ALB/ECS/ECR/CloudFront/CW requires service-level writes; protected by manual production Environment approval on main.
-  # checkov:skip=CKV_AWS_356:Workload Terraform provisioning requires wildcard resources for dynamic VPC/ALB/ECS/CloudFront/CW resources; S3 and IAM statements remain strictly ARN-scoped.
+  # checkov:skip=CKV_AWS_107:No SSM/SecretsManager/KMS Decrypt/logs-read actions and iam:UpdateAssumeRolePolicy is denied; gated by GitHub production environment (main only). Residual risk: ecs:RegisterTaskDefinition/UpdateService + iam:PassRole on ECS roles remain required to manage infra/modules/ecs.
+  # checkov:skip=CKV_AWS_109:Delegated IAM role/user mutations are name-scoped, remove iam:UpdateAssumeRolePolicy/DeleteRole/DeleteUser/Attach*/Detach*, and are enforced by 3 bootstrap-owned iam:PermissionsBoundary policies plus DenyBoundaryRemoval.
+  # checkov:skip=CKV_AWS_111:EC2/ELB/ECS/CloudFront/AutoScaling/CW Terraform provisioning uses narrowly enumerated Create/Read/Update actions (no RunInstances/RunTask/ExecuteCommand/DeleteLogGroup/DeleteBucket); gated by manual production Environment approval on main.
+  # checkov:skip=CKV_AWS_356:AWS APIs for EC2/ELB/CloudFront/ECS TaskDefinition/AutoScaling/CW Describe require wildcard resources; ECR, ECS cluster/service, log group, CW alarms, SNS topic, S3, and IAM statements are ARN-scoped.
   statement {
-    sid    = "WorkloadServices"
+    sid    = "WorkloadNetworkAndEdge"
     effect = "Allow"
     actions = [
-      "ec2:*",
-      "elasticloadbalancing:*",
-      "ecs:*",
-      "ecr:*",
-      "cloudfront:*",
-      "logs:*",
-      "cloudwatch:*",
-      "sns:*",
-      "application-autoscaling:*",
+      "ec2:Describe*",
+      "ec2:CreateVpc",
+      "ec2:ModifyVpcAttribute",
+      "ec2:CreateSubnet",
+      "ec2:ModifySubnetAttribute",
+      "ec2:CreateInternetGateway",
+      "ec2:AttachInternetGateway",
+      "ec2:AllocateAddress",
+      "ec2:CreateNatGateway",
+      "ec2:CreateRouteTable",
+      "ec2:CreateRoute",
+      "ec2:ReplaceRoute",
+      "ec2:DeleteRoute",
+      "ec2:AssociateRouteTable",
+      "ec2:DisassociateRouteTable",
+      "ec2:ReplaceRouteTableAssociation",
+      "ec2:CreateVpcEndpoint",
+      "ec2:ModifyVpcEndpoint",
+      "ec2:CreateSecurityGroup",
+      "ec2:AuthorizeSecurityGroup*",
+      "ec2:RevokeSecurityGroup*",
+      "ec2:ModifySecurityGroupRules",
+      "ec2:UpdateSecurityGroupRuleDescriptions*",
+      "ec2:CreateTags",
+      "ec2:DeleteTags",
+      "elasticloadbalancing:Describe*",
+      "elasticloadbalancing:CreateLoadBalancer",
+      "elasticloadbalancing:ModifyLoadBalancerAttributes",
+      "elasticloadbalancing:SetSecurityGroups",
+      "elasticloadbalancing:SetSubnets",
+      "elasticloadbalancing:CreateTargetGroup",
+      "elasticloadbalancing:ModifyTargetGroup",
+      "elasticloadbalancing:ModifyTargetGroupAttributes",
+      "elasticloadbalancing:CreateListener",
+      "elasticloadbalancing:ModifyListener",
+      "elasticloadbalancing:AddTags",
+      "elasticloadbalancing:RemoveTags",
+      "cloudfront:Get*",
+      "cloudfront:List*",
+      "cloudfront:DescribeFunction",
+      "cloudfront:CreateCachePolicy",
+      "cloudfront:UpdateCachePolicy",
+      "cloudfront:CreateOriginAccessControl",
+      "cloudfront:UpdateOriginAccessControl",
+      "cloudfront:CreateVpcOrigin",
+      "cloudfront:UpdateVpcOrigin",
+      "cloudfront:CreateFunction",
+      "cloudfront:UpdateFunction",
+      "cloudfront:PublishFunction",
+      "cloudfront:CreateResponseHeadersPolicy",
+      "cloudfront:UpdateResponseHeadersPolicy",
+      "cloudfront:CreateDistribution",
+      "cloudfront:UpdateDistribution",
+      "cloudfront:TagResource",
+      "cloudfront:UntagResource",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "WorkloadComputeAndTelemetry"
+    effect = "Allow"
+    actions = [
+      "ecs:RegisterTaskDefinition",
+      "ecs:DescribeTaskDefinition",
+      "ecs:ListTaskDefinitions",
+      "application-autoscaling:RegisterScalableTarget",
+      "application-autoscaling:DeregisterScalableTarget",
+      "application-autoscaling:DescribeScalableTargets",
+      "application-autoscaling:PutScalingPolicy",
+      "application-autoscaling:DeleteScalingPolicy",
+      "application-autoscaling:DescribeScalingPolicies",
+      "application-autoscaling:ListTagsForResource",
+      "application-autoscaling:TagResource",
+      "application-autoscaling:UntagResource",
+      "logs:DescribeLogGroups",
+      "logs:DescribeQueryDefinitions",
+      "logs:PutQueryDefinition",
+      "logs:DeleteQueryDefinition",
+      "cloudwatch:DescribeAlarms",
+      "cloudwatch:GetDashboard",
+      "cloudwatch:PutDashboard",
+      "cloudwatch:DeleteDashboards",
+      "cloudwatch:ListDashboards",
       "kms:ListAliases",
       "kms:DescribeKey",
       "ses:GetIdentityNotificationAttributes",
@@ -264,16 +359,152 @@ data "aws_iam_policy_document" "github_infra_apply" {
   }
 
   statement {
-    sid     = "ProjectS3Buckets"
-    effect  = "Allow"
-    actions = ["s3:*"]
+    sid    = "EcrRepositoryConfig"
+    effect = "Allow"
+    actions = [
+      "ecr:CreateRepository",
+      "ecr:DescribeRepositories",
+      "ecr:ListTagsForResource",
+      "ecr:TagResource",
+      "ecr:UntagResource",
+      "ecr:PutImageTagMutability",
+      "ecr:PutImageScanningConfiguration",
+      "ecr:GetLifecyclePolicy",
+      "ecr:PutLifecyclePolicy",
+      "ecr:DeleteLifecyclePolicy",
+    ]
+    resources = [local.backend_ecr_repo_arn]
+  }
+
+  statement {
+    sid    = "EcsClusterAndService"
+    effect = "Allow"
+    actions = [
+      "ecs:CreateCluster",
+      "ecs:DescribeClusters",
+      "ecs:UpdateCluster",
+      "ecs:UpdateClusterSettings",
+      "ecs:PutClusterCapacityProviders",
+      "ecs:CreateService",
+      "ecs:DescribeServices",
+      "ecs:UpdateService",
+      "ecs:TagResource",
+      "ecs:UntagResource",
+      "ecs:ListTagsForResource",
+    ]
     resources = [
-      local.tfstate_bucket_arn_static,
-      "${local.tfstate_bucket_arn_static}/*",
+      local.ecs_cluster_arn,
+      local.backend_ecs_service_arn,
+    ]
+  }
+
+  statement {
+    sid    = "EcsTaskDefinitionTags"
+    effect = "Allow"
+    actions = [
+      "ecs:TagResource",
+      "ecs:UntagResource",
+      "ecs:ListTagsForResource",
+    ]
+    resources = [local.ecs_task_def_family_arn]
+  }
+
+  statement {
+    sid    = "CloudWatchLogsBackendGroup"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:PutRetentionPolicy",
+      "logs:DeleteRetentionPolicy",
+      "logs:ListTagsForResource",
+      "logs:TagResource",
+      "logs:UntagResource",
+      "logs:DescribeMetricFilters",
+      "logs:PutMetricFilter",
+      "logs:DeleteMetricFilter",
+    ]
+    resources = [
+      local.ecs_log_group_root_arn,
+      local.ecs_log_group_arn,
+    ]
+  }
+
+  statement {
+    sid    = "CloudWatchAlarmsScoped"
+    effect = "Allow"
+    actions = [
+      "cloudwatch:PutMetricAlarm",
+      "cloudwatch:DeleteAlarms",
+      "cloudwatch:ListTagsForResource",
+      "cloudwatch:TagResource",
+      "cloudwatch:UntagResource",
+    ]
+    resources = [local.cloudwatch_alarms_arn]
+  }
+
+  statement {
+    sid    = "SnsAlertsTopic"
+    effect = "Allow"
+    actions = [
+      "sns:CreateTopic",
+      "sns:GetTopicAttributes",
+      "sns:SetTopicAttributes",
+      "sns:ListTagsForResource",
+      "sns:TagResource",
+      "sns:UntagResource",
+      "sns:Subscribe",
+      "sns:Unsubscribe",
+      "sns:GetSubscriptionAttributes",
+      "sns:SetSubscriptionAttributes",
+      "sns:ListSubscriptionsByTopic",
+    ]
+    resources = [local.alerts_sns_topic_arn]
+  }
+
+  statement {
+    sid    = "TfStateBucketList"
+    effect = "Allow"
+    actions = [
+      "s3:ListBucket",
+      "s3:GetBucketLocation",
+    ]
+    resources = [local.tfstate_bucket_arn_static]
+  }
+
+  statement {
+    sid    = "TfStateProdObjects"
+    effect = "Allow"
+    actions = [
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:DeleteObject",
+    ]
+    resources = ["${local.tfstate_bucket_arn_static}/prod/*"]
+  }
+
+  statement {
+    sid    = "WorkloadS3BucketConfig"
+    effect = "Allow"
+    actions = [
+      "s3:CreateBucket",
+      "s3:ListBucket",
+      "s3:GetBucket*",
+      "s3:GetAccelerateConfiguration",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration",
+      "s3:PutBucketCORS",
+      "s3:PutBucketOwnershipControls",
+      "s3:PutBucketPublicAccessBlock",
+      "s3:PutBucketTagging",
+      "s3:PutBucketVersioning",
+      "s3:PutEncryptionConfiguration",
+      "s3:PutLifecycleConfiguration",
+      "s3:PutBucketPolicy",
+    ]
+    resources = [
       local.spa_bucket_arn,
-      "${local.spa_bucket_arn}/*",
       local.media_bucket_arn,
-      "${local.media_bucket_arn}/*",
     ]
   }
 
@@ -300,15 +531,11 @@ data "aws_iam_policy_document" "github_infra_apply" {
     effect = "Allow"
     actions = [
       "iam:CreateRole",
-      "iam:DeleteRole",
       "iam:UpdateRole",
       "iam:UpdateRoleDescription",
-      "iam:UpdateAssumeRolePolicy",
       "iam:PutRolePermissionsBoundary",
       "iam:PutRolePolicy",
       "iam:DeleteRolePolicy",
-      "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy",
     ]
     resources = [local.ecs_execution_role_arn]
 
@@ -324,15 +551,11 @@ data "aws_iam_policy_document" "github_infra_apply" {
     effect = "Allow"
     actions = [
       "iam:CreateRole",
-      "iam:DeleteRole",
       "iam:UpdateRole",
       "iam:UpdateRoleDescription",
-      "iam:UpdateAssumeRolePolicy",
       "iam:PutRolePermissionsBoundary",
       "iam:PutRolePolicy",
       "iam:DeleteRolePolicy",
-      "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy",
     ]
     resources = [local.ecs_task_role_arn]
 
@@ -350,9 +573,8 @@ data "aws_iam_policy_document" "github_infra_apply" {
       "iam:GetRole",
       "iam:TagRole",
       "iam:UntagRole",
-      "iam:ListRoleTags",
+      "iam:ListRole*",
       "iam:GetRolePolicy",
-      "iam:ListRolePolicies",
       "iam:ListAttachedRolePolicies",
       "iam:ListInstanceProfilesForRole",
     ]
@@ -386,8 +608,6 @@ data "aws_iam_policy_document" "github_infra_apply" {
       "iam:PutUserPermissionsBoundary",
       "iam:PutUserPolicy",
       "iam:DeleteUserPolicy",
-      "iam:AttachUserPolicy",
-      "iam:DetachUserPolicy",
     ]
     resources = [local.ses_smtp_user_arn]
 
@@ -402,14 +622,12 @@ data "aws_iam_policy_document" "github_infra_apply" {
     sid    = "ReadTagAndLifecycleSesSmtpUser"
     effect = "Allow"
     actions = [
-      "iam:DeleteUser",
       "iam:GetUser",
       "iam:UpdateUser",
       "iam:TagUser",
       "iam:UntagUser",
-      "iam:ListUserTags",
+      "iam:ListUser*",
       "iam:GetUserPolicy",
-      "iam:ListUserPolicies",
       "iam:ListAttachedUserPolicies",
       "iam:ListGroupsForUser",
       "iam:ListAccessKeys",
@@ -433,20 +651,47 @@ data "aws_iam_policy_document" "github_infra_apply" {
   }
 
   statement {
-    sid    = "DenyBoundaryRemoval"
+    sid    = "DenyGuardrailsAndEscalation"
     effect = "Deny"
     actions = [
       "iam:DeleteRolePermissionsBoundary",
       "iam:DeleteUserPermissionsBoundary",
+      "budgets:*",
+      "ssm:GetParameter*",
+      "secretsmanager:*",
+      "kms:Decrypt",
+      "sts:AssumeRole",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:DeleteRole",
+      "ecs:RunTask",
+      "ecs:StartTask",
+      "ecs:ExecuteCommand",
+      "logs:GetLog*",
+      "logs:FilterLogEvents",
+      "logs:StartQuery",
+      "logs:GetQueryResults",
+      "logs:DeleteLogGroup",
+      "s3:DeleteBucket",
+      "s3:DeleteBucketPolicy",
     ]
     resources = ["*"]
   }
 
   statement {
-    sid       = "DenyBudgets"
+    sid    = "DenyTfStatePolicyMutation"
+    effect = "Deny"
+    actions = [
+      "s3:PutBucketPolicy",
+      "s3:PutBucketPublicAccessBlock",
+    ]
+    resources = [local.tfstate_bucket_arn_static]
+  }
+
+  statement {
+    sid       = "DenyMediaBucketObjectReads"
     effect    = "Deny"
-    actions   = ["budgets:*"]
-    resources = ["*"]
+    actions   = ["s3:GetObject*"]
+    resources = ["${local.media_bucket_arn}/*"]
   }
 }
 

@@ -22,47 +22,102 @@ const HTML_ESCAPE_MAP = {
 const escapeHtml = (value) =>
     String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
 
-/**
- * Builds a Nodemailer SMTP transporter enforcing TLS, or returns null when SMTP credentials are absent.
- * @returns {Object|null} Configured transporter, or null to trigger development mock logging.
- */
-const createTransporter = () => {
-    const host = process.env.SMTP_HOST;
-    const port = process.env.SMTP_PORT;
-    const user = process.env.SMTP_USER;
-    const pass = process.env.SMTP_PASS;
+const MOCK_ALLOWED_ENVS = new Set(['development', 'test']);
 
-    // Treat incomplete SMTP configuration as disabled so local/dev runs fall back cleanly to mock logging.
-    if (!host || !port || !user || !pass) {
+const isMockFallbackAllowed = () =>
+    MOCK_ALLOWED_ENVS.has(String(process.env.NODE_ENV || '').trim().toLowerCase());
+
+/**
+ * Parses and validates an SMTP port number (integer in 1..65535).
+ * @param {string|undefined} rawPort - Raw `SMTP_PORT` env value.
+ * @returns {number|null} Valid port integer, or null if invalid/missing.
+ */
+const parseSmtpPort = (rawPort) => {
+    const normalized = String(rawPort ?? '').trim();
+    if (!/^\d+$/.test(normalized)) {
+        return null;
+    }
+    const port = Number(normalized);
+    return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
+};
+
+/**
+ * Reads and validates required SMTP env vars without mutating password whitespace.
+ * @returns {{ host: string, port: number, user: string, pass: string }|null}
+ */
+const readSmtpConfig = () => {
+    const host = typeof process.env.SMTP_HOST === 'string' ? process.env.SMTP_HOST.trim() : '';
+    const port = parseSmtpPort(process.env.SMTP_PORT);
+    const user = typeof process.env.SMTP_USER === 'string' ? process.env.SMTP_USER.trim() : '';
+    const pass = typeof process.env.SMTP_PASS === 'string' ? process.env.SMTP_PASS : '';
+
+    if (!host || !port || !user || !pass.trim()) {
         return null;
     }
 
-    const portNum = Number(port);
+    return { host, port, user, pass };
+};
+
+/**
+ * Builds a Nodemailer SMTP transporter enforcing TLS, or returns null when SMTP credentials are absent or invalid.
+ * @returns {Object|null} Configured transporter, or null when unconfigured.
+ */
+const createTransporter = () => {
+    const config = readSmtpConfig();
+    if (!config) {
+        return null;
+    }
+
     return nodemailer.createTransport({
-        host,
-        port: portNum,
-        secure: portNum === 465, // Use implicit TLS on port 465
-        requireTLS: portNum !== 465, // Require STARTTLS on non-465 ports
+        host: config.host,
+        port: config.port,
+        secure: config.port === 465, // Use implicit TLS on port 465
+        requireTLS: config.port !== 465, // Require STARTTLS on non-465 ports
         auth: {
-            user,
-            pass
-        }
+            user: config.user,
+            pass: config.pass,
+        },
     });
 };
 
 /**
- * Sends a password reset email via SMTP, or logs a mock message when SMTP env vars are unset.
+ * Returns a configured SMTP transporter, allows mock dispatch strictly in
+ * `development`/`test`, or fails closed with HTTP 503 otherwise.
+ * @param {'password_reset'|'staff_onboarding'} emailType - Logical email category for safe logging.
+ * @returns {{ transporter: Object|null, mocked: boolean }}
+ * @throws {AppError} 503 when SMTP config is incomplete outside development/test.
+ */
+const resolveTransporterOrAllowMock = (emailType) => {
+    const transporter = createTransporter();
+    if (transporter) {
+        return { transporter, mocked: false };
+    }
+
+    if (!isMockFallbackAllowed()) {
+        logger.error('SMTP configuration is incomplete; refusing mock email fallback outside development/test', {
+            emailType,
+            env: process.env.NODE_ENV || 'unset',
+        });
+        throw new AppError('Email service temporarily unavailable', 503);
+    }
+
+    return { transporter: null, mocked: true };
+};
+
+/**
+ * Sends a password reset email via SMTP, or logs a redacted mock dispatch strictly in development/test.
  * @param {string} email - Recipient email address.
  * @param {string} resetUrl - Full frontend password-reset URL containing the plain token.
  * @returns {Promise<void>}
- * @throws {AppError} 503 when SMTP delivery fails.
+ * @throws {AppError} 503 when SMTP is unconfigured outside development/test or delivery fails.
  */
 const sendPasswordResetEmail = async (email, resetUrl) => {
-    const transporter = createTransporter();
+    const { transporter } = resolveTransporterOrAllowMock('password_reset');
 
     if (!transporter) {
-        // Fallback for local development when no SMTP credentials are provided
-        logger.info(`MOCK EMAIL DISPATCHED (No SMTP credentials found) | To: ${email} | Link: ${resetUrl}`);
+        logger.info('MOCK EMAIL DISPATCHED (SMTP not configured; reset link redacted)', {
+            emailType: 'password_reset',
+        });
         return;
     }
 
@@ -84,32 +139,36 @@ const sendPasswordResetEmail = async (email, resetUrl) => {
 
     try {
         await transporter.sendMail(mailOptions);
-        logger.info(`Password reset email successfully sent via SMTP to: ${email}`);
+        logger.info('Password reset email dispatched via SMTP', { emailType: 'password_reset' });
     } catch (error) {
-        logger.error(`Failed to send email to ${email}`, { error: error.message });
+        logger.error('Failed to send password reset email', {
+            emailType: 'password_reset',
+            error: error.message,
+        });
         throw new AppError("Email service temporarily unavailable", 503);
     }
 };
 
 /**
- * Sends a staff onboarding welcome email with temporary credentials, or logs a mock dispatch when SMTP is unconfigured.
+ * Sends a staff onboarding welcome email with temporary credentials, or logs a redacted mock dispatch strictly in development/test.
  * @param {Object} params - Onboarding email payload.
  * @param {string} params.email - Recipient sign-in email address.
  * @param {string} params.name - Staff member display name.
  * @param {string} params.role - Assigned role slug (`super_admin`, `admin`, `instructor`, or `student`).
  * @param {string} params.temporaryPassword - Generated or supplied initial password.
  * @param {string} params.loginUrl - Application login URL.
- * @returns {Promise<{ mocked: boolean }>} `{ mocked: true }` on dev fallback, `{ mocked: false }` after SMTP send.
- * @throws {AppError} 503 when SMTP delivery fails.
+ * @returns {Promise<{ mocked: boolean }>} `{ mocked: true }` on dev/test fallback, `{ mocked: false }` after SMTP send.
+ * @throws {AppError} 503 when SMTP is unconfigured outside development/test or delivery fails.
  */
 const sendStaffOnboardingEmail = async ({ email, name, role, temporaryPassword, loginUrl }) => {
-    const transporter = createTransporter();
+    const { transporter } = resolveTransporterOrAllowMock('staff_onboarding');
 
     if (!transporter) {
         // Return `mocked: true` so callers know credentials were not actually emailed over SMTP.
-        logger.info(
-            `MOCK STAFF ONBOARDING EMAIL (No SMTP credentials found) | To: ${email} | Role: ${role} | Login: ${loginUrl}`
-        );
+        logger.info('MOCK STAFF ONBOARDING EMAIL (SMTP not configured)', {
+            emailType: 'staff_onboarding',
+            role,
+        });
         return { mocked: true };
     }
 
@@ -153,10 +212,16 @@ const sendStaffOnboardingEmail = async ({ email, name, role, temporaryPassword, 
 
     try {
         await transporter.sendMail(mailOptions);
-        logger.info(`Staff onboarding email successfully sent via SMTP to: ${email}`);
+        logger.info('Staff onboarding email dispatched via SMTP', {
+            emailType: 'staff_onboarding',
+            role,
+        });
         return { mocked: false };
     } catch (error) {
-        logger.error(`Failed to send staff onboarding email to ${email}`, { error: error.message });
+        logger.error('Failed to send staff onboarding email', {
+            emailType: 'staff_onboarding',
+            error: error.message,
+        });
         throw new AppError("Email service temporarily unavailable", 503);
     }
 };
