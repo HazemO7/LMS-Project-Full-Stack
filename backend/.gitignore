@@ -70,6 +70,12 @@ web_modules/
 .env.*
 !.env.example
 
+# Private keys & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache

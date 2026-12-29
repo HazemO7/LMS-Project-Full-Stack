@@ -14,3 +14,24 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Private keys & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local credential notes & state backups
+bootstrap-state-backup/
+*credential*.txt
+*credentials*.txt
+*secret*.txt
+
+# Logs
+logs/
+*.log
