@@ -244,6 +244,10 @@ resource "aws_ecs_task_definition" "backend_base" {
           name      = "SMTP_PASS"
           valueFrom = "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter/lms/prod/SMTP_PASS"
         },
+        {
+          name      = "GOOGLE_CLIENT_ID"
+          valueFrom = "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter/lms/prod/GOOGLE_CLIENT_ID"
+        },
       ]
 
       logConfiguration = {
