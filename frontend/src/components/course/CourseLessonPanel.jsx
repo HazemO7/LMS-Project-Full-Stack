@@ -2,7 +2,7 @@
  * @file Main lesson workspace panel composing video theater, header, markdown notes, attachments, and navigation.
  */
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,6 +11,7 @@ import {
   Circle,
   FilmSlate,
   PencilSimple,
+  Sparkle,
   Trash,
   VideoCameraSlash,
 } from '@phosphor-icons/react';
@@ -21,6 +22,28 @@ import { MarkdownRenderer } from '../media/MarkdownRenderer';
 import { LessonAttachmentsSection } from '../media/LessonAttachmentsSection';
 import { getYouTubeEmbedUrl, isDemoPlaceholderVideo } from '../../utils/youtube';
 import { getWorkspacePanelClass } from './courseStateHelpers';
+import { LessonReadingProgress } from './LessonReadingProgress';
+
+const useCompletionCelebration = (lessonId, completed) => {
+  const [celebrating, setCelebrating] = useState(false);
+  const prevRef = useRef({ lessonId, completed });
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = { lessonId, completed };
+    const justCompleted = prev.lessonId === lessonId && !prev.completed && completed;
+    if (!justCompleted) return undefined;
+
+    const startId = window.requestAnimationFrame(() => setCelebrating(true));
+    const endTimer = window.setTimeout(() => setCelebrating(false), 1100);
+    return () => {
+      window.cancelAnimationFrame(startId);
+      window.clearTimeout(endTimer);
+    };
+  }, [lessonId, completed]);
+
+  return celebrating;
+};
 
 /**
  * Renders lesson video playback in source-priority order: uploaded stream,
@@ -131,32 +154,47 @@ const LessonHeaderBar = ({ activeEntry, canManage, onEditLesson, onDeleteLesson,
   </div>
 );
 
-const CompletionToggleButton = ({ completed, markingComplete, onClick, t }) => (
-  <Button
-    type="button"
-    variant={completed ? 'outline' : 'default'}
-    aria-pressed={completed}
-    disabled={markingComplete}
-    onClick={onClick}
-    className={
-      completed
-        ? 'border-success-border bg-success-bg text-success hover:brightness-95'
-        : ''
-    }
-  >
-    {completed ? (
-      <>
-        <CheckCircle size={17} weight="fill" aria-hidden="true" />
-        {t('player.completed')}
-      </>
-    ) : (
-      <>
-        <Circle size={17} aria-hidden="true" />
-        {markingComplete ? t('common.saving') : t('player.markComplete')}
-      </>
-    )}
-  </Button>
-);
+const CompletionToggleButton = ({ completed, celebrating, markingComplete, onClick, t }) => {
+  const baseClass = completed
+    ? 'border-success-border bg-success-bg text-success hover:brightness-95'
+    : '';
+  const burstClass = celebrating ? 'completion-celebrate' : '';
+
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {celebrating && (
+        <span
+          role="status"
+          aria-live="polite"
+          className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-bg px-2.5 py-1 text-xs font-semibold text-success"
+        >
+          <Sparkle size={13} weight="fill" aria-hidden="true" />
+          {t('player.lessonCompletedBurst')}
+        </span>
+      )}
+      <Button
+        type="button"
+        variant={completed ? 'outline' : 'default'}
+        aria-pressed={completed}
+        disabled={markingComplete}
+        onClick={onClick}
+        className={`${baseClass} ${burstClass}`.trim()}
+      >
+        {completed ? (
+          <>
+            <CheckCircle size={17} weight="fill" aria-hidden="true" />
+            {t('player.completed')}
+          </>
+        ) : (
+          <>
+            <Circle size={17} aria-hidden="true" />
+            {markingComplete ? t('common.saving') : t('player.markComplete')}
+          </>
+        )}
+      </Button>
+    </div>
+  );
+};
 
 const LessonNavigationBar = ({
   prevItem,
@@ -164,6 +202,7 @@ const LessonNavigationBar = ({
   onSelectItem,
   showCompletion,
   completed,
+  celebrating,
   markingComplete,
   onToggleComplete,
   t,
@@ -185,16 +224,17 @@ const LessonNavigationBar = ({
         variant="outline"
         disabled={!nextItem}
         onClick={() => nextItem && onSelectItem(nextItem.type, nextItem.id, true)}
-        className="flex-1 justify-center sm:flex-initial"
+        className="group/cta flex-1 justify-center sm:flex-initial"
       >
         {t('player.nextLesson')}
-        <ArrowRight size={15} aria-hidden="true" className="rtl:rotate-180" />
+        <ArrowRight size={15} aria-hidden="true" className="cta-arrow-glide rtl:rotate-180" />
       </Button>
     </div>
 
     {showCompletion && (
       <CompletionToggleButton
         completed={completed}
+        celebrating={celebrating}
         markingComplete={markingComplete}
         onClick={onToggleComplete}
         t={t}
@@ -239,52 +279,63 @@ export const CourseLessonPanel = ({
   onDeleteLesson,
   onToggleComplete,
   t,
-}) => (
-  <section
-    aria-label={t('player.activeLessonAria')}
-    className={getWorkspacePanelClass(focusMode)}
-  >
-    <div className="p-6 sm:p-8">
-      {!activeEntry ? (
-        <LessonEmptySelection modulesEmpty={modulesEmpty} t={t} />
-      ) : (
-        <div>
-          <LessonVideoTheater
-            lesson={activeEntry.lesson}
-            courseId={courseId}
-            mediaSession={mediaSession}
-            t={t}
-          />
-          <LessonHeaderBar
-            activeEntry={activeEntry}
-            canManage={canManage}
-            onEditLesson={onEditLesson}
-            onDeleteLesson={onDeleteLesson}
-            t={t}
-          />
-          <MarkdownRenderer
-            content={activeEntry.lesson.content}
-            sessionReady={mediaSession.sessionReady}
-            className="mt-6"
-          />
-          <LessonAttachmentsSection
-            attachments={activeEntry.lesson.attachments}
-            externalLinks={activeEntry.lesson.externalLinks}
-            sessionReady={mediaSession.sessionReady}
-            mediaError={mediaSession.mediaError}
-          />
-          <LessonNavigationBar
-            prevItem={prevItem}
-            nextItem={nextItem}
-            onSelectItem={onSelectItem}
-            showCompletion={showCompletion}
-            completed={completed}
-            markingComplete={markingComplete}
-            onToggleComplete={onToggleComplete}
-            t={t}
-          />
-        </div>
+}) => {
+  const panelRef = useRef(null);
+  const lessonId = activeEntry?.lessonId || '';
+  const celebrating = useCompletionCelebration(lessonId, completed);
+
+  return (
+    <section
+      ref={panelRef}
+      aria-label={t('player.activeLessonAria')}
+      className={getWorkspacePanelClass(focusMode)}
+    >
+      {activeEntry && (
+        <LessonReadingProgress targetRef={panelRef} lessonKey={lessonId} t={t} />
       )}
-    </div>
-  </section>
-);
+      <div className="p-6 sm:p-8">
+        {!activeEntry ? (
+          <LessonEmptySelection modulesEmpty={modulesEmpty} t={t} />
+        ) : (
+          <div>
+            <LessonVideoTheater
+              lesson={activeEntry.lesson}
+              courseId={courseId}
+              mediaSession={mediaSession}
+              t={t}
+            />
+            <LessonHeaderBar
+              activeEntry={activeEntry}
+              canManage={canManage}
+              onEditLesson={onEditLesson}
+              onDeleteLesson={onDeleteLesson}
+              t={t}
+            />
+            <MarkdownRenderer
+              content={activeEntry.lesson.content}
+              sessionReady={mediaSession.sessionReady}
+              className="mt-6"
+            />
+            <LessonAttachmentsSection
+              attachments={activeEntry.lesson.attachments}
+              externalLinks={activeEntry.lesson.externalLinks}
+              sessionReady={mediaSession.sessionReady}
+              mediaError={mediaSession.mediaError}
+            />
+            <LessonNavigationBar
+              prevItem={prevItem}
+              nextItem={nextItem}
+              onSelectItem={onSelectItem}
+              showCompletion={showCompletion}
+              completed={completed}
+              celebrating={celebrating}
+              markingComplete={markingComplete}
+              onToggleComplete={onToggleComplete}
+              t={t}
+            />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

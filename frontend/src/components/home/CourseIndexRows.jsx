@@ -3,7 +3,7 @@
  */
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowClockwise } from '@phosphor-icons/react';
+import { ArrowClockwise, ArrowRight } from '@phosphor-icons/react';
 import { filesAPI } from '@/services/api';
 import { getAssetId } from '@/components/media/mediaFormatters';
 import { CourseCoverArt } from '@/components/course/CourseCoverArt';
@@ -97,7 +97,7 @@ const CourseIndexCard = ({ course, userToken, formatCount, onPreviewCourse, t })
   );
 
   return (
-    <article className="card-lift flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+    <article className="group card-lift flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       {showThumb ? (
         <div className="relative h-40 w-full overflow-hidden border-b border-mountain/60 bg-recessed">
           <img
@@ -105,7 +105,7 @@ const CourseIndexCard = ({ course, userToken, formatCount, onPreviewCourse, t })
             alt={meta.title}
             loading="lazy"
             onError={() => setFailedThumbId(thumbId)}
-            className="h-full w-full object-cover"
+            className="cover-art-motion h-full w-full object-cover"
           />
           <div className="absolute top-3 end-3 z-10">{moduleBadge}</div>
         </div>
@@ -149,10 +149,11 @@ const CourseIndexCard = ({ course, userToken, formatCount, onPreviewCourse, t })
           asChild
           variant="default"
           size="sm"
-          className="min-h-11 flex-1 justify-center sm:min-h-9"
+          className="group/cta min-h-11 flex-1 justify-center sm:min-h-9"
         >
           <Link to={meta.actionTo} state={meta.actionState}>
             {meta.actionLabel}
+            <ArrowRight size={14} weight="bold" aria-hidden="true" className="cta-arrow-glide rtl:rotate-180" />
           </Link>
         </Button>
       </div>

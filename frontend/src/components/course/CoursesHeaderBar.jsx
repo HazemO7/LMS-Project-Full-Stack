@@ -79,11 +79,19 @@ export const CoursesHeader = ({
         ? 'courses.catalogSubtitleAuthed'
         : 'courses.catalogSubtitle';
 
+  const wayfindingKey =
+    activeTab === 'enrolled' ? 'courses.wayfindingEnrolled' : 'courses.wayfindingCatalog';
+
   return (
     <section className="border-b border-mountain bg-surface">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-9 lg:px-8">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="min-w-0">
+            <div className="mb-2 flex flex-wrap items-center gap-2 font-mono-tabular text-xs text-ink-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-cobalt" aria-hidden="true" />
+              <span dir="ltr">{t(wayfindingKey)}</span>
+              {summaryText && <span dir="auto">// {summaryText}</span>}
+            </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
                 {t(titleKey)}

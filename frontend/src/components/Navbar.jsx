@@ -21,6 +21,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
 import { cn } from '@/lib/utils';
 import { BrandMark } from './BrandMark';
+import { CommandSearchModal, NavbarSearchTrigger } from './CommandSearchModal';
 import { getInitials, getNavPermissions, runSheetTransition } from './navbarHelpers';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -175,6 +176,7 @@ const DesktopUtilityControls = ({
   isDark,
   onLanguageToggle,
   onThemeToggle,
+  onOpenSearch,
   userToken,
   currentUser,
   roleLabel,
@@ -183,6 +185,8 @@ const DesktopUtilityControls = ({
   t,
 }) => (
   <div className="hidden shrink-0 items-center gap-2 lg:flex">
+    <NavbarSearchTrigger onOpen={onOpenSearch} t={t} />
+
     <div className="inline-flex items-center rounded-sm border border-mountain bg-recessed/70 p-0.5">
       <Tooltip>
         <TooltipTrigger asChild>
@@ -304,6 +308,7 @@ const MobileControlsDrawer = ({
   themeAriaLabel,
   onLanguageToggle,
   onThemeToggle,
+  onOpenSearch,
   userToken,
   currentUser,
   roleLabel,
@@ -312,6 +317,8 @@ const MobileControlsDrawer = ({
   t,
 }) => (
   <div className="flex items-center gap-1.5 lg:hidden">
+    <NavbarSearchTrigger compact onOpen={onOpenSearch} t={t} />
+
     <button
       type="button"
       onClick={onThemeToggle}
@@ -396,9 +403,10 @@ const MobileControlsDrawer = ({
 
 export const Navbar = () => {
   const { userToken, currentUser, logoutUser } = useAuth();
-  const { lang, isRtl, toggleLanguage, t } = useLanguage();
+  const { lang, isRtl, toggleLanguage, formatCount, t } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const navigate = useNavigate();
 
   const permissions = getNavPermissions(userToken, currentUser);
@@ -443,6 +451,7 @@ export const Navbar = () => {
             isDark={isDark}
             onLanguageToggle={handleLanguageToggle}
             onThemeToggle={handleThemeToggle}
+            onOpenSearch={() => setSearchOpen(true)}
             userToken={userToken}
             currentUser={currentUser}
             roleLabel={roleLabel}
@@ -462,6 +471,7 @@ export const Navbar = () => {
             themeAriaLabel={themeAriaLabel}
             onLanguageToggle={handleLanguageToggle}
             onThemeToggle={handleThemeToggle}
+            onOpenSearch={() => setSearchOpen(true)}
             userToken={userToken}
             currentUser={currentUser}
             roleLabel={roleLabel}
@@ -471,6 +481,16 @@ export const Navbar = () => {
           />
         </div>
       </header>
+      <CommandSearchModal
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        userToken={userToken}
+        permissions={permissions}
+        onToggleTheme={handleThemeToggle}
+        onToggleLanguage={handleLanguageToggle}
+        formatCount={formatCount}
+        t={t}
+      />
     </TooltipProvider>
   );
 };

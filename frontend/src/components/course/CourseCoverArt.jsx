@@ -273,15 +273,17 @@ export const CourseCoverArt = ({ seed = '', heightClass = 'h-40', className = ''
       )}
       style={{ backgroundImage: variant.gradient }}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 420 144"
-        fill="none"
-        preserveAspectRatio="xMidYMid slice"
-        className="pointer-events-none absolute inset-0 h-full w-full rtl:-scale-x-100"
-      >
-        {variant.paths}
-      </svg>
+      <div className="cover-art-motion pointer-events-none absolute inset-0">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 420 144"
+          fill="none"
+          preserveAspectRatio="xMidYMid slice"
+          className="h-full w-full rtl:-scale-x-100"
+        >
+          {variant.paths}
+        </svg>
+      </div>
 
       {children}
     </div>

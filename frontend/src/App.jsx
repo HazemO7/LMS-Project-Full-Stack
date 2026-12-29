@@ -12,6 +12,7 @@ import { ThemeProvider } from './context/ThemeProvider';
 import { ToastProvider } from './context/ToastProvider';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
+import { ScrollProgressButton } from './components/ScrollProgressButton';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -185,6 +186,7 @@ const AppShell = () => {
         )}
       </main>
       <Footer />
+      <ScrollProgressButton />
     </div>
   );
 };

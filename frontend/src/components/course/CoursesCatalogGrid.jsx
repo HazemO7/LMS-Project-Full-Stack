@@ -4,12 +4,13 @@
 
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, CheckCircle, ListBullets, Plus, Trash } from '@phosphor-icons/react';
+import { ArrowRight, BookOpen, CheckCircle, ListBullets, Plus, Stack, Trash } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
+import { getInitials } from '../navbarHelpers';
 import { CourseCoverArt } from './CourseCoverArt';
 
 const getCourseCtaLabel = ({ userToken, isEnrolled, manageable, t }) => {
@@ -21,9 +22,18 @@ const getCourseCtaLabel = ({ userToken, isEnrolled, manageable, t }) => {
 
 const InstructorCredit = ({ instructor, t }) => {
   if (!instructor?.name) return null;
+  const initials = getInitials(instructor.name);
   return (
-    <span className="text-xs font-medium text-ink-muted">
-      {t('courses.byInstructor', { name: instructor.name })}
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
+      {initials && (
+        <span
+          aria-hidden="true"
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cobalt-soft font-display text-[10px] font-bold text-cobalt-ink"
+        >
+          {initials}
+        </span>
+      )}
+      <span className="truncate">{t('courses.byInstructor', { name: instructor.name })}</span>
     </span>
   );
 };
@@ -97,7 +107,7 @@ const CourseCardCover = ({ course, thumbId, failedThumbId, onThumbError, overlay
         alt={course.title}
         loading="lazy"
         onError={() => onThumbError(thumbId)}
-        className="h-full w-full object-cover"
+        className="cover-art-motion h-full w-full object-cover"
       />
       <div className="absolute top-3 end-3 z-10">{overlayBadge}</div>
     </div>
@@ -131,7 +141,7 @@ const CourseCatalogCard = ({
   );
 
   return (
-    <article className="card-lift flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
+    <article className="group card-lift flex flex-col justify-between overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <div>
         <CourseCardCover
           course={course}
@@ -143,7 +153,8 @@ const CourseCatalogCard = ({
         <div className="min-w-0 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-              <span className="font-mono-tabular font-medium">
+              <span className="inline-flex items-center gap-1 font-mono-tabular font-medium">
+                <Stack size={13} aria-hidden="true" className="text-cobalt-ink" />
                 {formatCount(moduleCount, 'module')}
               </span>
               {course.instructor?.name && <span aria-hidden="true">·</span>}
@@ -181,10 +192,10 @@ const CourseCatalogCard = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-5 pt-1 pb-5">
-        <Button asChild variant="default" className="min-h-11 flex-1 justify-center">
+        <Button asChild variant="default" className="group/cta min-h-11 flex-1 justify-center">
           <Link to={`/course/${id}`}>
             {ctaLabel}
-            <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
+            <ArrowRight size={15} weight="bold" aria-hidden="true" className="cta-arrow-glide rtl:rotate-180" />
           </Link>
         </Button>
 
