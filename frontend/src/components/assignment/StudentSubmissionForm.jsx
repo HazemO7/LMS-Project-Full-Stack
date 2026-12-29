@@ -135,7 +135,7 @@ export const StudentSubmissionForm = ({
         t={t}
       />
 
-      <div className="rounded-sm border border-mountain bg-recessed p-4">
+      <div className="rounded-md border border-mountain bg-recessed p-4">
         <FileUploader
           courseId={courseId}
           uploadFn={filesAPI.uploadSubmission}
@@ -157,7 +157,7 @@ export const StudentSubmissionForm = ({
           type="submit"
           variant="default"
           disabled={state.submitting || state.isUploading}
-          className="px-5"
+          className="w-full justify-center px-5 sm:w-auto"
         >
           {getSubmitButtonLabel({
             submitting: state.submitting,

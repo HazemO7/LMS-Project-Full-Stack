@@ -87,7 +87,7 @@ const GradedOutcomeCard = ({ submission, maxPoints, lang, t }) => {
   const gradedAtText = submission.gradedAt ? formatAssignmentDate(submission.gradedAt, lang) : '';
 
   return (
-    <div className="rounded-sm border border-success-border bg-success-bg p-4 text-start">
+    <div className="rounded-md border border-success-border bg-success-bg p-4 text-start">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-success">
           <CheckCircle size={18} weight="fill" aria-hidden="true" />
@@ -112,7 +112,7 @@ const GradedOutcomeCard = ({ submission, maxPoints, lang, t }) => {
 };
 
 const ResubmitRequestedCard = ({ feedback, t }) => (
-  <div className="rounded-sm border border-warning-border bg-warning-bg p-4 text-start">
+  <div className="rounded-md border border-warning-border bg-warning-bg p-4 text-start">
     <div className="flex items-center gap-2 text-sm font-semibold text-warning">
       <Warning size={18} weight="fill" aria-hidden="true" />
       <span>{t('submission.resubmitBannerTitle')}</span>
@@ -128,8 +128,8 @@ const ResubmitRequestedCard = ({ feedback, t }) => (
 );
 
 const PreviousFeedbackCard = ({ feedback, t }) => (
-  <div className="rounded-sm border border-mountain bg-recessed p-3.5 text-start">
-    <p className="text-xs font-semibold text-valley-ink">{t('submission.previousFeedbackLabel')}</p>
+  <div className="rounded-md border border-valley-line/60 bg-cobalt-soft/40 p-3.5 text-start dark:bg-cobalt-soft/30">
+    <p className="text-xs font-semibold text-cobalt-ink">{t('submission.previousFeedbackLabel')}</p>
     <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink ltr:text-left rtl:text-right">
       {feedback}
     </p>
@@ -211,7 +211,7 @@ export const StudentSubmissionPanel = ({
   const formKey = buildSubmissionFormKey(assignment, submission);
 
   return (
-    <div className="space-y-4 rounded-sm border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
+    <div className="space-y-4 rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
       <SubmissionStatusHeader submission={submission} lang={lang} t={t} />
 
       <GradedOutcomeCard

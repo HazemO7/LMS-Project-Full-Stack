@@ -65,7 +65,7 @@ export const QuizMetadataStrip = ({ quiz, formatCount, t }) => (
 
 const QuizHeaderBadges = ({ quiz, moduleTitle, canManage, t }) => (
   <div className="flex flex-wrap items-center gap-2">
-    <Badge variant="valley" dir="auto">
+    <Badge variant="cobalt" dir="auto">
       {moduleTitle || t('quiz.courseFinalTitle')}
     </Badge>
     {canManage && (
@@ -133,10 +133,10 @@ export const QuizHeaderSection = ({ quiz, moduleTitle, canManage, onEdit, onDele
 const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
   const options = question.options || [];
   return (
-    <div className="rounded-sm border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
+    <div className="rounded-md border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p dir="auto" className="text-sm font-semibold text-ink ltr:text-left rtl:text-right">
-          <span className="me-2 tabular-nums text-valley-ink">
+          <span className="me-2 tabular-nums text-cobalt-ink">
             {t('quiz.questionNum', { num: qIdx + 1 })}
           </span>
           {question.prompt}
@@ -168,7 +168,7 @@ const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
           dir="auto"
           className="mt-3 border-t border-mountain pt-2.5 text-xs leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
         >
-          <span className="font-semibold text-valley-ink">{t('quiz.explanationLabel')}: </span>
+          <span className="font-semibold text-cobalt-ink">{t('quiz.explanationLabel')}: </span>
           {question.explanation}
         </p>
       )}
@@ -211,13 +211,14 @@ export const InstructorQuestionPreviewList = ({ questions = [], formatCount, t }
  * @returns {React.ReactElement} Footer navigation buttons.
  */
 export const QuizNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) => (
-  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-mountain pt-6">
+  <div className="mt-8 flex flex-col-reverse gap-3 border-t border-mountain pt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
     <div className="flex items-center gap-2">
       <Button
         type="button"
         variant="outline"
         disabled={!prevItem}
         onClick={() => prevItem && onSelectItem(prevItem.type, prevItem.id, true)}
+        className="flex-1 justify-center sm:flex-initial"
       >
         <ArrowLeft size={15} aria-hidden="true" className="rtl:rotate-180" />
         {t('player.prevLesson')}
@@ -227,6 +228,7 @@ export const QuizNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) =>
         variant="outline"
         disabled={!nextItem}
         onClick={() => nextItem && onSelectItem(nextItem.type, nextItem.id, true)}
+        className="flex-1 justify-center sm:flex-initial"
       >
         {t('player.nextLesson')}
         <ArrowRight size={15} aria-hidden="true" className="rtl:rotate-180" />
@@ -246,7 +248,7 @@ export const QuizNavigationFooter = ({ prevItem, nextItem, onSelectItem, t }) =>
  * @returns {React.ReactElement} Student start-quiz card.
  */
 export const StudentIntroCard = ({ quiz, startingAttempt, onStartAttempt, formatCount, t }) => (
-  <div className="rounded-sm border border-mountain bg-recessed p-6 text-center">
+  <div className="rounded-md border border-mountain bg-recessed/55 p-6 text-center sm:p-8">
     <p className="text-sm text-ink-secondary">
       {quiz.timeLimitMinutes
         ? t('quiz.readyTimedHint', { duration: formatCount(quiz.timeLimitMinutes, 'minute') })
@@ -257,7 +259,7 @@ export const StudentIntroCard = ({ quiz, startingAttempt, onStartAttempt, format
       variant="default"
       disabled={startingAttempt}
       onClick={onStartAttempt}
-      className="mt-4 px-5"
+      className="mt-4 w-full justify-center px-5 sm:w-auto"
     >
       <Play size={16} weight="fill" aria-hidden="true" />
       {startingAttempt ? t('quiz.startingAttempt') : t('quiz.startBtn')}

@@ -35,7 +35,7 @@ const FilterToolbar = ({ activeFilter, onSelectFilter, onRefresh, loading, t }) 
           <Button
             key={key}
             type="button"
-            variant={active ? 'secondary' : 'outline'}
+            variant={active ? 'default' : 'outline'}
             aria-pressed={active}
             onClick={() => onSelectFilter(key)}
             className="text-xs font-semibold"
@@ -109,9 +109,9 @@ const SubmissionRowButton = ({ sub, isSelected, maxPoints, onSelect, lang, t }) 
         type="button"
         onClick={() => onSelect(subId)}
         aria-current={isSelected ? 'true' : undefined}
-        className={`w-full p-3.5 text-start transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-valley-ink ${
+        className={`w-full p-3.5 text-start transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt ${
           isSelected
-            ? 'bg-valley ring-1 ring-inset ring-valley-line'
+            ? 'bg-cobalt-soft/55 ring-1 ring-inset ring-valley-line dark:bg-cobalt-soft'
             : 'bg-surface hover:bg-elevated/70'
         }`}
       >
@@ -169,15 +169,15 @@ const GradingPanelBody = ({
   }
   if (state.submissions.length === 0) {
     return (
-      <p className="rounded-sm border border-dashed border-strong bg-recessed p-6 text-center text-sm text-ink-muted">
+      <p className="rounded-md border border-dashed border-strong bg-recessed p-6 text-center text-sm text-ink-muted">
         {t('grading.noSubmissions')}
       </p>
     );
   }
   const selected = state.selectedSubmission;
   const listClass = state.loading
-    ? 'divide-y divide-mountain overflow-hidden rounded-sm border border-mountain bg-surface opacity-60 transition-opacity lg:col-span-5'
-    : 'divide-y divide-mountain overflow-hidden rounded-sm border border-mountain bg-surface lg:col-span-5';
+    ? 'divide-y divide-mountain overflow-hidden rounded-md border border-mountain bg-surface opacity-60 transition-opacity lg:col-span-5'
+    : 'divide-y divide-mountain overflow-hidden rounded-md border border-mountain bg-surface lg:col-span-5';
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-12">

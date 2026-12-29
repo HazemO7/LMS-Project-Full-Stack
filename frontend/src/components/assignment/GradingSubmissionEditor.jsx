@@ -141,7 +141,7 @@ export const GradingSubmissionEditor = ({
   };
 
   return (
-    <div className="space-y-5 rounded-sm border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
+    <div className="space-y-5 rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)]">
       <SelectedStudentHeader submission={submission} lang={lang} t={t} />
 
       <SubmissionFilesPreview
@@ -179,7 +179,7 @@ export const GradingSubmissionEditor = ({
         />
 
         <div className="flex justify-end">
-          <Button type="submit" variant="default" disabled={saving} className="px-5">
+          <Button type="submit" variant="default" disabled={saving} className="w-full justify-center px-5 sm:w-auto">
             {saving ? t('common.saving') : t('grading.saveBtn')}
           </Button>
         </div>
