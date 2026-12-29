@@ -2,7 +2,7 @@
  * @file Profile password change section using React Hook Form and shared password rules.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { Key } from '@phosphor-icons/react';
 import { authAPI } from '../../services/api';
@@ -85,15 +85,31 @@ const PasswordFieldsForm = ({ onSubmit, register, errors, passwordSaving, watche
   </form>
 );
 
+const GoogleOnlyPasswordNotice = ({ t }) => (
+  <div className="mt-5 space-y-4">
+    <AlertBanner variant="info">
+      <strong className="block font-semibold">{t('profile.noLocalPwTitle')}</strong>
+      <span className="mt-0.5 block text-xs">{t('profile.noLocalPwBody')}</span>
+    </AlertBanner>
+    <Button asChild variant="outline" className="w-full">
+      <Link to="/forgot-password">
+        <Key size={16} weight="bold" aria-hidden="true" />
+        {t('profile.setLocalPwCta')}
+      </Link>
+    </Button>
+  </div>
+);
+
 /**
  * Renders the password rotation form and handles post-change sign-out and redirect to login.
  *
  * @param {object} props - Component props.
+ * @param {object|null} [props.currentUser] - Authenticated user document.
  * @param {(options?: { skipApi?: boolean }) => void} props.logoutUser - AuthContext logout helper.
  * @param {boolean} [props.mustRotatePw=false] - Promotes this card first on mobile when rotation is forced.
  * @returns {React.ReactElement} Profile password section card.
  */
-export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => {
+export const ProfilePasswordSection = ({ currentUser = null, logoutUser, mustRotatePw = false }) => {
   const { t, tServer } = useLanguage();
   const navigate = useNavigate();
   const [passwordSaving, setPasswordSaving] = useState(false);
@@ -146,6 +162,8 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
     }
   };
 
+  const isPasswordless = Boolean(currentUser && currentUser.hasPassword === false);
+
   return (
     <section
       aria-labelledby="profile-password-heading"
@@ -159,23 +177,29 @@ export const ProfilePasswordSection = ({ logoutUser, mustRotatePw = false }) => 
         {t('profile.securityTitle')}
       </h2>
       <p className="mt-1 text-xs text-ink-secondary">{t('profile.securityNote')}</p>
-      <PasswordStatusAlerts
-        passwordError={passwordError}
-        passwordSuccess={passwordSuccess}
-        errors={errors}
-        submitCount={submitCount}
-        onDismissError={() => setPasswordError('')}
-        tServer={tServer}
-      />
-      <PasswordFieldsForm
-        onSubmit={handleSubmit(handlePasswordSubmit)}
-        register={register}
-        errors={errors}
-        passwordSaving={passwordSaving}
-        watchedNewPassword={watch('newPassword', '')}
-        mustRotatePw={mustRotatePw}
-        t={t}
-      />
+      {isPasswordless ? (
+        <GoogleOnlyPasswordNotice t={t} />
+      ) : (
+        <>
+          <PasswordStatusAlerts
+            passwordError={passwordError}
+            passwordSuccess={passwordSuccess}
+            errors={errors}
+            submitCount={submitCount}
+            onDismissError={() => setPasswordError('')}
+            tServer={tServer}
+          />
+          <PasswordFieldsForm
+            onSubmit={handleSubmit(handlePasswordSubmit)}
+            register={register}
+            errors={errors}
+            passwordSaving={passwordSaving}
+            watchedNewPassword={watch('newPassword', '')}
+            mustRotatePw={mustRotatePw}
+            t={t}
+          />
+        </>
+      )}
     </section>
   );
 };

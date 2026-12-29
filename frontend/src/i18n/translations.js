@@ -367,6 +367,9 @@ export const TRANSLATIONS = {
     'auth.passwordSpecial': 'Must contain at least one special character',
     'auth.showPassword': 'Show password',
     'auth.hidePassword': 'Hide password',
+    'auth.orContinueWithEmail': 'Or continue with email',
+    'auth.googleLoadError': 'Unable to load Google Sign-In. Please check your connection and try again.',
+    'auth.googleSigningIn': 'Signing in with Google...',
     'pw.strength': 'Password strength',
     'pw.weak': 'Weak',
     'pw.fair': 'Fair',
@@ -633,6 +636,30 @@ export const TRANSLATIONS = {
     'profile.specialtyPlaceholder': 'e.g. Senior Backend Engineer',
     'profile.bioLabel': 'Short bio',
     'profile.bioPlaceholder': 'Briefly describe your teaching background...',
+    'profile.noLocalPwTitle': 'Signed in with Google',
+    'profile.noLocalPwBody':
+      'Your account uses Google Sign-In and does not have a local password yet. You can optionally set one using password recovery.',
+    'profile.setLocalPwCta': 'Set a local password',
+    'profile.connectedTitle': 'Connected accounts',
+    'profile.connectedSubtitle': 'Manage third-party sign-in providers linked to your Foundry account.',
+    'profile.googleLabel': 'Google',
+    'profile.googleConnectedDesc':
+      'You can sign in directly with your Google account without entering a password.',
+    'profile.googleNotConnectedDesc':
+      'Link your Google account (using the same email address) for one-click sign-in.',
+    'profile.connectedBadge': 'Connected',
+    'profile.notConnectedBadge': 'Not connected',
+    'profile.googleLinkedSuccess': 'Google account linked successfully.',
+    'profile.googleUnlinkedSuccess': 'Google account unlinked.',
+    'profile.unlinkGoogleBtn': 'Unlink Google',
+    'profile.unlinkingGoogle': 'Unlinking...',
+    'profile.unlinkRequiresPassword': 'Set a local password first before unlinking Google Sign-In.',
+    'profile.unlinkDialogTitle': 'Unlink Google account?',
+    'profile.unlinkDialogBody':
+      'You will still be able to sign in using your email and password, and you can re-link Google anytime.',
+    'profile.unlinkConfirmBtn': 'Confirm unlink',
+    'profile.refreshSyncWarning':
+      'Your change was saved, but we could not refresh your latest profile status. Retry refreshing.',
 
     // Admin Console
     'admin.title': 'Platform Administration',
@@ -1566,6 +1593,9 @@ export const TRANSLATIONS = {
     'auth.passwordSpecial': 'يجب أن تحتوي على رمز خاص واحد على الأقل (!@#$...)',
     'auth.showPassword': 'إظهار كلمة المرور',
     'auth.hidePassword': 'إخفاء كلمة المرور',
+    'auth.orContinueWithEmail': 'أو المتابعة بالبريد الإلكتروني',
+    'auth.googleLoadError': 'تعذّر تحميل تسجيل الدخول عبر Google. تحقق من اتصالك وحاول مرة أخرى.',
+    'auth.googleSigningIn': 'جارٍ تسجيل الدخول عبر Google...',
     'pw.strength': 'قوة كلمة المرور',
     'pw.weak': 'ضعيفة',
     'pw.fair': 'مقبولة',
@@ -1829,6 +1859,30 @@ export const TRANSLATIONS = {
     'profile.specialtyPlaceholder': 'مثال: مهندس أنظمة خلفية أول',
     'profile.bioLabel': 'نبذة مختصرة',
     'profile.bioPlaceholder': 'اكتب نبذة قصيرة عن خبرتك التعليمية...',
+    'profile.noLocalPwTitle': 'تسجيل الدخول عبر Google',
+    'profile.noLocalPwBody':
+      'يعتمد حسابك على تسجيل الدخول عبر Google ولا توجد كلمة مرور محلية بعد. يمكنك تعيين كلمة مرور اختيارية عبر استعادة كلمة المرور.',
+    'profile.setLocalPwCta': 'تعيين كلمة مرور محلية',
+    'profile.connectedTitle': 'الحسابات المرتبطة',
+    'profile.connectedSubtitle': 'إدارة مزوّدي تسجيل الدخول المرتبطين بحسابك في Foundry.',
+    'profile.googleLabel': 'Google',
+    'profile.googleConnectedDesc':
+      'يمكنك تسجيل الدخول مباشرة عبر حساب Google دون إدخال كلمة مرور.',
+    'profile.googleNotConnectedDesc':
+      'اربط حساب Google الخاص بك (بنفس البريد الإلكتروني) لتسجيل الدخول بضغطة واحدة.',
+    'profile.connectedBadge': 'مرتبط',
+    'profile.notConnectedBadge': 'غير مرتبط',
+    'profile.googleLinkedSuccess': 'تم ربط حساب Google بنجاح.',
+    'profile.googleUnlinkedSuccess': 'تم إلغاء ربط حساب Google.',
+    'profile.unlinkGoogleBtn': 'إلغاء ربط Google',
+    'profile.unlinkingGoogle': 'جارٍ إلغاء الربط...',
+    'profile.unlinkRequiresPassword': 'عيّن كلمة مرور محلية أولاً قبل إلغاء ربط تسجيل الدخول عبر Google.',
+    'profile.unlinkDialogTitle': 'إلغاء ربط حساب Google؟',
+    'profile.unlinkDialogBody':
+      'سيظل بإمكانك تسجيل الدخول باستخدام بريدك الإلكتروني وكلمة المرور، ويمكنك إعادة الربط في أي وقت.',
+    'profile.unlinkConfirmBtn': 'تأكيد إلغاء الربط',
+    'profile.refreshSyncWarning':
+      'تم حفظ التغيير، ولكن تعذّر تحديث حالة ملفك الشخصي. أعد المحاولة لتحديث العرض.',
 
     // Admin Console
     'admin.title': 'إدارة المنصة',
@@ -2717,6 +2771,24 @@ const SERVER_MESSAGE_AR = {
   'Direct S3 upload is enabled; use /api/files/submission-presign and /api/files/submission-complete':
     'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.',
   '"email" must be a valid email': 'يرجى إدخال بريد إلكتروني صحيح.',
+  'Google Sign-In is not configured on the server.':
+    'تسجيل الدخول عبر Google غير مُعدّ على الخادم حالياً.',
+  'Invalid or expired Google credential.':
+    'بيانات الاعتماد من Google غير صالحة أو انتهت صلاحيتها.',
+  'Google account email is not verified.':
+    'البريد الإلكتروني المرتبط بحساب Google غير موثّق.',
+  'An account with this email already exists. Please sign in with your password, then link Google from your Profile settings.':
+    'يوجد حساب بهذا البريد الإلكتروني بالفعل. يرجى تسجيل الدخول بكلمة المرور ثم ربط حساب Google من إعدادات الحساب.',
+  'This email is already linked to a different Google account.':
+    'هذا البريد الإلكتروني مرتبط بالفعل بحساب Google مختلف.',
+  'This Google account is already linked to another user.':
+    'حساب Google هذا مرتبط بالفعل بمستخدم آخر.',
+  'Google account email must match your profile email.':
+    'يجب أن يطابق بريد حساب Google البريد الإلكتروني في ملفك الشخصي.',
+  'This account does not have a local password. Use Forgot Password to set one.':
+    'لا يحتوي هذا الحساب على كلمة مرور محلية. استخدم استعادة كلمة المرور لتعيين واحدة.',
+  'Set a local password before unlinking Google Sign-In.':
+    'يرجى تعيين كلمة مرور محلية أولاً قبل إلغاء ربط تسجيل الدخول عبر Google.',
 };
 
 const MAX_POINTS_CONFLICT_RE = /^Cannot lower maxPoints \(([^)]+)\) below an existing graded score \(([^)]+)\)$/;

@@ -13,6 +13,7 @@ import { RouteLoadingBar } from '../components/ui/RouteLoadingBar';
 import { Skeleton } from '../components/ui/skeleton';
 import { ProfileIdentitySection } from '../components/profile/ProfileIdentitySection';
 import { ProfilePasswordSection } from '../components/profile/ProfilePasswordSection';
+import { ProfileConnectedAccountsSection } from '../components/profile/ProfileConnectedAccountsSection';
 
 const ProfileCardSkeleton = () => (
   <div className="space-y-4 rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6">
@@ -73,7 +74,7 @@ const ForcePasswordBanner = ({ show, t }) => {
  * @returns {JSX.Element} Profile page layout.
  */
 export const Profile = () => {
-  const { currentUser, userLoading, refreshUser, logoutUser } = useAuth();
+  const { currentUser, userLoading, refreshUser, setCurrentUser, logoutUser } = useAuth();
   const { t } = useLanguage();
 
   // Only block with a skeleton on initial hydration so background refreshes keep the form mounted.
@@ -121,7 +122,17 @@ export const Profile = () => {
             mustRotatePw={mustRotatePw}
             refreshUser={refreshUser}
           />
-          <ProfilePasswordSection logoutUser={logoutUser} mustRotatePw={mustRotatePw} />
+          <ProfilePasswordSection
+            currentUser={currentUser}
+            logoutUser={logoutUser}
+            mustRotatePw={mustRotatePw}
+          />
+          <ProfileConnectedAccountsSection
+            currentUser={currentUser}
+            mustRotatePw={mustRotatePw}
+            refreshUser={refreshUser}
+            setCurrentUser={setCurrentUser}
+          />
         </div>
       </div>
     </div>
