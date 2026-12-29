@@ -44,7 +44,7 @@ const getSyllabusOverviewMeta = (course, userToken, t) => {
 };
 
 const SyllabusUpcomingCard = ({ t }) => (
-  <div className="mt-2.5 rounded-sm border border-mountain bg-recessed p-4">
+  <div className="mt-2.5 rounded-md border border-mountain bg-recessed p-4">
     <p className="text-sm font-semibold text-ink">{t('home.upcomingSyllabus')}</p>
     <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
       {t('home.upcomingSyllabusNote')}
@@ -53,7 +53,7 @@ const SyllabusUpcomingCard = ({ t }) => (
 );
 
 const SyllabusCountCard = ({ count, formatCount }) => (
-  <div className="mt-2.5 rounded-sm border border-mountain bg-recessed p-4">
+  <div className="mt-2.5 rounded-md border border-mountain bg-recessed p-4">
     <p className="tabular-nums text-sm font-semibold text-ink">
       {formatCount(count, 'module')}
     </p>
@@ -96,7 +96,7 @@ const SyllabusModulesBody = ({ modules, populatedModules, formatCount, t }) => {
     return <SyllabusCountCard count={modules.length} formatCount={formatCount} />;
   }
   return (
-    <ol className="mt-2.5 divide-y divide-mountain rounded-sm border border-mountain bg-surface">
+    <ol className="mt-2.5 divide-y divide-mountain overflow-hidden rounded-md border border-mountain bg-surface">
       {populatedModules.map((mod, index) => (
         <SyllabusModuleRow
           key={mod._id ?? mod.id ?? index}
@@ -112,7 +112,7 @@ const SyllabusModulesBody = ({ modules, populatedModules, formatCount, t }) => {
 const SyllabusDrawerHeader = ({ meta, formatCount, t }) => (
   <SheetHeader className="border-b border-mountain pb-4">
     <div className="flex flex-wrap items-center gap-2">
-      <Badge variant={meta.modules.length > 0 ? 'gold' : 'default'}>
+      <Badge variant={meta.modules.length > 0 ? 'cobalt' : 'default'}>
         <span className="tabular-nums">{formatCount(meta.modules.length, 'module')}</span>
       </Badge>
       <SyllabusInstructorMeta name={meta.instructorName} t={t} />

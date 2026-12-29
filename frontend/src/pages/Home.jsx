@@ -28,6 +28,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { canAuthorCourses } from '@/utils/roleUtils';
 import { HeroWorkspacePreview } from '@/components/HeroWorkspacePreview';
 import { CourseIndexRows } from '@/components/home/CourseIndexRows';
+import { ContinueLearningSection } from '@/components/home/ContinueLearningCard';
 import { SyllabusOverviewDrawer } from '@/components/home/SyllabusOverviewDrawer';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -408,6 +409,13 @@ export const Home = () => {
   return (
     <div>
       <HeroSection userToken={userToken} t={t} />
+
+      <ContinueLearningSection
+        userToken={userToken}
+        currentUser={currentUser}
+        formatCount={formatCount}
+        t={t}
+      />
 
       <PublishedCoursesSection
         loading={loadingCourses}

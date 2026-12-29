@@ -193,7 +193,17 @@ const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
  * @param {Function} props.t Translation function.
  * @returns {JSX.Element} Tabs and summary bar.
  */
-export const CoursesTabsBar = ({ isStudent, activeTab, enrolledCount, summaryText, onTabChange, t }) => (
+export const CoursesTabsBar = ({
+  isStudent,
+  activeTab,
+  enrolledCount,
+  summaryText,
+  onTabChange,
+  sortBy = 'default',
+  onSortChange,
+  showSort = false,
+  t,
+}) => (
   <div className="flex flex-wrap items-center justify-between gap-4">
     {isStudent ? (
       <StudentTabButtons
@@ -206,9 +216,26 @@ export const CoursesTabsBar = ({ isStudent, activeTab, enrolledCount, summaryTex
       <div />
     )}
 
-    <Badge variant="default" className="px-3 py-1 font-medium tabular-nums">
-      {summaryText}
-    </Badge>
+    <div className="flex flex-wrap items-center gap-2.5">
+      {showSort && onSortChange && (
+        <select
+          aria-label={t('courses.sortAria')}
+          value={sortBy}
+          onChange={(e) => onSortChange(e.target.value)}
+          className="min-h-10 cursor-pointer rounded-sm border border-mountain bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-strong focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
+        >
+          <option value="default">{t('courses.sortDefault')}</option>
+          <option value="most_modules">{t('courses.sortMostModules')}</option>
+          <option value="title_asc">{t('courses.sortTitleAsc')}</option>
+        </select>
+      )}
+
+      {summaryText && (
+        <Badge variant="default" className="px-3 py-1 font-medium tabular-nums">
+          {summaryText}
+        </Badge>
+      )}
+    </div>
   </div>
 );
 

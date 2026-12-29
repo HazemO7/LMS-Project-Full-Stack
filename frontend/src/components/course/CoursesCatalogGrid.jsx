@@ -4,7 +4,7 @@
 
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, CheckCircle, Plus, Trash } from '@phosphor-icons/react';
+import { ArrowRight, BookOpen, CheckCircle, ListBullets, Plus, Trash } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -109,6 +109,7 @@ const CourseCatalogCard = ({
   userToken,
   isEnrolled,
   manageable,
+  onPreviewCourse,
   onDelete,
   formatCount,
   t,
@@ -179,13 +180,25 @@ const CourseCatalogCard = ({
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 px-5 pt-1 pb-5">
+      <div className="flex flex-wrap items-center gap-2 px-5 pt-1 pb-5">
         <Button asChild variant="default" className="min-h-11 flex-1 justify-center">
           <Link to={`/course/${id}`}>
             {ctaLabel}
             <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
           </Link>
         </Button>
+
+        {onPreviewCourse && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => onPreviewCourse(course)}
+            className="min-h-11 shrink-0"
+          >
+            <ListBullets size={16} aria-hidden="true" />
+            {t('home.previewSyllabus')}
+          </Button>
+        )}
 
         {manageable && (
           <Button
@@ -248,6 +261,7 @@ export const CoursesGrid = ({
   enrolledIds,
   onBrowseAll,
   onClearSearch,
+  onPreviewCourse,
   onDelete,
   formatCount,
   t,
@@ -284,6 +298,7 @@ export const CoursesGrid = ({
             userToken={userToken}
             isEnrolled={enrolledIds.includes(id)}
             manageable={canManageFn(course)}
+            onPreviewCourse={onPreviewCourse}
             onDelete={onDelete}
             formatCount={formatCount}
             t={t}

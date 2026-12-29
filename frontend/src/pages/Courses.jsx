@@ -3,7 +3,7 @@
  * Displays paginated, searchable courses with student enrollment tabs and authoring controls.
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { coursesAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -14,6 +14,7 @@ import { Pagination } from '../components/ui/Pagination';
 import {
   getCatalogSummaryText,
   getEmptyStateContent,
+  sortCatalogCourses,
 } from '../components/course/catalogHelpers';
 import {
   useCatalogData,
@@ -25,6 +26,7 @@ import {
   CoursesTabsBar,
 } from '../components/course/CoursesHeaderBar';
 import { CoursesGrid } from '../components/course/CoursesCatalogGrid';
+import { SyllabusOverviewDrawer } from '../components/home/SyllabusOverviewDrawer';
 
 const getPanelLabelId = (isStudent, activeTab) => {
   if (!isStudent) return undefined;
@@ -34,24 +36,31 @@ const getPanelLabelId = (isStudent, activeTab) => {
 const CoursesBodyContent = ({
   catalog,
   data,
+  sortedCourses,
+  sortBy,
+  onSortChange,
   isStudent,
   userToken,
   currentUser,
   summaryText,
   emptyContent,
+  onPreviewCourse,
   onDelete,
   formatCount,
   t,
   tServer,
 }) => (
   <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10 lg:px-8">
-    {isStudent && (
+    {(isStudent || sortedCourses.length > 1) && (
       <CoursesTabsBar
         isStudent={isStudent}
         activeTab={catalog.activeTab}
         enrolledCount={data.myCourses.length}
-        summaryText={summaryText}
+        summaryText={isStudent ? summaryText : ''}
         onTabChange={catalog.handleTabChange}
+        sortBy={sortBy}
+        onSortChange={onSortChange}
+        showSort={sortedCourses.length > 1}
         t={t}
       />
     )}
@@ -73,13 +82,14 @@ const CoursesBodyContent = ({
     >
       <CoursesGrid
         loading={data.loading}
-        displayedCourses={catalog.activeTab === 'enrolled' ? data.myCourses : data.courses}
+        displayedCourses={sortedCourses}
         emptyContent={emptyContent}
         userToken={userToken}
         canManageFn={(course) => canManageCourse(currentUser, course)}
         enrolledIds={data.enrolledIds}
         onBrowseAll={() => catalog.handleTabChange('all')}
         onClearSearch={catalog.clearSearch}
+        onPreviewCourse={onPreviewCourse}
         onDelete={onDelete}
         formatCount={formatCount}
         t={t}
@@ -107,7 +117,7 @@ const CoursesBodyContent = ({
  */
 export const Courses = () => {
   const { userToken, currentUser, userLoading } = useAuth();
-  const { t, formatCount, tServer } = useLanguage();
+  const { isRtl, t, formatCount, tServer } = useLanguage();
   const isStudent = currentUser?.role === 'student';
   const canCreate = canAuthorCourses(currentUser);
 
@@ -123,6 +133,8 @@ export const Courses = () => {
 
   const [courseToDelete, setCourseToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [sortBy, setSortBy] = useState('default');
+  const [previewCourse, setPreviewCourse] = useState(null);
 
   const handleDeleteConfirm = async () => {
     if (!courseToDelete) return;
@@ -141,6 +153,10 @@ export const Courses = () => {
   };
 
   const displayedCourses = catalog.activeTab === 'enrolled' ? data.myCourses : data.courses;
+  const sortedCourses = useMemo(
+    () => sortCatalogCourses(displayedCourses, sortBy),
+    [displayedCourses, sortBy]
+  );
   const summaryText = getCatalogSummaryText({
     loading: data.loading,
     hasDisplayed: displayedCourses.length > 0,
@@ -175,15 +191,31 @@ export const Courses = () => {
       <CoursesBodyContent
         catalog={catalog}
         data={data}
+        sortedCourses={sortedCourses}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
         isStudent={isStudent}
         userToken={userToken}
         currentUser={currentUser}
         summaryText={summaryText}
         emptyContent={emptyContent}
+        onPreviewCourse={setPreviewCourse}
         onDelete={setCourseToDelete}
         formatCount={formatCount}
         t={t}
         tServer={tServer}
+      />
+
+      <SyllabusOverviewDrawer
+        course={previewCourse}
+        open={Boolean(previewCourse)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPreviewCourse(null);
+        }}
+        userToken={userToken}
+        isRtl={isRtl}
+        formatCount={formatCount}
+        t={t}
       />
 
       <ConfirmDialog
