@@ -3,7 +3,6 @@
  * Radix DropdownMenu (reducing staff header clutter), Tooltip, and RTL-aware Sheet drawer.
  */
 import React, { useState } from 'react';
-import { flushSync } from 'react-dom';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   CaretDown,
@@ -20,9 +19,9 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
-import { canAuthorCourses, isAdminOrSuper } from '@/utils/roleUtils';
 import { cn } from '@/lib/utils';
 import { BrandMark } from './BrandMark';
+import { getInitials, getNavPermissions, runSheetTransition } from './navbarHelpers';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -47,50 +46,21 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
-const EMPTY_NAV_PERMISSIONS = { canCreateCourse: false, canAccessAdmin: false };
-
-const getNavPermissions = (userToken, currentUser) => {
-  const isAuthenticatedActiveUser = Boolean(userToken) && Boolean(currentUser);
-  if (!isAuthenticatedActiveUser) return EMPTY_NAV_PERMISSIONS;
-  if (currentUser.mustChangePassword) return EMPTY_NAV_PERMISSIONS;
-  return {
-    canCreateCourse: canAuthorCourses(currentUser),
-    canAccessAdmin: isAdminOrSuper(currentUser),
-  };
-};
-
-const canUseSheetTransition = () => {
-  if (typeof window === 'undefined') return false;
-  if (typeof document === 'undefined') return false;
-  if (!document.startViewTransition) return false;
-  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-};
-
-const runSheetTransition = (callback) => {
-  if (!canUseSheetTransition()) {
-    callback();
-    return;
+const UserAvatar = ({ name, iconSize = 18 }) => {
+  const initials = getInitials(name);
+  if (initials) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs bg-cobalt font-display text-xs font-bold text-on-cobalt"
+      >
+        {initials}
+      </span>
+    );
   }
-  try {
-    const transition = document.startViewTransition(() => {
-      flushSync(callback);
-    });
-    // Rapid consecutive theme/language toggles abort the previous transition by design.
-    transition?.ready?.catch(() => {});
-    transition?.finished?.catch(() => {});
-  } catch {
-    callback();
-  }
-};
-
-const getInitials = (name) => {
-  const parts = String(name || '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (parts.length === 0) return '';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  return (
+    <UserCircle size={iconSize} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
+  );
 };
 
 const desktopLinkClass = ({ isActive }) =>
@@ -133,7 +103,6 @@ const PublicLinks = ({ mobile = false, onNavigate, t }) => {
 
 const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
   const profileLabel = currentUser?.name || t('nav.profile');
-  const initials = getInitials(currentUser?.name);
 
   return (
     <DropdownMenu>
@@ -142,16 +111,7 @@ const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
           type="button"
           className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-sm border border-mountain bg-recessed/60 py-1.5 ps-1.5 pe-3 text-sm font-semibold text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
         >
-          {initials ? (
-            <span
-              aria-hidden="true"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs bg-cobalt font-display text-xs font-bold text-on-cobalt"
-            >
-              {initials}
-            </span>
-          ) : (
-            <UserCircle size={20} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
-          )}
+          <UserAvatar name={currentUser?.name} iconSize={20} />
           <span className="max-w-[9rem] truncate">{profileLabel}</span>
           <CaretDown size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
         </button>
@@ -295,55 +255,43 @@ const DesktopUtilityControls = ({
   </div>
 );
 
-const MobileDrawerFooter = ({ userToken, currentUser, roleLabel, onClose, onLogout, t }) => {
-  const initials = getInitials(currentUser?.name);
-  return (
-    <div className="border-t border-mountain pt-4">
-      {!userToken ? (
-        <div className="grid grid-cols-2 gap-2">
-          <Button asChild variant="outline">
-            <Link to="/login" onClick={onClose}>{t('nav.signIn')}</Link>
-          </Button>
-          <Button asChild>
-            <Link to="/register" onClick={onClose}>{t('nav.createAccount')}</Link>
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <Link
-            to="/profile"
-            onClick={onClose}
-            className="flex min-h-11 items-center justify-between gap-2 rounded-sm border border-mountain bg-recessed/70 px-3 py-2 text-sm font-medium text-ink"
-          >
-            <span className="inline-flex min-w-0 items-center gap-2.5">
-              {initials ? (
-                <span
-                  aria-hidden="true"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs bg-cobalt font-display text-xs font-bold text-on-cobalt"
-                >
-                  {initials}
-                </span>
-              ) : (
-                <UserCircle size={18} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
-              )}
-              <span className="truncate">{currentUser?.name || t('nav.profile')}</span>
-            </span>
-            {roleLabel && <Badge variant="gold">{roleLabel}</Badge>}
-          </Link>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onLogout}
-            className="border-danger-border bg-danger-bg text-danger hover:bg-danger-bg/80"
-          >
-            <SignOut size={16} aria-hidden="true" className="rtl:rotate-180" />
-            {t('nav.signOut')}
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-};
+const MobileDrawerFooter = ({ userToken, currentUser, roleLabel, onClose, onLogout, t }) => (
+  <div className="border-t border-mountain pt-4">
+    {!userToken ? (
+      <div className="grid grid-cols-2 gap-2">
+        <Button asChild variant="outline">
+          <Link to="/login" onClick={onClose}>{t('nav.signIn')}</Link>
+        </Button>
+        <Button asChild>
+          <Link to="/register" onClick={onClose}>{t('nav.createAccount')}</Link>
+        </Button>
+      </div>
+    ) : (
+      <div className="flex flex-col gap-2">
+        <Link
+          to="/profile"
+          onClick={onClose}
+          className="flex min-h-11 items-center justify-between gap-2 rounded-sm border border-mountain bg-recessed/70 px-3 py-2 text-sm font-medium text-ink"
+        >
+          <span className="inline-flex min-w-0 items-center gap-2.5">
+            <UserAvatar name={currentUser?.name} iconSize={18} />
+            <span className="truncate">{currentUser?.name || t('nav.profile')}</span>
+          </span>
+          {roleLabel && <Badge variant="gold">{roleLabel}</Badge>}
+        </Link>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onLogout}
+          className="border-danger-border bg-danger-bg text-danger hover:bg-danger-bg/80"
+        >
+          <SignOut size={16} aria-hidden="true" className="rtl:rotate-180" />
+          {t('nav.signOut')}
+        </Button>
+      </div>
+    )}
+  </div>
+);
 
 const MobileControlsDrawer = ({
   mobileOpen,

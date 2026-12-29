@@ -111,6 +111,38 @@ const CoursesBodyContent = ({
   </div>
 );
 
+const resolveHeaderSummary = (isStudent, loading, summaryText) => {
+  if (isStudent || loading) return '';
+  return summaryText;
+};
+
+const useCourseDelete = (data) => {
+  const [courseToDelete, setCourseToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const closeDelete = () => {
+    if (!deleting) setCourseToDelete(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!courseToDelete) return;
+    const id = courseToDelete._id || courseToDelete.id;
+    setDeleting(true);
+    data.setError('');
+    try {
+      await coursesAPI.delete(id);
+      data.removeCourseFromState(id);
+      setCourseToDelete(null);
+    } catch (err) {
+      data.setError(err.message || 'Failed to delete course');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return { courseToDelete, deleting, requestDelete: setCourseToDelete, closeDelete, confirmDelete };
+};
+
 /**
  * Renders the course catalog with search, pagination, student tabs, and delete confirmation.
  * @returns {JSX.Element} Courses catalog page layout.
@@ -131,26 +163,9 @@ export const Courses = () => {
     searchQuery: catalog.searchQuery,
   });
 
-  const [courseToDelete, setCourseToDelete] = useState(null);
-  const [deleting, setDeleting] = useState(false);
+  const deleteState = useCourseDelete(data);
   const [sortBy, setSortBy] = useState('default');
   const [previewCourse, setPreviewCourse] = useState(null);
-
-  const handleDeleteConfirm = async () => {
-    if (!courseToDelete) return;
-    const id = courseToDelete._id || courseToDelete.id;
-    setDeleting(true);
-    data.setError('');
-    try {
-      await coursesAPI.delete(id);
-      data.removeCourseFromState(id);
-      setCourseToDelete(null);
-    } catch (err) {
-      data.setError(err.message || 'Failed to delete course');
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   const displayedCourses = catalog.activeTab === 'enrolled' ? data.myCourses : data.courses;
   const sortedCourses = useMemo(
@@ -172,6 +187,12 @@ export const Courses = () => {
     canCreate,
     t,
   });
+  const handlePreviewOpenChange = (nextOpen) => {
+    if (!nextOpen) setPreviewCourse(null);
+  };
+  const deleteMessage = deleteState.courseToDelete
+    ? t('courses.deleteMsg', { title: deleteState.courseToDelete.title })
+    : '';
 
   return (
     <div>
@@ -179,7 +200,7 @@ export const Courses = () => {
         activeTab={catalog.activeTab}
         searchInput={catalog.searchInput}
         searchQuery={catalog.searchQuery}
-        summaryText={!isStudent && !data.loading ? summaryText : ''}
+        summaryText={resolveHeaderSummary(isStudent, data.loading, summaryText)}
         canCreate={canCreate}
         isAuthenticated={Boolean(userToken)}
         onInputChange={catalog.setSearchInput}
@@ -200,7 +221,7 @@ export const Courses = () => {
         summaryText={summaryText}
         emptyContent={emptyContent}
         onPreviewCourse={setPreviewCourse}
-        onDelete={setCourseToDelete}
+        onDelete={deleteState.requestDelete}
         formatCount={formatCount}
         t={t}
         tServer={tServer}
@@ -209,9 +230,7 @@ export const Courses = () => {
       <SyllabusOverviewDrawer
         course={previewCourse}
         open={Boolean(previewCourse)}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setPreviewCourse(null);
-        }}
+        onOpenChange={handlePreviewOpenChange}
         userToken={userToken}
         isRtl={isRtl}
         formatCount={formatCount}
@@ -219,12 +238,12 @@ export const Courses = () => {
       />
 
       <ConfirmDialog
-        open={Boolean(courseToDelete)}
-        onClose={() => !deleting && setCourseToDelete(null)}
-        onConfirm={handleDeleteConfirm}
-        loading={deleting}
+        open={Boolean(deleteState.courseToDelete)}
+        onClose={deleteState.closeDelete}
+        onConfirm={deleteState.confirmDelete}
+        loading={deleteState.deleting}
         title={t('courses.deleteTitle')}
-        message={courseToDelete ? t('courses.deleteMsg', { title: courseToDelete.title }) : ''}
+        message={deleteMessage}
         confirmLabel={t('courses.deleteConfirm')}
       />
     </div>
