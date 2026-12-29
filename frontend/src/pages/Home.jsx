@@ -26,7 +26,7 @@ import { coursesAPI } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { canAuthorCourses } from '@/utils/roleUtils';
-import { HeroWorkspacePreview } from '@/components/HeroWorkspacePreview';
+import { HeroShowcaseCarousel } from '@/components/home/HeroShowcaseCarousel';
 import { CourseIndexRows } from '@/components/home/CourseIndexRows';
 import { ContinueLearningSection } from '@/components/home/ContinueLearningCard';
 import { SyllabusOverviewDrawer } from '@/components/home/SyllabusOverviewDrawer';
@@ -52,18 +52,21 @@ const HeroSpecStrip = ({ t }) => {
   const specs = [
     {
       icon: BookOpen,
+      barClass: 'bg-cobalt',
       toneClass: 'border-valley-line bg-cobalt-soft text-cobalt-ink',
       label: t('home.specStructureLabel'),
       value: t('home.specStructureValue'),
     },
     {
       icon: CheckSquareOffset,
+      barClass: 'bg-success-fill',
       toneClass: 'border-success-border bg-success-bg text-success',
       label: t('home.specProgressLabel'),
       value: t('home.specProgressValue'),
     },
     {
       icon: ShieldCheck,
+      barClass: 'bg-indigo',
       toneClass: 'border-indigo/25 bg-indigo-soft text-indigo-ink',
       label: t('home.specPermissionsLabel'),
       value: t('home.specPermissionsValue'),
@@ -71,16 +74,17 @@ const HeroSpecStrip = ({ t }) => {
   ];
 
   return (
-    <dl className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3 lg:mt-12">
+    <dl className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3 lg:mt-10">
       {specs.map((spec) => {
         const Icon = spec.icon;
         return (
           <div
             key={spec.label}
-            className="flex items-center gap-3.5 rounded-md border border-mountain bg-surface px-5 py-4 shadow-[var(--shadow-sheet-sm)]"
+            className="relative flex items-center gap-3.5 overflow-hidden rounded-md border border-mountain bg-surface px-5 py-4 shadow-[var(--shadow-sheet-sm)]"
           >
+            <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${spec.barClass}`} />
             <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border ${spec.toneClass}`}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border ${spec.toneClass}`}
             >
               <Icon size={18} weight="duotone" aria-hidden="true" />
             </span>
@@ -95,46 +99,20 @@ const HeroSpecStrip = ({ t }) => {
   );
 };
 
-const HeroSection = ({ userToken, t }) => {
-  const secondaryTo = userToken ? '/profile' : '/register';
-  const secondaryLabel = userToken ? t('home.viewAccount') : t('home.createStudent');
-
-  return (
-    <section className="border-b border-mountain bg-canvas">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
-        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          <div className="lg:col-span-5">
-            <h1 className="font-display text-3xl font-bold text-ink text-balance sm:text-4xl lg:text-[46px] ltr:tracking-[-0.025em] ltr:leading-[1.08] rtl:leading-[1.28]">
-              {t('home.heroTitle')}
-            </h1>
-            <p className="mt-4 max-w-[46ch] text-sm leading-relaxed text-ink-secondary text-pretty sm:text-base">
-              {t('home.heroBody')}
-            </p>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Button asChild variant="default" size="lg">
-                <Link to="/courses">
-                  {t('home.browseCourses')}
-                  <ArrowRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
-                </Link>
-              </Button>
-              <Button asChild variant="outline" size="lg">
-                <Link to={secondaryTo}>{secondaryLabel}</Link>
-              </Button>
-            </div>
-          </div>
-
-          <div className="lg:col-span-7">
-            <div className="architectural-frame rounded-lg border border-mountain p-3 shadow-[var(--shadow-sheet-md)] sm:p-4">
-              <HeroWorkspacePreview />
-            </div>
-          </div>
-        </div>
-
-        <HeroSpecStrip t={t} />
-      </div>
-    </section>
-  );
-};
+const HeroSection = ({ userToken, courseCount, isRtl, formatCount, t }) => (
+  <section className="border-b border-mountain bg-gradient-to-b from-[#EBF2FF]/90 via-[#F4F7FC] to-canvas dark:from-[#0E1B36] dark:via-[#0D162B] dark:to-canvas">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8 lg:py-14">
+      <HeroShowcaseCarousel
+        userToken={userToken}
+        courseCount={courseCount}
+        isRtl={isRtl}
+        formatCount={formatCount}
+        t={t}
+      />
+      <HeroSpecStrip t={t} />
+    </div>
+  </section>
+);
 
 const WORKFLOW_ICON_TONES = [
   'border-valley-line bg-cobalt-soft text-cobalt-ink',
@@ -372,6 +350,7 @@ export const Home = () => {
   const { userToken, currentUser } = useAuth();
   const { t, isRtl, formatCount } = useLanguage();
   const [featuredCourses, setFeaturedCourses] = useState([]);
+  const [totalCourses, setTotalCourses] = useState(0);
   const [loadingCourses, setLoadingCourses] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [previewCourse, setPreviewCourse] = useState(null);
@@ -389,12 +368,15 @@ export const Home = () => {
       .getAll(1, 6, '')
       .then((res) => {
         if (!active) return;
-        setFeaturedCourses(selectFeaturedCourses(res));
+        const featured = selectFeaturedCourses(res);
+        setFeaturedCourses(featured);
+        setTotalCourses(res?.totalCourses ?? featured.length);
         setLoadError(false);
       })
       .catch(() => {
         if (!active) return;
         setFeaturedCourses([]);
+        setTotalCourses(0);
         setLoadError(true);
       })
       .finally(() => {
@@ -408,7 +390,13 @@ export const Home = () => {
 
   return (
     <div>
-      <HeroSection userToken={userToken} t={t} />
+      <HeroSection
+        userToken={userToken}
+        courseCount={totalCourses}
+        isRtl={isRtl}
+        formatCount={formatCount}
+        t={t}
+      />
 
       <ContinueLearningSection
         userToken={userToken}
