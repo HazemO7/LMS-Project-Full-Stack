@@ -29,6 +29,20 @@ const SAMPLE_RESET_URL = `https://lms.example.com/reset-password/${SAMPLE_TOKEN}
 const SAMPLE_TEMP_PASSWORD = 'Temp!Password99';
 const SAMPLE_SMTP_PASS = 'smtp-super-secret-value';
 
+const SERVICE_UNAVAILABLE_ERROR = {
+    statusCode: 503,
+    isOperational: true,
+    message: 'Email service temporarily unavailable',
+};
+
+const BASE_FORBIDDEN_SECRETS = [
+    SAMPLE_TOKEN,
+    SAMPLE_RESET_URL,
+    'src=email',
+    SAMPLE_TEMP_PASSWORD,
+    SAMPLE_SMTP_PASS,
+];
+
 const clearSmtpEnv = () => {
     delete process.env.SMTP_HOST;
     delete process.env.SMTP_PORT;
@@ -45,6 +59,32 @@ const setValidSmtpEnv = (port = '587') => {
     process.env.SMTP_FROM = '"Foundry LMS" <noreply@example.com>';
 };
 
+const captureEnvSnapshot = () =>
+    Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+
+const restoreEnvSnapshot = (savedEnv) => {
+    if (!savedEnv) return;
+    for (const key of ENV_KEYS) {
+        if (savedEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = savedEnv[key];
+    }
+};
+
+const spyOnLogger = () => [
+    jest.spyOn(logger, 'info').mockImplementation(() => {}),
+    jest.spyOn(logger, 'error').mockImplementation(() => {}),
+    jest.spyOn(logger, 'warn').mockImplementation(() => {}),
+];
+
+const buildOnboardingPayload = (overrides = {}) => ({
+    email: 'staff@example.com',
+    name: 'Staff User',
+    role: 'instructor',
+    temporaryPassword: SAMPLE_TEMP_PASSWORD,
+    loginUrl: 'https://lms.example.com/login',
+    ...overrides,
+});
+
 const assertLogsContainNoSecrets = (spies, forbiddenValues) => {
     const serialized = spies
         .flatMap((spy) => spy.mock.calls)
@@ -57,27 +97,31 @@ const assertLogsContainNoSecrets = (spies, forbiddenValues) => {
     }
 };
 
+const expectNoLeakedSecrets = (spies, extraForbidden = []) =>
+    assertLogsContainNoSecrets(spies, [...BASE_FORBIDDEN_SECRETS, ...extraForbidden]);
+
+const expectFailClosedReset = async (transportSpy, logSpies) => {
+    await expect(sendPasswordResetEmail('user@example.com', SAMPLE_RESET_URL)).rejects.toMatchObject(
+        SERVICE_UNAVAILABLE_ERROR
+    );
+    expect(transportSpy).not.toHaveBeenCalled();
+    expectNoLeakedSecrets(logSpies);
+};
+
 describe('emailService fail-closed SMTP & redacted logging (F-02)', () => {
     let savedEnv;
     let transportSpy;
-    let infoSpy;
-    let errorSpy;
-    let warnSpy;
+    let logSpies;
 
     beforeEach(() => {
-        savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+        savedEnv = captureEnvSnapshot();
         clearSmtpEnv();
         transportSpy = jest.spyOn(nodemailer, 'createTransport');
-        infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => {});
-        errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
-        warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+        logSpies = spyOnLogger();
     });
 
     afterEach(() => {
-        for (const key of ENV_KEYS) {
-            if (savedEnv[key] === undefined) delete process.env[key];
-            else process.env[key] = savedEnv[key];
-        }
+        restoreEnvSnapshot(savedEnv);
         jest.restoreAllMocks();
     });
 
@@ -85,23 +129,13 @@ describe('emailService fail-closed SMTP & redacted logging (F-02)', () => {
         process.env.NODE_ENV = env;
 
         await expect(sendPasswordResetEmail('user@example.com', SAMPLE_RESET_URL)).resolves.toBeUndefined();
-        const onboarding = await sendStaffOnboardingEmail({
-            email: 'staff@example.com',
-            name: 'Staff User',
-            role: 'instructor',
-            temporaryPassword: SAMPLE_TEMP_PASSWORD,
-            loginUrl: 'http://localhost:5173/login',
-        });
+        const onboarding = await sendStaffOnboardingEmail(
+            buildOnboardingPayload({ loginUrl: 'http://localhost:5173/login' })
+        );
 
         expect(onboarding).toEqual({ mocked: true });
         expect(transportSpy).not.toHaveBeenCalled();
-        assertLogsContainNoSecrets([infoSpy, errorSpy, warnSpy], [
-            SAMPLE_TOKEN,
-            SAMPLE_RESET_URL,
-            'src=email',
-            SAMPLE_TEMP_PASSWORD,
-            SAMPLE_SMTP_PASS,
-        ]);
+        expectNoLeakedSecrets(logSpies);
     });
 
     it.each([
@@ -114,63 +148,25 @@ describe('emailService fail-closed SMTP & redacted logging (F-02)', () => {
         setValidSmtpEnv();
         delete process.env[missingKey];
 
-        await expect(sendPasswordResetEmail('user@example.com', SAMPLE_RESET_URL)).rejects.toMatchObject({
-            statusCode: 503,
-            isOperational: true,
-            message: 'Email service temporarily unavailable',
-        });
-        await expect(sendStaffOnboardingEmail({
-            email: 'staff@example.com',
-            name: 'Staff User',
-            role: 'instructor',
-            temporaryPassword: SAMPLE_TEMP_PASSWORD,
-            loginUrl: 'https://lms.example.com/login',
-        })).rejects.toMatchObject({
-            statusCode: 503,
-            isOperational: true,
-            message: 'Email service temporarily unavailable',
-        });
-
-        expect(transportSpy).not.toHaveBeenCalled();
-        assertLogsContainNoSecrets([infoSpy, errorSpy, warnSpy], [
-            SAMPLE_TOKEN,
-            SAMPLE_RESET_URL,
-            'src=email',
-            SAMPLE_TEMP_PASSWORD,
-            SAMPLE_SMTP_PASS,
-        ]);
+        await expectFailClosedReset(transportSpy, logSpies);
+        await expect(sendStaffOnboardingEmail(buildOnboardingPayload())).rejects.toMatchObject(
+            SERVICE_UNAVAILABLE_ERROR
+        );
+        expectNoLeakedSecrets(logSpies);
     });
 
     it.each(['staging', ''])('fails closed with 503 when NODE_ENV=%s and SMTP is incomplete', async (env) => {
         if (env) process.env.NODE_ENV = env;
         else delete process.env.NODE_ENV;
 
-        await expect(sendPasswordResetEmail('user@example.com', SAMPLE_RESET_URL)).rejects.toMatchObject({
-            statusCode: 503,
-            isOperational: true,
-        });
-        expect(transportSpy).not.toHaveBeenCalled();
-        assertLogsContainNoSecrets([infoSpy, errorSpy, warnSpy], [
-            SAMPLE_TOKEN,
-            SAMPLE_RESET_URL,
-            'src=email',
-        ]);
+        await expectFailClosedReset(transportSpy, logSpies);
     });
 
     it.each(['abc', '0', '65536', '587.5'])('fails closed with 503 in production when SMTP_PORT=%s is invalid', async (badPort) => {
         process.env.NODE_ENV = 'production';
         setValidSmtpEnv(badPort);
 
-        await expect(sendPasswordResetEmail('user@example.com', SAMPLE_RESET_URL)).rejects.toMatchObject({
-            statusCode: 503,
-            isOperational: true,
-        });
-        expect(transportSpy).not.toHaveBeenCalled();
-        assertLogsContainNoSecrets([infoSpy, errorSpy, warnSpy], [
-            SAMPLE_TOKEN,
-            SAMPLE_RESET_URL,
-            SAMPLE_SMTP_PASS,
-        ]);
+        await expectFailClosedReset(transportSpy, logSpies);
     });
 
     it.each([
@@ -183,13 +179,9 @@ describe('emailService fail-closed SMTP & redacted logging (F-02)', () => {
         transportSpy.mockReturnValue({ sendMail });
 
         await sendPasswordResetEmail('user@example.com', SAMPLE_RESET_URL);
-        const onboarding = await sendStaffOnboardingEmail({
-            email: 'staff@example.com',
-            name: 'Staff <User>',
-            role: 'admin',
-            temporaryPassword: SAMPLE_TEMP_PASSWORD,
-            loginUrl: 'https://lms.example.com/login',
-        });
+        const onboarding = await sendStaffOnboardingEmail(
+            buildOnboardingPayload({ name: 'Staff <User>', role: 'admin' })
+        );
 
         expect(onboarding).toEqual({ mocked: false });
         expect(transportSpy).toHaveBeenCalledWith({
@@ -202,41 +194,27 @@ describe('emailService fail-closed SMTP & redacted logging (F-02)', () => {
         expect(sendMail).toHaveBeenCalledTimes(2);
         expect(sendMail.mock.calls[0][0].html).toContain(SAMPLE_TOKEN);
         expect(sendMail.mock.calls[1][0].html).toContain('Staff &lt;User&gt;');
-        assertLogsContainNoSecrets([infoSpy, errorSpy, warnSpy], [
-            SAMPLE_TOKEN,
-            SAMPLE_RESET_URL,
-            'src=email',
-            SAMPLE_TEMP_PASSWORD,
-            SAMPLE_SMTP_PASS,
-        ]);
+        expectNoLeakedSecrets(logSpies);
     });
 
     it('throws 503 and redacts secrets when SMTP sendMail fails in production', async () => {
         process.env.NODE_ENV = 'production';
         setValidSmtpEnv('587');
-        const sendMail = jest.fn().mockRejectedValue(new Error('SMTP connection timed out'));
-        transportSpy.mockReturnValue({ sendMail });
-
-        await expect(sendPasswordResetEmail('user@example.com', SAMPLE_RESET_URL)).rejects.toMatchObject({
-            statusCode: 503,
-            isOperational: true,
-            message: 'Email service temporarily unavailable',
+        transportSpy.mockReturnValue({
+            sendMail: jest.fn().mockRejectedValue(new Error('SMTP connection timed out')),
         });
-        assertLogsContainNoSecrets([infoSpy, errorSpy, warnSpy], [
-            SAMPLE_TOKEN,
-            SAMPLE_RESET_URL,
-            'src=email',
-            SAMPLE_SMTP_PASS,
-        ]);
+
+        await expect(sendPasswordResetEmail('user@example.com', SAMPLE_RESET_URL)).rejects.toMatchObject(
+            SERVICE_UNAVAILABLE_ERROR
+        );
+        expectNoLeakedSecrets(logSpies);
     });
 });
 
 describe('Password reset HTTP flow with fail-closed SMTP (F-02)', () => {
     let mongoServer;
     let savedEnv;
-    let infoSpy;
-    let errorSpy;
-    let warnSpy;
+    let logSpies;
 
     beforeAll(async () => {
         mongoServer = await MongoMemoryServer.create();
@@ -245,16 +223,14 @@ describe('Password reset HTTP flow with fail-closed SMTP (F-02)', () => {
 
     afterAll(async () => {
         await mongoose.disconnect();
-        await mongoServer.stop();
+        if (mongoServer) await mongoServer.stop();
     });
 
     beforeEach(async () => {
-        savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+        savedEnv = captureEnvSnapshot();
         clearSmtpEnv();
         process.env.CLIENT_URL = 'https://lms.example.com';
-        infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => {});
-        errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
-        warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+        logSpies = spyOnLogger();
         await User.deleteMany({});
         await User.create({
             name: 'Reset User',
@@ -265,10 +241,7 @@ describe('Password reset HTTP flow with fail-closed SMTP (F-02)', () => {
     });
 
     afterEach(() => {
-        for (const key of ENV_KEYS) {
-            if (savedEnv[key] === undefined) delete process.env[key];
-            else process.env[key] = savedEnv[key];
-        }
+        restoreEnvSnapshot(savedEnv);
         jest.restoreAllMocks();
     });
 
@@ -281,13 +254,13 @@ describe('Password reset HTTP flow with fail-closed SMTP (F-02)', () => {
         expect(res.statusCode).toBe(503);
         expect(res.body).toEqual({
             status: 'error',
-            message: 'Email service temporarily unavailable',
+            message: SERVICE_UNAVAILABLE_ERROR.message,
         });
         const user = await User.findOne({ email: 'reset-f02@example.com' });
         expect(user.resetPasswordToken).toBeUndefined();
         expect(user.resetPasswordExpire).toBeUndefined();
         expect(user.resetPasswordTokenCreatedAt).toBeUndefined();
-        assertLogsContainNoSecrets([infoSpy, errorSpy, warnSpy], ['/reset-password/']);
+        expectNoLeakedSecrets(logSpies, ['/reset-password/']);
     });
 
     it('completes forgot-password and reset-password in production with valid SMTP and zero leaked tokens', async () => {
@@ -313,10 +286,9 @@ describe('Password reset HTTP flow with fail-closed SMTP (F-02)', () => {
             .put(`/api/auth/reset-password/${plainToken}`)
             .send({ password: 'NewPassword123!' });
         expect(resetRes.statusCode).toBe(200);
-        assertLogsContainNoSecrets([infoSpy, errorSpy, warnSpy], [
+        expectNoLeakedSecrets(logSpies, [
             plainToken,
             `https://lms.example.com/reset-password/${plainToken}`,
-            SAMPLE_SMTP_PASS,
         ]);
     });
 });
