@@ -1,5 +1,5 @@
 /**
- * @file Accessible status and alert banner built on Folded Sheet semantic tokens.
+ * @file Accessible status and alert banner built on Refined Academic Cobalt semantic tokens.
  */
 import React from 'react';
 import { CheckCircle, Info, Warning, WarningCircle, X } from '@phosphor-icons/react';

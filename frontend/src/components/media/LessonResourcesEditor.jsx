@@ -6,6 +6,7 @@ import React from 'react';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
+import { Select } from '../ui/select';
 import { FileUploader } from './FileUploader';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { createExternalLinkRow } from './lessonFormHelpers';
@@ -168,17 +169,16 @@ const VideoSourceSection = ({
       <Label htmlFor="lesson-video-source-type" className="mb-1.5">
         {t('modal.videoSourceLabel')}
       </Label>
-      <select
+      <Select
         id="lesson-video-source-type"
         value={videoSourceType}
         disabled={disabled}
         onChange={(e) => onSourceTypeChange(e.target.value)}
-        className={`min-h-11 ${INPUT_CLASS}`}
       >
         <option value="none">{t('modal.videoSourceNone')}</option>
         <option value="external_url">{t('modal.videoSourceYoutube')}</option>
         <option value="uploaded_video">{t('modal.videoSourceUpload')}</option>
-      </select>
+      </Select>
     </div>
 
     {videoSourceType === 'external_url' && (

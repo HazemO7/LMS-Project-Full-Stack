@@ -84,10 +84,10 @@ const AdminHeroHeader = ({ callerRole, isSuperAdmin, onAddStaff, tabs, activeTab
  * @param {string} key - Keyboard event key name.
  * @param {number} idx - Currently focused tab index.
  * @param {number} count - Total visible tabs.
+ * @param {boolean} isRtl - Whether active UI direction is RTL.
  * @returns {number} Target tab index, or `-1` for unhandled keys.
  */
-const getNextTabIndex = (key, idx, count) => {
-  const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+const getNextTabIndex = (key, idx, count, isRtl) => {
   const forwardKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
   const backwardKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
   if (key === forwardKey) return (idx + 1) % count;
@@ -107,8 +107,9 @@ const getNextTabIndex = (key, idx, count) => {
  * @returns {JSX.Element} Admin tab bar.
  */
 const AdminTabBar = ({ tabs, activeTab, onSelectTab, t }) => {
+  const { isRtl } = useLanguage();
   const handleTabKeyDown = (e, idx) => {
-    const nextIdx = getNextTabIndex(e.key, idx, tabs.length);
+    const nextIdx = getNextTabIndex(e.key, idx, tabs.length, isRtl);
     if (nextIdx < 0) return;
     e.preventDefault();
     const nextTab = tabs[nextIdx];

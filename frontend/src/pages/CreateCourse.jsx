@@ -17,19 +17,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-
-/**
- * Builds Tailwind classes for native select controls matching the Input component focus rings.
- * @param {boolean} hasError - Whether the field failed validation.
- * @returns {string} Combined class string.
- */
-const getCourseSelectClass = (hasError) => {
-  const stateClass = hasError
-    ? 'border-danger bg-danger-bg/40 focus-visible:border-danger focus-visible:ring-danger/25'
-    : 'border-strong bg-surface focus-visible:border-cobalt focus-visible:ring-cobalt/20';
-  return `min-h-11 w-full rounded-sm border px-3.5 py-2 text-start text-sm text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60 ${stateClass}`;
-};
 
 /**
  * Renders breadcrumbs and a back link to the courses catalog.
@@ -358,15 +347,14 @@ const CreateCourseForm = ({
       label={t('createCourse.statusLabel')}
       error={errors.status}
     >
-      <select
+      <Select
         id="course-status"
         disabled={loading}
         {...register('status')}
-        className={getCourseSelectClass(false)}
       >
         <option value="published">{t('courseStatus.published')}</option>
         <option value="draft">{t('courseStatus.draft')}</option>
-      </select>
+      </Select>
     </CourseFormField>
 
     <CoverImagePicker

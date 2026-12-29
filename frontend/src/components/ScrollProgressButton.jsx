@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowUp } from '@phosphor-icons/react';
 import { useLanguage } from '@/context/LanguageContext';
+import { prefersReducedMotion } from '@/utils/motion';
 
 const RING_RADIUS = 18;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -46,8 +47,7 @@ const useScrollProgress = () => {
 };
 
 const scrollToTop = () => {
-  const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 };
 
 export const ScrollProgressButton = () => {
@@ -62,8 +62,10 @@ export const ScrollProgressButton = () => {
     <button
       type="button"
       onClick={scrollToTop}
+      tabIndex={visible ? 0 : -1}
+      aria-hidden={!visible}
       aria-label={t('search.backToTopAria')}
-      className={`fixed bottom-5 end-5 z-30 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-mountain bg-surface/95 text-cobalt-ink shadow-[var(--shadow-sheet-md)] backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt ${visibilityClass}`}
+      className={`fixed bottom-4 end-4 z-20 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface/95 text-cobalt-ink shadow-[var(--shadow-sheet-md)] backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:bottom-5 sm:end-5 ${visibilityClass}`}
     >
       <svg
         aria-hidden="true"

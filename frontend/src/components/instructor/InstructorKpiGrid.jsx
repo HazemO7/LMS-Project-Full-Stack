@@ -103,7 +103,7 @@ export const InstructorKpiGrid = ({ kpis, scope, loading, t }) => {
   return (
     <section
       aria-label={t('instructor.title')}
-      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      className="content-reveal grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
     >
       <KpiCard
         label={t('instructor.kpiTotalCourses')}

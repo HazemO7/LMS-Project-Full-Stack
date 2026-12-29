@@ -9,6 +9,7 @@ import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { Select } from '../ui/select';
 import { FileUploader } from '../media/FileUploader';
 import { MarkdownNotesField } from '../media/LessonResourcesEditor';
 import { useLanguage } from '../../context/LanguageContext';
@@ -18,9 +19,6 @@ import {
   PROMPT_ATTACHMENT_ACCEPT,
 } from './assignmentHelpers';
 import { useAssignmentModalForm } from './useAssignmentModalForm';
-
-const SELECT_CLASS =
-  'min-h-11 w-full rounded-sm border border-strong bg-surface px-3.5 py-2 text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60';
 
 const AssignmentBasicFields = ({ formState, modules, disabled, setField, t }) => (
   <div className="space-y-4">
@@ -46,12 +44,11 @@ const AssignmentBasicFields = ({ formState, modules, disabled, setField, t }) =>
         <Label htmlFor="assignment-module" className="mb-1.5">
           {t('quiz.placementLabel')}
         </Label>
-        <select
+        <Select
           id="assignment-module"
           disabled={disabled}
           value={formState.module}
           onChange={(e) => setField('module', e.target.value)}
-          className={SELECT_CLASS}
         >
           <option value="">{t('quiz.courseFinalOption')}</option>
           {modules.map((mod) => {
@@ -62,7 +59,7 @@ const AssignmentBasicFields = ({ formState, modules, disabled, setField, t }) =>
               </option>
             );
           })}
-        </select>
+        </Select>
       </div>
 
       <div>

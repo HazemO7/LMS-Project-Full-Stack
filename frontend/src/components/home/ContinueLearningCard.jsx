@@ -10,6 +10,8 @@ import { getAssetId } from '@/components/media/mediaFormatters';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { SmoothImage } from '@/components/ui/SmoothImage';
+import { getPrefetchProps } from '@/routes/routeLoaders';
 
 const EMPTY_STATE = { ownerToken: null, course: null, enrolledCount: 0, progress: null };
 
@@ -102,17 +104,20 @@ const ContinueLearningCover = ({ course, thumbId, failedThumbId, onThumbError })
     return (
       <CourseCoverArt
         seed={course._id || course.id || course.title}
+        title={course.title}
         heightClass="h-44 lg:h-full"
+        className="lg:border-e lg:border-b-0"
       />
     );
   }
   return (
     <div className="h-44 w-full overflow-hidden border-b border-mountain bg-recessed lg:h-full lg:border-e lg:border-b-0">
-      <img
+      <SmoothImage
         src={filesAPI.getFileUrl(thumbId)}
         alt={course.title || ''}
         loading="lazy"
         onError={() => onThumbError(thumbId)}
+        wrapperClassName="h-full w-full"
         className="h-full w-full object-cover"
       />
     </div>
@@ -195,14 +200,14 @@ const ContinueLearningBody = ({ course, progress, formatCount, t }) => {
         />
         <h3
           dir="auto"
-          className="font-display text-xl font-bold leading-snug text-ink ltr:text-left rtl:text-right sm:text-2xl"
+          className="text-start font-display text-xl font-bold leading-snug text-ink sm:text-2xl"
         >
           {course.title || t('home.untitledCourse')}
         </h3>
         {course.description && (
           <p
             dir="auto"
-            className="line-clamp-2 max-w-[62ch] text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+            className="line-clamp-2 max-w-[62ch] text-start text-sm leading-relaxed text-ink-secondary"
           >
             {course.description}
           </p>
@@ -212,7 +217,7 @@ const ContinueLearningBody = ({ course, progress, formatCount, t }) => {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <ContinueCourseProgress progress={progress} t={t} />
         <Button asChild variant="default" className="w-full shrink-0 justify-center sm:w-auto">
-          <Link to={`/course/${id}`}>
+          <Link to={`/course/${id}`} {...getPrefetchProps(`/course/${id}`)}>
             {t('home.resumeCourseCta')}
             <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
           </Link>
@@ -233,7 +238,7 @@ export const ContinueLearningSection = ({ userToken, currentUser, formatCount, t
   const thumbId = getAssetId(course.thumbnail);
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-12 pb-2 sm:px-6 lg:px-8">
+    <section className="content-reveal mx-auto max-w-7xl px-4 pt-12 pb-2 sm:px-6 lg:px-8">
       <ContinueSectionHeader enrolledCount={enrolledCount} t={t} />
       <article className="card-lift overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
         <div className="grid lg:grid-cols-12">

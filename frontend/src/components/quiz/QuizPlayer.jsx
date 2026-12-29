@@ -34,7 +34,7 @@ const OptionChoiceRow = ({ opt, qId, inputType, checked, disabled, onSelect, que
         onChange={() => onSelect(qId, optId, questionType)}
         className="h-4 w-4 shrink-0 accent-cobalt"
       />
-      <span dir="auto" className="flex-1 text-start ltr:text-left rtl:text-right">
+      <span dir="auto" className="flex-1 text-start">
         {opt.text}
       </span>
     </label>
@@ -61,7 +61,7 @@ const QuestionPromptCard = ({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mountain pb-3">
         <legend
           dir="auto"
-          className="font-display text-sm font-semibold text-ink ltr:text-left rtl:text-right"
+          className="text-start font-display text-sm font-semibold text-ink"
         >
           <span className="me-2 tabular-nums text-cobalt-ink">
             {t('quiz.questionNum', { num: qIndex + 1 })}
@@ -134,7 +134,7 @@ const PlayerHeaderBar = ({ quiz, attempt, remainingSeconds, answeredCount, total
           </Badge>
           <h2
             dir="auto"
-            className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right"
+            className="mt-2 text-start font-display text-2xl font-bold tracking-tight text-ink"
           >
             {quiz.title}
           </h2>

@@ -21,7 +21,7 @@ const SubmissionTextBlock = ({ text, t }) => {
       </h4>
       <div
         dir="auto"
-        className="whitespace-pre-wrap rounded-md border border-mountain bg-recessed p-4 text-sm leading-relaxed text-ink ltr:text-left rtl:text-right"
+        className="whitespace-pre-wrap rounded-md border border-mountain bg-recessed p-4 text-start text-sm leading-relaxed text-ink"
       >
         {text}
       </div>

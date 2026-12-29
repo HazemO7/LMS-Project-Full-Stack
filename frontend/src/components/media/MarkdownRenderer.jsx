@@ -7,6 +7,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from '@phosphor-icons/react';
 import { useLanguage } from '@/context/LanguageContext';
+import { SmoothImage } from '@/components/ui/SmoothImage';
 import { isProtectedMediaPath, sanitizeMarkdownUrl } from './mediaFormatters';
 
 const CODE_LANG_LABELS = {
@@ -183,7 +184,7 @@ const ProtectedImagePlaceholder = ({ alt }) => (
   <span
     role="status"
     aria-label={alt || ''}
-    className="my-4 inline-flex h-32 w-full max-w-md animate-pulse rounded-sm border border-mountain bg-recessed"
+    className="skeleton-shimmer my-4 inline-flex h-32 w-full max-w-md rounded-sm border border-mountain"
   />
 );
 
@@ -196,11 +197,13 @@ const createMarkdownImage = (sessionReady) =>
       return <ProtectedImagePlaceholder alt={alt} />;
     }
     return (
-      <img
+      <SmoothImage
         src={safeSrc}
         alt={alt || ''}
         loading="lazy"
-        className="my-4 max-h-96 rounded-sm border border-mountain object-contain"
+        wrapperClassName="my-4 inline-block max-w-full rounded-sm border border-mountain"
+        placeholderClassName="min-h-36 min-w-[min(100%,20rem)]"
+        className="block max-h-96 max-w-full object-contain"
       />
     );
   };
@@ -231,7 +234,7 @@ export const MarkdownRenderer = ({ content, className = '', sessionReady = true 
 
   // urlTransform enforces the same protocol and media-path allowlist at ReactMarkdown's parser layer.
   return (
-    <div dir="auto" className={`max-w-[70ch] text-start text-base ltr:text-left rtl:text-right ${className}`}>
+    <div dir="auto" className={`max-w-[70ch] text-start text-base ${className}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={sanitizeMarkdownUrl}

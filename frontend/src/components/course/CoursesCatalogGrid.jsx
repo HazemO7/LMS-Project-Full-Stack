@@ -4,11 +4,13 @@
 
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, CheckCircle, ListBullets, Plus, Stack, Trash } from '@phosphor-icons/react';
+import { ArrowRight, BookOpen, CheckCircle, ListBullets, Plus, Trash } from '@phosphor-icons/react';
 import { filesAPI } from '../../services/api';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
+import { SmoothImage } from '../ui/SmoothImage';
+import { getPrefetchProps } from '@/routes/routeLoaders';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
 import { getInitials } from '../navbarHelpers';
 import { CourseCoverArt } from './CourseCoverArt';
@@ -67,7 +69,7 @@ const EmptyStateAction = ({ actionType, onBrowseAll, onClearSearch, t }) => {
 };
 
 const CoursesEmptyState = ({ content, onBrowseAll, onClearSearch, t }) => (
-  <div className="mt-8 rounded-md border border-mountain bg-surface p-12 text-center shadow-[var(--shadow-sheet-sm)]">
+  <div className="mt-8 rounded-md border border-mountain bg-surface p-6 text-center shadow-[var(--shadow-sheet-sm)] sm:p-12">
     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-valley-line bg-cobalt-soft text-cobalt-ink">
       <BookOpen size={24} weight="duotone" aria-hidden="true" />
     </div>
@@ -93,6 +95,7 @@ const CourseCardCover = ({ course, thumbId, failedThumbId, onThumbError, overlay
     return (
       <CourseCoverArt
         seed={course._id || course.id || course.title}
+        title={course.title}
         heightClass="h-40"
       >
         {overlayBadge}
@@ -102,17 +105,116 @@ const CourseCardCover = ({ course, thumbId, failedThumbId, onThumbError, overlay
   // Uses the file endpoint directly; course thumbnails are served as public/session-accessible images.
   return (
     <div className="relative h-40 w-full overflow-hidden border-b border-mountain bg-recessed">
-      <img
+      <SmoothImage
         src={filesAPI.getFileUrl(thumbId)}
         alt={course.title}
         loading="lazy"
         onError={() => onThumbError(thumbId)}
+        wrapperClassName="h-full w-full"
         className="cover-art-motion h-full w-full object-cover"
       />
       <div className="absolute top-3 end-3 z-10">{overlayBadge}</div>
     </div>
   );
 };
+
+const CourseCardMetaRow = ({ instructor, statusMeta, isEnrolled, t }) => {
+  const hasBadge = Boolean(statusMeta) || isEnrolled;
+  if (!instructor?.name && !hasBadge) return null;
+
+  return (
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0">
+        <InstructorCredit instructor={instructor} t={t} />
+      </div>
+
+      {hasBadge && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {statusMeta && (
+            <span className={`inline-flex items-center rounded-xs px-2 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
+              {t(statusMeta.key)}
+            </span>
+          )}
+          {isEnrolled && (
+            <Badge variant="success">
+              <CheckCircle size={13} weight="fill" aria-hidden="true" />
+              {t('courses.enrolledBadge')}
+            </Badge>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const CourseCardSecondaryControls = ({ course, manageable, onPreviewCourse, onDelete, t }) => {
+  if (!onPreviewCourse && !manageable) return null;
+  if (!manageable) {
+    return (
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        onClick={() => onPreviewCourse(course)}
+        className="min-h-11 flex-1 justify-center sm:min-h-9"
+      >
+        <ListBullets size={15} aria-hidden="true" />
+        {t('home.previewSyllabus')}
+      </Button>
+    );
+  }
+  return (
+    <div className="flex flex-1 items-center gap-2">
+      {onPreviewCourse && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => onPreviewCourse(course)}
+          className="min-h-11 flex-1 justify-center sm:min-h-9"
+        >
+          <ListBullets size={15} aria-hidden="true" />
+          {t('home.previewSyllabus')}
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-sm"
+        onClick={() => onDelete(course)}
+        aria-label={t('courses.deleteLabel', { title: course.title })}
+        title={t('courses.deleteTitle')}
+        className="h-11 w-11 shrink-0 border-strong text-ink-muted hover:border-danger-border hover:bg-danger-bg hover:text-danger sm:h-9 sm:w-9"
+      >
+        <Trash size={16} aria-hidden="true" />
+      </Button>
+    </div>
+  );
+};
+
+const CourseCardFooter = ({ id, ctaLabel, manageable, onPreviewCourse, onDelete, course, t }) => (
+  <div className="flex flex-wrap items-center gap-2 border-t border-mountain/70 bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
+    <Button
+      asChild
+      variant="default"
+      size="sm"
+      className="group/cta min-h-11 min-w-[8.5rem] flex-1 justify-center sm:min-h-9"
+    >
+      <Link to={`/course/${id}`} {...getPrefetchProps(`/course/${id}`)}>
+        {ctaLabel}
+        <ArrowRight size={14} weight="bold" aria-hidden="true" className="cta-arrow-glide rtl:rotate-180" />
+      </Link>
+    </Button>
+
+    <CourseCardSecondaryControls
+      course={course}
+      manageable={manageable}
+      onPreviewCourse={onPreviewCourse}
+      onDelete={onDelete}
+      t={t}
+    />
+  </div>
+);
 
 const CourseCatalogCard = ({
   course,
@@ -150,81 +252,38 @@ const CourseCatalogCard = ({
           onThumbError={setFailedThumbId}
           overlayBadge={overlayBadge}
         />
-        <div className="min-w-0 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-              <span className="inline-flex items-center gap-1 font-mono-tabular font-medium">
-                <Stack size={13} aria-hidden="true" className="text-cobalt-ink" />
-                {formatCount(moduleCount, 'module')}
-              </span>
-              {course.instructor?.name && <span aria-hidden="true">·</span>}
-              <InstructorCredit instructor={course.instructor} t={t} />
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {statusMeta && (
-                <span className={`inline-flex items-center rounded-xs px-2 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}>
-                  {t(statusMeta.key)}
-                </span>
-              )}
-              {isEnrolled && (
-                <Badge variant="success">
-                  <CheckCircle size={13} weight="fill" aria-hidden="true" />
-                  {t('courses.enrolledBadge')}
-                </Badge>
-              )}
-            </div>
-          </div>
+        <div className="min-w-0 p-4 sm:p-5">
+          <CourseCardMetaRow
+            instructor={course.instructor}
+            statusMeta={statusMeta}
+            isEnrolled={isEnrolled}
+            t={t}
+          />
 
           <h2
             dir="auto"
-            className="mt-2 line-clamp-2 break-words font-display text-lg font-bold leading-snug text-ink ltr:text-left rtl:text-right"
+            className="line-clamp-2 break-words text-start font-display text-lg font-bold leading-snug text-ink"
           >
             {course.title}
           </h2>
           <p
             dir="auto"
-            className="mt-2 line-clamp-3 break-words text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+            className="mt-2 line-clamp-3 break-words text-start text-sm leading-relaxed text-ink-secondary"
           >
             {course.description}
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 px-5 pt-1 pb-5">
-        <Button asChild variant="default" className="group/cta min-h-11 flex-1 justify-center">
-          <Link to={`/course/${id}`}>
-            {ctaLabel}
-            <ArrowRight size={15} weight="bold" aria-hidden="true" className="cta-arrow-glide rtl:rotate-180" />
-          </Link>
-        </Button>
-
-        {onPreviewCourse && (
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => onPreviewCourse(course)}
-            className="min-h-11 shrink-0"
-          >
-            <ListBullets size={16} aria-hidden="true" />
-            {t('home.previewSyllabus')}
-          </Button>
-        )}
-
-        {manageable && (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => onDelete(course)}
-            aria-label={t('courses.deleteLabel', { title: course.title })}
-            title={t('courses.deleteTitle')}
-            className="shrink-0 border-mountain text-ink-muted hover:border-danger-border hover:bg-danger-bg hover:text-danger"
-          >
-            <Trash size={17} aria-hidden="true" />
-          </Button>
-        )}
-      </div>
+      <CourseCardFooter
+        id={id}
+        ctaLabel={ctaLabel}
+        manageable={manageable}
+        onPreviewCourse={onPreviewCourse}
+        onDelete={onDelete}
+        course={course}
+        t={t}
+      />
     </article>
   );
 };
@@ -240,8 +299,9 @@ const CourseSkeletonCard = () => (
         <Skeleton className="mt-2 h-4 w-5/6" />
       </div>
     </div>
-    <div className="px-5 pt-1 pb-5">
-      <Skeleton className="h-11 w-full rounded-sm" />
+    <div className="flex items-center gap-2 border-t border-mountain/70 bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
+      <Skeleton className="h-9 flex-1 rounded-sm" />
+      <Skeleton className="h-9 flex-1 rounded-sm" />
     </div>
   </div>
 );
@@ -299,7 +359,7 @@ export const CoursesGrid = ({
   }
 
   return (
-    <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+    <div className="content-reveal mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
       {displayedCourses.map((course) => {
         const id = course._id || course.id;
         return (

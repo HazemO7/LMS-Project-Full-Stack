@@ -99,12 +99,12 @@ export const QuizHeaderSection = ({ quiz, moduleTitle, canManage, onEdit, onDele
       <QuizHeaderBadges quiz={quiz} moduleTitle={moduleTitle} canManage={canManage} t={t} />
       <h2
         dir="auto"
-        className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right"
+        className="mt-2 text-start font-display text-2xl font-bold tracking-tight text-ink"
       >
         {quiz.title}
       </h2>
       {quiz.description && (
-        <p dir="auto" className="mt-1.5 text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right">
+        <p dir="auto" className="mt-1.5 text-start text-sm leading-relaxed text-ink-secondary">
           {quiz.description}
         </p>
       )}
@@ -135,7 +135,7 @@ const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
   return (
     <div className="rounded-md border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p dir="auto" className="text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+        <p dir="auto" className="text-start text-sm font-semibold text-ink">
           <span className="me-2 tabular-nums text-cobalt-ink">
             {t('quiz.questionNum', { num: qIdx + 1 })}
           </span>
@@ -150,7 +150,7 @@ const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
           <li
             key={opt._id || oIdx}
             dir="auto"
-            className={`rounded-xs border px-3 py-2 text-xs ltr:text-left rtl:text-right ${
+            className={`rounded-xs border px-3 py-2 text-start text-xs ${
               opt.isCorrect
                 ? 'border-success-border bg-success-bg font-semibold text-success'
                 : 'border-mountain bg-recessed text-ink-secondary'
@@ -166,7 +166,7 @@ const InstructorQuestionPreviewCard = ({ question, qIdx, formatCount, t }) => {
       {question.explanation && (
         <p
           dir="auto"
-          className="mt-3 border-t border-mountain pt-2.5 text-xs leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+          className="mt-3 border-t border-mountain pt-2.5 text-start text-xs leading-relaxed text-ink-secondary"
         >
           <span className="font-semibold text-cobalt-ink">{t('quiz.explanationLabel')}: </span>
           {question.explanation}

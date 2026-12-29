@@ -4,6 +4,7 @@
 import React from 'react';
 import { LockOpen, PauseCircle, PlayCircle, Trash } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { getRoleBadgeClass } from '../../utils/roleUtils';
 
@@ -16,21 +17,20 @@ const RoleCell = ({ user, editable, isSuperAdmin, onRoleChange, mobile = false, 
     );
   }
   return (
-    <select
+    <Select
+      size="sm"
       id={`${mobile ? 'mobile-' : ''}admin-user-role-${user._id || user.id}`}
       name="role"
       aria-label={t('admin.changeRoleAria', { name: user.name })}
       value={user.role}
       onChange={(e) => onRoleChange(user, e.target.value)}
-      className={`rounded-sm border border-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25 ${
-        mobile ? 'min-h-11 w-full' : 'min-h-9'
-      }`}
+      className={mobile ? 'w-full' : 'w-auto min-h-9 px-2.5'}
     >
       <option value="student">{t('role.student')}</option>
       <option value="instructor">{t('role.instructor')}</option>
       {isSuperAdmin && <option value="admin">{t('role.admin')}</option>}
       {isSuperAdmin && <option value="super_admin">{t('role.super_admin')}</option>}
-    </select>
+    </Select>
   );
 };
 

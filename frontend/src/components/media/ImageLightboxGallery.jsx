@@ -14,6 +14,7 @@ import {
 import { filesAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 import { AlertBanner } from '../ui/AlertBanner';
+import { SmoothImage } from '../ui/SmoothImage';
 import { formatFileSize, getAssetId } from './mediaFormatters';
 
 const FOCUSABLE_SELECTOR =
@@ -245,11 +246,14 @@ const LightboxStage = ({
         t={t}
       />
     ) : (
-      <img
+      <SmoothImage
         key={`${fileId}-${retryCount}`}
         src={filesAPI.getFileUrl(fileId)}
         alt={active.originalName || t('media.imageAttachment')}
+        loading="eager"
         onError={() => onImageError(fileId)}
+        wrapperClassName="inline-flex max-h-[70vh] max-w-full items-center justify-center rounded-sm"
+        placeholderClassName="min-h-56 min-w-[min(70vw,24rem)]"
         className="max-h-[70vh] max-w-full rounded-sm object-contain"
       />
     )}
@@ -341,8 +345,8 @@ const TilePreviewBody = ({
 }) => {
   if (!sessionReady) {
     return (
-      <div className="flex h-40 animate-pulse items-center justify-center bg-recessed text-ink-muted">
-        <ImageIcon size={26} aria-hidden="true" />
+      <div className="skeleton-shimmer flex h-40 items-center justify-center text-ink-muted">
+        <ImageIcon size={26} aria-hidden="true" className="relative z-10" />
       </div>
     );
   }
@@ -355,13 +359,14 @@ const TilePreviewBody = ({
       {isFailed ? (
         <ImageErrorFallback label={t('media.imageLoadFailed')} />
       ) : (
-        <img
+        <SmoothImage
           key={`${imgId}-${retryCount}`}
           src={filesAPI.getFileUrl(imgId)}
           alt={img.originalName || t('media.imageAttachment')}
           loading="lazy"
           onError={() => onImageError(imgId)}
-          className="h-40 w-full object-cover transition-transform duration-200 hover:scale-[1.02]"
+          wrapperClassName="h-40 w-full"
+          className="h-40 w-full object-cover transition-[transform,opacity] duration-300 hover:scale-[1.02]"
         />
       )}
     </button>

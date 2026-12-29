@@ -3,6 +3,7 @@
  */
 import { flushSync } from 'react-dom';
 import { canAuthorCourses, isAdminOrSuper } from '@/utils/roleUtils';
+import { prefersReducedMotion } from '@/utils/motion';
 
 const EMPTY_NAV_PERMISSIONS = { canCreateCourse: false, canAccessAdmin: false };
 
@@ -13,7 +14,7 @@ const silencePromise = (promise) => {
 const canUseSheetTransition = () => {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
   if (!document.startViewTransition) return false;
-  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  return !prefersReducedMotion();
 };
 
 /**

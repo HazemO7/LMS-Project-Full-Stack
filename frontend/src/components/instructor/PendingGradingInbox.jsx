@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle, Funnel } from '@phosphor-icons/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Pagination } from '../ui/Pagination';
@@ -313,11 +314,12 @@ export const PendingGradingInbox = ({
               <Funnel size={14} weight="duotone" aria-hidden="true" className="text-ink-muted" />
               <span>{t('instructor.inboxCourseFilterLabel')}</span>
             </label>
-            <select
+            <Select
+              size="sm"
               id="studio-inbox-course-filter"
               value={courseFilter}
               onChange={(e) => onCourseFilterChange(e.target.value)}
-              className="min-h-11 w-full rounded-sm border border-strong bg-surface py-1.5 ps-3 pe-8 text-xs font-medium text-ink transition-colors focus-visible:border-cobalt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/20 sm:w-auto sm:max-w-[16rem] sm:min-h-9"
+              className="ps-3 pe-8 font-medium sm:w-auto sm:max-w-[16rem]"
             >
               <option value="">{t('instructor.inboxAllCourses')}</option>
               {courseOptions.map((opt) => (
@@ -325,7 +327,7 @@ export const PendingGradingInbox = ({
                   {opt.title}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 

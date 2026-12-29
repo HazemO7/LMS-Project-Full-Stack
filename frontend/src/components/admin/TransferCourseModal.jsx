@@ -7,6 +7,7 @@ import { Modal } from '../ui/Modal';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { adminAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -58,12 +59,11 @@ const OwnerSelectField = ({
       <Label htmlFor="transfer-instructor-select" className="mb-1.5">
         {t('admin.selectNewOwner')}
       </Label>
-      <select
+      <Select
         id="transfer-instructor-select"
         disabled={disabled}
         value={selectedId}
         onChange={(e) => onSelect(e.target.value)}
-        className="min-h-11 w-full rounded-sm border border-strong bg-surface px-3.5 py-2 text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25 disabled:cursor-not-allowed disabled:bg-recessed disabled:opacity-60"
       >
         <option value="">{t('admin.chooseOwnerPlaceholder')}</option>
         {instructors.map((inst) => {
@@ -75,7 +75,7 @@ const OwnerSelectField = ({
             </option>
           );
         })}
-      </select>
+      </Select>
       {staffLoading && <p className="mt-1.5 text-xs text-ink-muted">{t('common.loading')}</p>}
       {showEmptyNotice && <p className="mt-1.5 text-xs text-ink-muted">{t('admin.noOtherOwners')}</p>}
     </div>

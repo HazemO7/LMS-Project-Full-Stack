@@ -1,5 +1,5 @@
 /**
- * @file Sticky architectural navigation bar built on Folded Sheet tokens,
+ * @file Sticky architectural navigation bar built on Refined Academic Cobalt tokens,
  * Radix DropdownMenu (reducing staff header clutter), Tooltip, and RTL-aware Sheet drawer.
  */
 import React, { useState } from 'react';
@@ -20,6 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
 import { cn } from '@/lib/utils';
+import { getPrefetchProps } from '@/routes/routeLoaders';
 import { BrandMark } from './BrandMark';
 import { CommandSearchModal, NavbarSearchTrigger } from './CommandSearchModal';
 import { getInitials, getNavPermissions, runSheetTransition } from './navbarHelpers';
@@ -92,10 +93,10 @@ const PublicLinks = ({ mobile = false, onNavigate, t }) => {
       <NavLink to="/courses" className={linkCls} onClick={onNavigate}>
         {t('nav.courses')}
       </NavLink>
-      <NavLink to="/about" className={linkCls} onClick={onNavigate}>
+      <NavLink to="/about" className={linkCls} onClick={onNavigate} {...getPrefetchProps('/about')}>
         {t('nav.about')}
       </NavLink>
-      <NavLink to="/contact" className={linkCls} onClick={onNavigate}>
+      <NavLink to="/contact" className={linkCls} onClick={onNavigate} {...getPrefetchProps('/contact')}>
         {t('nav.contact')}
       </NavLink>
     </>
@@ -124,7 +125,7 @@ const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/profile">
+          <Link to="/profile" {...getPrefetchProps('/profile')}>
             <UserCircle size={16} weight="duotone" aria-hidden="true" />
             {t('nav.profile')}
           </Link>
@@ -132,13 +133,13 @@ const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
         {permissions.canCreateCourse && (
           <>
             <DropdownMenuItem asChild>
-              <Link to="/instructor">
+              <Link to="/instructor" {...getPrefetchProps('/instructor')}>
                 <ChalkboardTeacher size={16} weight="duotone" aria-hidden="true" />
                 {t('nav.instructorStudio')}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link to="/course/new">
+              <Link to="/course/new" {...getPrefetchProps('/course/new')}>
                 <Plus size={16} weight="bold" aria-hidden="true" />
                 {t('nav.createCourse')}
               </Link>
@@ -147,7 +148,7 @@ const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
         )}
         {permissions.canAccessAdmin && (
           <DropdownMenuItem asChild>
-            <Link to="/admin">
+            <Link to="/admin" {...getPrefetchProps('/admin')}>
               <ShieldCheck size={16} weight="duotone" aria-hidden="true" />
               {t('nav.adminConsole')}
             </Link>
@@ -231,6 +232,7 @@ const DesktopUtilityControls = ({
       <div className="flex items-center gap-2">
         <NavLink
           to="/login"
+          {...getPrefetchProps('/login')}
           className={({ isActive }) =>
             cn(
               'inline-flex min-h-10 items-center whitespace-nowrap rounded-xs px-3 py-2 text-sm font-medium transition-colors',
@@ -244,7 +246,7 @@ const DesktopUtilityControls = ({
           {t('nav.signIn')}
         </NavLink>
         <Button asChild size="sm" className="min-h-10 px-4">
-          <Link to="/register">{t('nav.createAccount')}</Link>
+          <Link to="/register" {...getPrefetchProps('/register')}>{t('nav.createAccount')}</Link>
         </Button>
       </div>
     ) : (
@@ -259,15 +261,93 @@ const DesktopUtilityControls = ({
   </div>
 );
 
+const TabletUtilityCapsule = ({
+  langLabel,
+  langAriaLabel,
+  themeAriaLabel,
+  isDark,
+  onLanguageToggle,
+  onThemeToggle,
+}) => (
+  <div className="hidden items-center rounded-sm border border-mountain bg-recessed/70 p-0.5 sm:inline-flex">
+    <button
+      type="button"
+      onClick={onLanguageToggle}
+      title={langAriaLabel}
+      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xs px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-valley-ink"
+    >
+      <Globe size={15} weight="duotone" aria-hidden="true" className="text-ink-secondary" />
+      <span>{langLabel}</span>
+      <span className="sr-only"> — {langAriaLabel}</span>
+    </button>
+
+    <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-mountain" />
+
+    <button
+      type="button"
+      onClick={onThemeToggle}
+      aria-label={themeAriaLabel}
+      aria-pressed={isDark}
+      title={themeAriaLabel}
+      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xs text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-valley-ink"
+    >
+      {isDark ? (
+        <Sun size={16} weight="duotone" aria-hidden="true" />
+      ) : (
+        <Moon size={16} weight="duotone" aria-hidden="true" />
+      )}
+    </button>
+  </div>
+);
+
+const MobileDrawerPreferences = ({
+  isDark,
+  themeAriaLabel,
+  langAriaLabel,
+  onThemeToggle,
+  onLanguageToggle,
+  t,
+}) => (
+  <div className="border-t border-mountain pt-4">
+    <p className="mb-2.5 text-xs font-semibold text-ink-muted">{t('nav.preferences')}</p>
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        onClick={onThemeToggle}
+        aria-label={themeAriaLabel}
+        aria-pressed={isDark}
+        className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm border border-mountain bg-recessed/60 px-3 text-xs font-semibold text-ink transition-colors hover:border-strong hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
+      >
+        {isDark ? (
+          <Sun size={16} weight="duotone" aria-hidden="true" />
+        ) : (
+          <Moon size={16} weight="duotone" aria-hidden="true" />
+        )}
+        <span>{isDark ? t('nav.themeLightShort') : t('nav.themeDarkShort')}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onLanguageToggle}
+        aria-label={langAriaLabel}
+        className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm border border-mountain bg-recessed/60 px-3 text-xs font-semibold text-ink transition-colors hover:border-strong hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
+      >
+        <Globe size={16} weight="duotone" aria-hidden="true" />
+        <span>{t('nav.switchLangLabel')}</span>
+      </button>
+    </div>
+  </div>
+);
+
 const MobileDrawerFooter = ({ userToken, currentUser, roleLabel, onClose, onLogout, t }) => (
   <div className="border-t border-mountain pt-4">
     {!userToken ? (
       <div className="grid grid-cols-2 gap-2">
         <Button asChild variant="outline">
-          <Link to="/login" onClick={onClose}>{t('nav.signIn')}</Link>
+          <Link to="/login" onClick={onClose} {...getPrefetchProps('/login')}>{t('nav.signIn')}</Link>
         </Button>
         <Button asChild>
-          <Link to="/register" onClick={onClose}>{t('nav.createAccount')}</Link>
+          <Link to="/register" onClick={onClose} {...getPrefetchProps('/register')}>{t('nav.createAccount')}</Link>
         </Button>
       </div>
     ) : (
@@ -275,6 +355,7 @@ const MobileDrawerFooter = ({ userToken, currentUser, roleLabel, onClose, onLogo
         <Link
           to="/profile"
           onClick={onClose}
+          {...getPrefetchProps('/profile')}
           className="flex min-h-11 items-center justify-between gap-2 rounded-sm border border-mountain bg-recessed/70 px-3 py-2 text-sm font-medium text-ink"
         >
           <span className="inline-flex min-w-0 items-center gap-2.5">
@@ -316,39 +397,24 @@ const MobileControlsDrawer = ({
   onLogout,
   t,
 }) => (
-  <div className="flex items-center gap-1.5 lg:hidden">
+  <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
     <NavbarSearchTrigger compact onOpen={onOpenSearch} t={t} />
 
-    <button
-      type="button"
-      onClick={onThemeToggle}
-      aria-label={themeAriaLabel}
-      aria-pressed={isDark}
-      className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm border border-strong bg-surface text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
-    >
-      {isDark ? (
-        <Sun size={18} weight="duotone" aria-hidden="true" />
-      ) : (
-        <Moon size={18} weight="duotone" aria-hidden="true" />
-      )}
-    </button>
-
-    <button
-      type="button"
-      onClick={onLanguageToggle}
-      className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-sm border border-strong bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
-    >
-      <Globe size={16} weight="duotone" aria-hidden="true" />
-      <span>{langLabel}</span>
-      <span className="sr-only"> — {langAriaLabel}</span>
-    </button>
+    <TabletUtilityCapsule
+      langLabel={langLabel}
+      langAriaLabel={langAriaLabel}
+      themeAriaLabel={themeAriaLabel}
+      isDark={isDark}
+      onLanguageToggle={onLanguageToggle}
+      onThemeToggle={onThemeToggle}
+    />
 
     <Sheet open={mobileOpen} onOpenChange={onOpenChange}>
       <SheetTrigger asChild>
         <button
           type="button"
           aria-label={mobileOpen ? t('nav.closeMenu') : t('nav.openMenu')}
-          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm border border-strong bg-surface text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
+          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-strong bg-surface text-ink shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink sm:h-10 sm:w-10"
         >
           <List size={20} aria-hidden="true" />
         </button>
@@ -356,7 +422,7 @@ const MobileControlsDrawer = ({
       <SheetContent
         side={isRtl ? 'start' : 'end'}
         closeLabel={t('nav.closeMenu')}
-        className="justify-between"
+        className="justify-between overflow-y-auto"
       >
         <div className="space-y-5">
           <SheetHeader>
@@ -369,23 +435,32 @@ const MobileControlsDrawer = ({
             <PublicLinks mobile onNavigate={onClose} t={t} />
             {permissions.canCreateCourse && (
               <>
-                <NavLink to="/instructor" className={mobileLinkClass} onClick={onClose}>
+                <NavLink to="/instructor" className={mobileLinkClass} onClick={onClose} {...getPrefetchProps('/instructor')}>
                   <ChalkboardTeacher size={18} weight="duotone" aria-hidden="true" />
                   {t('nav.instructorStudio')}
                 </NavLink>
-                <NavLink to="/course/new" className={mobileLinkClass} onClick={onClose}>
+                <NavLink to="/course/new" className={mobileLinkClass} onClick={onClose} {...getPrefetchProps('/course/new')}>
                   <Plus size={18} weight="bold" aria-hidden="true" />
                   {t('nav.createCourse')}
                 </NavLink>
               </>
             )}
             {permissions.canAccessAdmin && (
-              <NavLink to="/admin" className={mobileLinkClass} onClick={onClose}>
+              <NavLink to="/admin" className={mobileLinkClass} onClick={onClose} {...getPrefetchProps('/admin')}>
                 <ShieldCheck size={18} weight="duotone" aria-hidden="true" />
                 {t('nav.adminConsole')}
               </NavLink>
             )}
           </nav>
+
+          <MobileDrawerPreferences
+            isDark={isDark}
+            themeAriaLabel={themeAriaLabel}
+            langAriaLabel={langAriaLabel}
+            onThemeToggle={onThemeToggle}
+            onLanguageToggle={onLanguageToggle}
+            t={t}
+          />
         </div>
 
         <MobileDrawerFooter
@@ -428,15 +503,15 @@ export const Navbar = () => {
 
   return (
     <TooltipProvider delayDuration={200}>
-      <header className="sticky top-0 z-40 h-16 overflow-x-clip border-b border-mountain bg-surface/95 shadow-[0_1px_3px_rgba(15,23,42,0.04)] backdrop-blur-sm lg:h-[72px]">
-        <div className="relative z-10 mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-6 lg:gap-10">
+      <header className="sticky top-0 z-40 h-14 overflow-x-clip border-b border-mountain bg-surface/95 shadow-[0_1px_3px_rgba(15,23,42,0.04)] backdrop-blur-sm sm:h-16 lg:h-[72px]">
+        <div className="relative z-10 mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-3.5 sm:gap-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-6 lg:gap-10">
             <Link
               to="/"
               onClick={closeMobile}
               className="shrink-0 rounded-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-valley-ink"
             >
-              <BrandMark />
+              <BrandMark className="[&_svg]:h-[26px] [&_svg]:w-[26px] [&_span]:text-lg sm:[&_svg]:h-[30px] sm:[&_svg]:w-[30px] sm:[&_span]:text-xl" />
             </Link>
 
             <nav className="hidden items-center gap-1 lg:flex" aria-label={t('nav.mainAria')}>

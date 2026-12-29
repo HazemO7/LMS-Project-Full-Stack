@@ -117,11 +117,11 @@ const LessonHeaderBar = ({ activeEntry, canManage, onEditLesson, onDeleteLesson,
       <Badge variant="cobalt" dir="auto">
         {activeEntry.moduleTitle}
       </Badge>
-      <h2 dir="auto" className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right">
+      <h2 dir="auto" className="mt-2 text-start font-display text-2xl font-bold tracking-tight text-ink">
         {activeEntry.lesson.title}
       </h2>
       {activeEntry.lesson.description && (
-        <p dir="auto" className="mt-1.5 text-sm text-ink-secondary ltr:text-left rtl:text-right">
+        <p dir="auto" className="mt-1.5 text-start text-sm text-ink-secondary">
           {activeEntry.lesson.description}
         </p>
       )}
@@ -161,7 +161,7 @@ const CompletionToggleButton = ({ completed, celebrating, markingComplete, onCli
   const burstClass = celebrating ? 'completion-celebrate' : '';
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
       {celebrating && (
         <span
           role="status"
@@ -178,7 +178,7 @@ const CompletionToggleButton = ({ completed, celebrating, markingComplete, onCli
         aria-pressed={completed}
         disabled={markingComplete}
         onClick={onClick}
-        className={`${baseClass} ${burstClass}`.trim()}
+        className={`w-full justify-center sm:w-auto ${baseClass} ${burstClass}`.trim()}
       >
         {completed ? (
           <>
@@ -207,7 +207,7 @@ const LessonNavigationBar = ({
   onToggleComplete,
   t,
 }) => (
-  <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-8 flex flex-col-reverse gap-3 border-t border-mountain bg-surface/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur-sm sm:static sm:mx-0 sm:mb-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:bg-transparent sm:px-0 sm:pt-6 sm:pb-0 sm:shadow-none sm:backdrop-blur-none">
+  <div className="sticky bottom-0 z-30 -mx-4 -mb-4 mt-8 flex flex-col-reverse gap-3 border-t border-mountain bg-surface/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur-sm sm:static sm:mx-0 sm:mb-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:bg-transparent sm:px-0 sm:pt-6 sm:pb-0 sm:shadow-none sm:backdrop-blur-none">
     <div className="flex items-center gap-2">
       <Button
         type="button"
@@ -293,7 +293,7 @@ export const CourseLessonPanel = ({
       {activeEntry && (
         <LessonReadingProgress targetRef={panelRef} lessonKey={lessonId} t={t} />
       )}
-      <div className="p-6 sm:p-8">
+      <div className="p-4 sm:p-6 lg:p-8">
         {!activeEntry ? (
           <LessonEmptySelection modulesEmpty={modulesEmpty} t={t} />
         ) : (

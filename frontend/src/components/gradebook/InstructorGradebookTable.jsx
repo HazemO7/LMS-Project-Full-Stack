@@ -19,6 +19,7 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { Select } from '../ui/select';
 import { Pagination } from '../ui/Pagination';
 import { Progress } from '../ui/progress';
 import { Skeleton } from '../ui/skeleton';
@@ -46,7 +47,7 @@ const getStudentName = (student, t) =>
   student?.name ? student.name : t('grading.unknownStudent');
 
 const SearchControl = ({ searchInput, onSearchChange, onClearSearch, t }) => (
-  <div className="min-w-[220px] flex-1 sm:max-w-sm">
+  <div className="w-full min-w-0 flex-1 sm:min-w-[220px] sm:max-w-sm">
     <Label htmlFor="gradebook-search-input" className="mb-1 text-start text-xs font-semibold text-ink-secondary">
       {t('gradebook.searchLabel')}
     </Label>
@@ -80,27 +81,28 @@ const SearchControl = ({ searchInput, onSearchChange, onClearSearch, t }) => (
 );
 
 const SortControl = ({ sort, onSortChange, t }) => (
-  <div>
+  <div className="w-full sm:w-auto">
     <Label htmlFor="gradebook-sort-select" className="mb-1 text-start text-xs font-semibold text-ink-secondary">
       {t('gradebook.sortLabel')}
     </Label>
-    <select
+    <Select
+      size="sm"
       id="gradebook-sort-select"
       value={sort}
       onChange={(e) => onSortChange(e.target.value)}
-      className="min-h-11 rounded-sm border border-strong bg-surface py-2 ps-3 pe-8 text-xs font-semibold text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25"
+      className="ps-3 pe-8 sm:w-auto"
     >
       {GRADEBOOK_SORT_OPTIONS.map((option) => (
         <option key={option} value={option}>
           {t(SORT_LABEL_KEYS[option])}
         </option>
       ))}
-    </select>
+    </Select>
   </div>
 );
 
 const GradebookToolbar = ({ gradebook, courseTitle, t }) => (
-  <div className="flex flex-wrap items-end justify-between gap-3">
+  <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
     <SearchControl
       searchInput={gradebook.searchInput}
       onSearchChange={gradebook.setSearchInput}
@@ -246,8 +248,8 @@ const AssessmentColumnHeader = ({ item, typeLabel, typeVariant, maxPoints }) => 
 const StudentStickyCell = ({ student, t }) => {
   const studentName = getStudentName(student, t);
   return (
-    <td className="sticky start-0 z-10 min-w-[220px] max-w-[260px] border-e border-mountain bg-surface px-4 py-3 text-start align-top transition-colors group-hover:bg-elevated">
-      <div className="max-w-[228px]">
+    <td className="sticky start-0 z-10 min-w-[140px] max-w-[165px] border-e border-mountain bg-surface px-3 py-3 text-start align-top transition-colors group-hover:bg-elevated sm:min-w-[220px] sm:max-w-[260px] sm:px-4">
+      <div className="max-w-[140px] sm:max-w-[228px]">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
             dir="auto"
@@ -391,7 +393,7 @@ const GradebookMatrixTable = ({ data, lang, t }) => {
       <table className="w-full min-w-max border-collapse text-start text-sm text-ink">
         <thead className="border-b border-mountain bg-recessed/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
           <tr>
-            <th className="sticky start-0 z-20 min-w-[220px] max-w-[260px] border-e border-mountain bg-recessed px-4 py-3 text-start align-bottom">
+            <th className="sticky start-0 z-20 min-w-[140px] max-w-[165px] border-e border-mountain bg-recessed px-3 py-3 text-start align-bottom sm:min-w-[220px] sm:max-w-[260px] sm:px-4">
               {t('gradebook.colStudent')}
             </th>
             <th className="whitespace-nowrap px-3 py-3 text-start align-bottom">

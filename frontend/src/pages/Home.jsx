@@ -1,7 +1,7 @@
 /**
  * @file Home landing page for route `/` (public access).
  * Refined Academic Cobalt visual system:
- *  1. Airy architectural hero + light-framed interactive Course Player preview + 3 spec cards
+ *  1. Airy architectural hero + auto-sliding HeroShowcaseCarousel + 3 spec cards
  *  2. Published courses elevated 3-column card grid + instant public Syllabus Overview drawer
  *  3. Role Architecture band (Radix Tabs: Learner Flow / Instructor Studio)
  *  4. Grounded capabilities FAQ (separated elevated details/summary cards)
@@ -74,13 +74,13 @@ const HeroSpecStrip = ({ t }) => {
   ];
 
   return (
-    <dl className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3 lg:mt-10">
+    <dl className="mt-6 grid grid-cols-1 gap-3 sm:mt-8 sm:grid-cols-3 sm:gap-4 lg:mt-10">
       {specs.map((spec) => {
         const Icon = spec.icon;
         return (
           <div
             key={spec.label}
-            className="relative flex items-center gap-3.5 overflow-hidden rounded-md border border-mountain bg-surface px-5 py-4 shadow-[var(--shadow-sheet-sm)]"
+            className="relative flex items-center gap-3.5 overflow-hidden rounded-md border border-mountain bg-surface px-4 py-3.5 shadow-[var(--shadow-sheet-sm)] sm:px-5 sm:py-4"
           >
             <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${spec.barClass}`} />
             <span
@@ -101,7 +101,7 @@ const HeroSpecStrip = ({ t }) => {
 
 const HeroSection = ({ userToken, courseCount, isRtl, formatCount, t }) => (
   <section className="border-b border-mountain bg-gradient-to-b from-[#EBF2FF]/90 via-[#F4F7FC] to-canvas dark:from-[#0E1B36] dark:via-[#0D162B] dark:to-canvas">
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8 lg:py-14">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8 lg:py-14">
       <HeroShowcaseCarousel
         userToken={userToken}
         courseCount={courseCount}
@@ -145,7 +145,7 @@ const RoleWorkflowCards = ({ rows, ctaTo, ctaLabel }) => (
       );
     })}
     <div className="pt-1 lg:hidden">
-      <Button asChild variant="default">
+      <Button asChild variant="default" className="w-full justify-center sm:w-auto">
         <Link to={ctaTo}>{ctaLabel}</Link>
       </Button>
     </div>
@@ -175,7 +175,7 @@ const RoleArchitectureSection = ({ userToken, currentUser, t }) => {
 
   return (
     <section className="border-y border-mountain bg-recessed/55">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
         <Tabs
           value={roleTab}
           onValueChange={setRoleTab}
@@ -189,11 +189,11 @@ const RoleArchitectureSection = ({ userToken, currentUser, t }) => {
               {t('home.rolesSubtitle')}
             </p>
             <TabsList className="mt-6 grid w-full grid-cols-2 border border-mountain bg-surface p-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <TabsTrigger value="learner" className="cursor-pointer gap-1.5">
+              <TabsTrigger value="learner" className="cursor-pointer gap-1.5 px-2 text-xs sm:px-3 sm:text-sm">
                 <ClipboardText size={16} weight="duotone" aria-hidden="true" />
                 {t('home.roleLearnerTab')}
               </TabsTrigger>
-              <TabsTrigger value="instructor" className="cursor-pointer gap-1.5">
+              <TabsTrigger value="instructor" className="cursor-pointer gap-1.5 px-2 text-xs sm:px-3 sm:text-sm">
                 <ChalkboardTeacher size={16} weight="duotone" aria-hidden="true" />
                 {t('home.roleInstructorTab')}
               </TabsTrigger>
@@ -232,7 +232,7 @@ const FaqSection = ({ t }) => {
   ];
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
+    <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
       <div className="grid gap-8 lg:grid-cols-12 lg:gap-10">
         <div className="lg:col-span-4">
           <h2 className="font-display text-2xl font-bold text-ink text-balance sm:text-3xl">
@@ -247,7 +247,7 @@ const FaqSection = ({ t }) => {
           {items.map((item) => (
             <details
               key={item.q}
-              className="group rounded-md border border-mountain bg-surface px-5 shadow-[var(--shadow-sheet-sm)] sm:px-6"
+              className="group rounded-md border border-mountain bg-surface px-4 shadow-[var(--shadow-sheet-sm)] sm:px-6"
             >
               <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:text-base dark:focus-visible:outline-cobalt-ink [&::-webkit-details-marker]:hidden">
                 <span>{item.q}</span>
@@ -273,8 +273,8 @@ const ClosingBand = ({ userToken, t }) => {
   const secondaryLabel = userToken ? t('home.viewAccount') : t('home.createStudent');
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pb-14 sm:px-6 lg:px-8 lg:pb-16">
-      <div className="cobalt-stage flex flex-col items-start justify-between gap-6 rounded-lg px-6 py-10 shadow-[var(--shadow-sheet-md)] sm:px-10 sm:py-12 md:flex-row md:items-center">
+    <section className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 sm:pb-14 lg:px-8 lg:pb-16">
+      <div className="cobalt-stage flex flex-col items-start justify-between gap-6 rounded-lg px-5 py-8 shadow-[var(--shadow-sheet-md)] sm:px-10 sm:py-12 md:flex-row md:items-center">
         <div className="max-w-xl">
           <h2 className="font-display text-2xl font-bold text-white text-balance sm:text-3xl">
             {t('home.closingTitle')}
@@ -284,8 +284,8 @@ const ClosingBand = ({ userToken, t }) => {
           </p>
         </div>
 
-        <div className="flex w-full shrink-0 flex-wrap items-center gap-3 md:w-auto">
-          <Button asChild variant="accent" size="lg" className="focus-visible:outline-white">
+        <div className="grid w-full shrink-0 grid-cols-1 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3 md:w-auto">
+          <Button asChild variant="accent" size="lg" className="w-full justify-center focus-visible:outline-white sm:w-auto">
             <Link to="/courses">
               {t('home.browseCourses')}
               <ArrowRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
@@ -295,7 +295,7 @@ const ClosingBand = ({ userToken, t }) => {
             asChild
             variant="outline"
             size="lg"
-            className="border-white/30 bg-white/15 text-white shadow-none hover:bg-white/25 hover:text-white focus-visible:outline-white"
+            className="w-full justify-center border-white/30 bg-white/15 text-white shadow-none hover:bg-white/25 hover:text-white focus-visible:outline-white sm:w-auto"
           >
             <Link to={secondaryTo}>{secondaryLabel}</Link>
           </Button>
@@ -315,7 +315,7 @@ const PublishedCoursesSection = ({
   onPreviewCourse,
   t,
 }) => (
-  <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+  <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h2 className="font-display text-2xl font-bold text-ink sm:text-3xl">
@@ -325,7 +325,7 @@ const PublishedCoursesSection = ({
           {t('home.publishedSubtitle')}
         </p>
       </div>
-      <Button asChild variant="outline">
+      <Button asChild variant="outline" className="w-full justify-center sm:w-auto">
         <Link to="/courses">
           {t('home.viewFullCatalog')}
           <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />

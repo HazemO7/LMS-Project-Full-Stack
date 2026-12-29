@@ -39,13 +39,13 @@ const ScopeToggle = ({ scope, onScopeChange, t }) => {
     <div
       role="group"
       aria-label={t('instructor.scopeAria')}
-      className="inline-flex rounded-sm border border-mountain bg-recessed p-1"
+      className="grid w-full grid-cols-2 rounded-sm border border-mountain bg-recessed p-1 sm:inline-flex sm:w-auto"
     >
       <button
         type="button"
         aria-pressed={scope === 'mine'}
         onClick={() => onScopeChange('mine')}
-        className={`inline-flex min-h-11 items-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${mineClass}`}
+        className={`inline-flex min-h-11 items-center justify-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${mineClass}`}
       >
         {t('instructor.scopeMine')}
       </button>
@@ -53,7 +53,7 @@ const ScopeToggle = ({ scope, onScopeChange, t }) => {
         type="button"
         aria-pressed={scope === 'all'}
         onClick={() => onScopeChange('all')}
-        className={`inline-flex min-h-11 items-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${allClass}`}
+        className={`inline-flex min-h-11 items-center justify-center rounded-xs px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-9 ${allClass}`}
       >
         {t('instructor.scopeAll')}
       </button>
@@ -97,7 +97,7 @@ const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, is
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-2.5">
           {canUseAllScope && (
             <ScopeToggle scope={scope} onScopeChange={onScopeChange} t={t} />
           )}
@@ -106,6 +106,7 @@ const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, is
             variant="outline"
             onClick={onRefresh}
             disabled={isRefreshing}
+            className="flex-1 justify-center sm:flex-initial"
           >
             <ArrowsClockwise
               size={16}
@@ -115,7 +116,7 @@ const StudioHeroHeader = ({ callerRole, canUseAllScope, scope, onScopeChange, is
             />
             {t('instructor.refreshBtn')}
           </Button>
-          <Button asChild variant="default">
+          <Button asChild variant="default" className="flex-1 justify-center sm:flex-initial">
             <Link to="/course/new">
               <Plus size={16} weight="bold" aria-hidden="true" />
               {t('nav.createCourse')}

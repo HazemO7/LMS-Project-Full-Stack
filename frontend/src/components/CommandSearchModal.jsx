@@ -94,7 +94,7 @@ export const NavbarSearchTrigger = ({ onOpen, compact = false, t }) => {
         type="button"
         onClick={onOpen}
         aria-label={t('search.triggerAria')}
-        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-sm border border-strong bg-surface text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
+        className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-strong bg-recessed/60 text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-valley-ink sm:h-10 sm:w-10"
       >
         <MagnifyingGlass size={18} aria-hidden="true" />
       </button>
@@ -250,7 +250,7 @@ const CommandActionSection = ({ actions, offset, activeIndex, onHover, onSelect,
 };
 
 const CommandFooterBar = ({ t }) => (
-  <div className="flex flex-wrap items-center gap-4 border-t border-mountain bg-recessed/60 px-4 py-2 text-[11px] text-ink-muted">
+  <div className="hidden flex-wrap items-center gap-4 border-t border-mountain bg-recessed/60 px-4 py-2 text-[11px] text-ink-muted sm:flex">
     <span className="inline-flex items-center gap-1.5">
       <kbd dir="ltr" className="rounded-xs border border-mountain bg-surface px-1 py-0.5 font-mono text-[10px]">↑↓</kbd>
       {t('search.hintNavigate')}
@@ -343,7 +343,7 @@ export const CommandSearchModal = ({
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent
         showClose={false}
-        className="top-[14%] max-w-xl translate-y-0 gap-0 p-0"
+        className="top-[8%] max-w-xl translate-y-0 gap-0 p-0 sm:top-[14%]"
       >
         <DialogTitle className="sr-only">{t('search.dialogTitle')}</DialogTitle>
         <DialogDescription className="sr-only">{t('search.dialogDescription')}</DialogDescription>

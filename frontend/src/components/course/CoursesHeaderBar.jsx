@@ -5,9 +5,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { MagnifyingGlass, Plus, X } from '@phosphor-icons/react';
+import { useLanguage } from '../../context/LanguageContext';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { Select } from '../ui/select';
 import { resolveTabFromKey } from './catalogHelpers';
 
 const CoursesSearchForm = ({ searchInput, searchQuery, onInputChange, onSubmit, onClear, t }) => (
@@ -84,13 +86,12 @@ export const CoursesHeader = ({
 
   return (
     <section className="border-b border-mountain bg-surface">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-9 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="min-w-0">
-            <div className="mb-2 flex flex-wrap items-center gap-2 font-mono-tabular text-xs text-ink-muted">
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-medium text-ink-muted">
               <span className="h-1.5 w-1.5 rounded-full bg-cobalt" aria-hidden="true" />
-              <span dir="ltr">{t(wayfindingKey)}</span>
-              {summaryText && <span dir="auto">// {summaryText}</span>}
+              <span>{t(wayfindingKey)}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
@@ -118,7 +119,7 @@ export const CoursesHeader = ({
             )}
 
             {canCreate && (
-              <Button asChild variant="default" className="shrink-0">
+              <Button asChild variant="default" className="w-full shrink-0 justify-center sm:w-auto">
                 <Link to="/course/new">
                   <Plus size={16} weight="bold" aria-hidden="true" />
                   {t('nav.createCourse')}
@@ -133,9 +134,9 @@ export const CoursesHeader = ({
 };
 
 const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
+  const { isRtl } = useLanguage();
   const handleTabKeyDown = (e) => {
     // Match roving keyboard navigation to the rendered RTL or LTR tab order.
-    const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
     const targetTab = resolveTabFromKey(e.key, activeTab, isRtl);
     if (!targetTab) return;
     e.preventDefault();
@@ -155,7 +156,7 @@ const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
       role="tablist"
       aria-label={t('courses.viewsAria')}
       onKeyDown={handleTabKeyDown}
-      className="inline-flex rounded-sm border border-mountain bg-recessed p-1"
+      className="grid w-full grid-cols-2 rounded-sm border border-mountain bg-recessed p-1 sm:inline-flex sm:w-auto"
     >
       <button
         id="tab-all"
@@ -164,7 +165,7 @@ const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
         aria-selected={activeTab === 'all'}
         aria-controls="courses-tabpanel"
         onClick={() => onTabChange('all')}
-        className={tabClass(activeTab === 'all')}
+        className={`inline-flex items-center justify-center ${tabClass(activeTab === 'all')}`}
       >
         {t('courses.tabAll')}
       </button>
@@ -175,7 +176,7 @@ const StudentTabButtons = ({ activeTab, enrolledCount, onTabChange, t }) => {
         aria-selected={activeTab === 'enrolled'}
         aria-controls="courses-tabpanel"
         onClick={() => onTabChange('enrolled')}
-        className={`inline-flex items-center gap-1.5 ${tabClass(activeTab === 'enrolled')}`}
+        className={`inline-flex items-center justify-center gap-1.5 ${tabClass(activeTab === 'enrolled')}`}
       >
         {t('courses.tabEnrolled')}
         <Badge
@@ -212,30 +213,29 @@ export const CoursesTabsBar = ({
   showSort = false,
   t,
 }) => (
-  <div className="flex flex-wrap items-center justify-between gap-4">
-    {isStudent ? (
+  <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+    {isStudent && (
       <StudentTabButtons
         activeTab={activeTab}
         enrolledCount={enrolledCount}
         onTabChange={onTabChange}
         t={t}
       />
-    ) : (
-      <div />
     )}
 
-    <div className="flex flex-wrap items-center gap-2.5">
+    <div className={`flex flex-wrap items-center gap-2.5 ${isStudent ? '' : 'sm:ms-auto'}`}>
       {showSort && onSortChange && (
-        <select
+        <Select
+          size="sm"
           aria-label={t('courses.sortAria')}
           value={sortBy}
           onChange={(e) => onSortChange(e.target.value)}
-          className="min-h-10 cursor-pointer rounded-sm border border-mountain bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-strong focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-9"
+          className="shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-recessed sm:w-auto"
         >
           <option value="default">{t('courses.sortDefault')}</option>
           <option value="most_modules">{t('courses.sortMostModules')}</option>
           <option value="title_asc">{t('courses.sortTitleAsc')}</option>
-        </select>
+        </Select>
       )}
 
       {summaryText && (

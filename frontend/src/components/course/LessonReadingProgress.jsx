@@ -46,7 +46,7 @@ export const LessonReadingProgress = ({ targetRef, lessonKey, t }) => {
       aria-valuenow={pct}
       aria-valuemin={0}
       aria-valuemax={100}
-      className="sticky top-16 z-20 h-1 w-full overflow-hidden rounded-t-md bg-recessed/85 lg:top-[72px]"
+      className="sticky top-14 z-20 h-1 w-full overflow-hidden rounded-t-md bg-recessed/85 sm:top-16 lg:top-[72px]"
     >
       <div
         className="h-full bg-gradient-to-r from-cobalt via-indigo to-success-fill transition-[width] duration-150 ease-out rtl:bg-gradient-to-l"

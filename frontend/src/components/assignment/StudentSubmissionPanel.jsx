@@ -74,7 +74,7 @@ const FeedbackQuoteBox = ({ feedback, title, dividerClass, titleClass, t }) => {
       <p className={`text-xs font-semibold ${titleClass}`}>
         {title || t('submission.instructorFeedbackLabel')}
       </p>
-      <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink ltr:text-left rtl:text-right">
+      <p dir="auto" className="mt-1 whitespace-pre-wrap text-start text-sm leading-relaxed text-ink">
         {feedback}
       </p>
     </div>
@@ -130,7 +130,7 @@ const ResubmitRequestedCard = ({ feedback, t }) => (
 const PreviousFeedbackCard = ({ feedback, t }) => (
   <div className="rounded-md border border-valley-line/60 bg-cobalt-soft/40 p-3.5 text-start dark:bg-cobalt-soft/30">
     <p className="text-xs font-semibold text-cobalt-ink">{t('submission.previousFeedbackLabel')}</p>
-    <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink ltr:text-left rtl:text-right">
+    <p dir="auto" className="mt-1 whitespace-pre-wrap text-start text-sm leading-relaxed text-ink">
       {feedback}
     </p>
   </div>

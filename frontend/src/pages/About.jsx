@@ -36,7 +36,7 @@ export const About = () => {
     <div className="bg-canvas text-ink">
       {/* Airy architectural split hero + light-framed Getting Started card */}
       <section className="border-b border-mountain bg-surface">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-16">
+        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:gap-10 sm:px-6 sm:py-12 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-16">
           <div className="lg:col-span-7">
             <h1 className="font-display text-3xl font-bold text-ink text-balance sm:text-4xl ltr:tracking-[-0.02em] ltr:leading-[1.12] rtl:leading-[1.3]">
               {t('about.title')}
@@ -48,14 +48,14 @@ export const About = () => {
               {t('about.p2')}
             </p>
 
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild variant="default" size="lg">
+            <div className="mt-6 grid grid-cols-1 gap-2.5 sm:mt-8 sm:flex sm:flex-wrap sm:gap-3">
+              <Button asChild variant="default" size="lg" className="w-full justify-center sm:w-auto">
                 <Link to="/courses">
                   {t('about.browse')}
                   <ArrowRight size={16} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="lg">
+              <Button asChild variant="outline" size="lg" className="w-full justify-center sm:w-auto">
                 <Link to="/contact">{t('about.contact')}</Link>
               </Button>
             </div>
@@ -63,7 +63,7 @@ export const About = () => {
 
           <div className="lg:col-span-5">
             <div className="architectural-frame rounded-lg border border-mountain p-3 shadow-[var(--shadow-sheet-md)]">
-              <aside className="rounded-md border border-mountain bg-surface p-6 text-ink shadow-[var(--shadow-sheet-sm)] sm:p-7">
+              <aside className="rounded-md border border-mountain bg-surface p-5 text-ink shadow-[var(--shadow-sheet-sm)] sm:p-7">
                 <h2 className="font-display text-lg font-bold text-ink">
                   {t('about.guideTitle')}
                 </h2>
@@ -91,14 +91,14 @@ export const About = () => {
       </section>
 
       {/* Horizontal Platform Architecture Specification Ledger */}
-      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         <div className="divide-y divide-mountain overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
           {architectureItems.map((item) => {
             const ItemIcon = item.icon;
             return (
               <div
                 key={item.title}
-                className="grid items-start gap-4 p-6 sm:px-8 sm:py-7 lg:grid-cols-12 lg:items-center lg:gap-8"
+                className="grid items-start gap-4 p-5 sm:px-8 sm:py-7 lg:grid-cols-12 lg:items-center lg:gap-8"
               >
                 <div className="flex items-center gap-4 lg:col-span-4">
                   <span

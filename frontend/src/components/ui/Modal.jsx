@@ -1,5 +1,5 @@
 /**
- * @file Accessible modal dialog wrapping Radix Dialog primitive for Folded Sheet UI.
+ * @file Accessible modal dialog wrapping Radix Dialog primitive for Refined Academic Cobalt UI.
  */
 import React from 'react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -32,7 +32,7 @@ export const Modal = ({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <div className="max-h-[calc(100vh-11rem)] overflow-y-auto px-6 py-5">
+        <div className="max-h-[calc(100vh-10rem)] overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {children}
         </div>
       </DialogContent>

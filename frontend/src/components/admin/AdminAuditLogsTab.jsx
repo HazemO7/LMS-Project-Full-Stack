@@ -4,6 +4,7 @@
 import React from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AdminPaginationBar } from './AdminPaginationBar';
 import { AUDIT_ACTIONS } from './adminConstants';
@@ -177,19 +178,20 @@ export const AdminAuditLogsTab = ({
   <div className="space-y-4">
     <div className="flex flex-col items-stretch justify-between gap-3 rounded-md border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)] sm:flex-row sm:flex-wrap sm:items-center">
       <p className="text-sm font-semibold text-ink">{t('admin.auditDesc')}</p>
-      <select
+      <Select
+        size="sm"
         id="admin-audit-action-filter"
         name="action"
         aria-label={t('admin.filterByAction')}
         value={actionFilter}
         onChange={(e) => onActionFilterChange(e.target.value)}
-        className="min-h-11 w-full rounded-sm border border-strong bg-surface px-3 py-2 text-xs font-semibold text-ink transition-colors focus-visible:border-cobalt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/20 sm:w-auto"
+        className="sm:w-auto"
       >
         <option value="all">{t('admin.allActions')}</option>
         {AUDIT_ACTIONS.map((action) => (
           <option key={action} value={action}>{action}</option>
         ))}
-      </select>
+      </Select>
     </div>
     <div className="overflow-hidden rounded-md border border-mountain bg-surface shadow-[var(--shadow-sheet-sm)]">
       <div className="hidden overflow-x-auto md:block" aria-busy={loading}>

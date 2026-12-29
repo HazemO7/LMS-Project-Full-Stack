@@ -5,6 +5,7 @@ import React from 'react';
 import { MagnifyingGlass, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AdminUserCard, AdminUserRow } from './AdminUserRow';
 import { AdminPaginationBar } from './AdminPaginationBar';
@@ -14,9 +15,6 @@ const STATUS_LABEL_KEY = {
   suspended: 'admin.statusSuspended',
   locked: 'admin.statusLocked',
 };
-
-const SELECT_CLASS =
-  'min-h-11 w-full rounded-sm border border-strong bg-surface px-3 py-2 text-sm text-ink transition-colors focus-visible:border-cobalt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/20 sm:w-auto';
 
 const ActiveUserFilterChips = ({ filters, t }) => {
   const chips = [];
@@ -79,33 +77,35 @@ const UsersFilterBar = ({ filters, t }) => (
           className="ps-9"
         />
       </div>
-      <select
+      <Select
+        size="sm"
         id="admin-users-role-filter"
         name="role"
         aria-label={t('admin.filterByRole')}
         value={filters.roleFilter}
         onChange={(e) => filters.onRoleFilterChange(e.target.value)}
-        className={SELECT_CLASS}
+        className="sm:w-auto"
       >
         <option value="all">{t('admin.allRoles')}</option>
         <option value="super_admin">{t('role.super_admin')}</option>
         <option value="admin">{t('role.admin')}</option>
         <option value="instructor">{t('role.instructor')}</option>
         <option value="student">{t('role.student')}</option>
-      </select>
-      <select
+      </Select>
+      <Select
+        size="sm"
         id="admin-users-status-filter"
         name="status"
         aria-label={t('admin.filterByStatus')}
         value={filters.statusFilter}
         onChange={(e) => filters.onStatusFilterChange(e.target.value)}
-        className={SELECT_CLASS}
+        className="sm:w-auto"
       >
         <option value="all">{t('admin.allStatuses')}</option>
         <option value="active">{t('admin.statusActive')}</option>
         <option value="suspended">{t('admin.statusSuspended')}</option>
         <option value="locked">{t('admin.statusLocked')}</option>
-      </select>
+      </Select>
       <Button type="submit" variant="secondary">
         {t('courses.searchBtn')}
       </Button>

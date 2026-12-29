@@ -97,14 +97,6 @@ export const Login = () => {
     clearLogoutMarker();
   }, []);
 
-  // Auto-dismiss transient errors, but keep lockout banners visible until the timer expires.
-  useEffect(() => {
-    if (error && !lockedUntil) {
-      const timer = setTimeout(() => setError(''), 6000);
-      return () => clearTimeout(timer);
-    }
-  }, [error, lockedUntil]);
-
   const onSubmit = async (data) => {
     setError('');
     setRemainingAttempts(null);

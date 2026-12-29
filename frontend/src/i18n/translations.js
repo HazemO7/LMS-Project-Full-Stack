@@ -45,6 +45,10 @@ export const TRANSLATIONS = {
     'nav.themeDarkAria': 'Switch to dark mode',
     'nav.themeLightAria': 'Switch to light mode',
     'nav.breadcrumbAria': 'Breadcrumb navigation',
+    'nav.preferences': 'Preferences',
+    'nav.themeDarkShort': 'Dark mode',
+    'nav.themeLightShort': 'Light mode',
+    'nav.switchLangLabel': 'العربية',
 
     // Roles
     'role.super_admin': 'Super Admin',
@@ -92,7 +96,6 @@ export const TRANSLATIONS = {
     'notFound.homeCta': 'Back to home',
 
     // Home
-    'home.heroTitle': 'Structured technical courses built for focused study.',
     'home.heroCarouselAria': 'Featured learning highlights',
     'home.heroPrevSlide': 'Previous slide',
     'home.heroNextSlide': 'Next slide',
@@ -136,8 +139,6 @@ export const TRANSLATIONS = {
     'home.heroSlide4TopValue': 'Authoring & CSV',
     'home.heroSlide4BottomLabel': 'Access control',
     'home.heroSlide4BottomValue': 'Student · Instructor · Admin',
-    'home.heroBody':
-      'Foundry organizes video lessons, PDFs, Markdown notes, quizzes, and assignments into ordered modules with synced progress and instructor authoring tools.',
     'home.browseCourses': 'Browse courses',
     'home.viewAccount': 'View my account',
     'home.createStudent': 'Create student account',
@@ -217,48 +218,8 @@ export const TRANSLATIONS = {
     'home.closingTitle': 'Start learning with a clear syllabus.',
     'home.closingBody':
       'Browse published courses or create a student account to save your progress across every module.',
-    'home.howTitle': 'How Foundry works',
-    'home.howSubtitle':
-      'Every course follows a clear hierarchy from enrollment to verified lesson completion.',
-    'home.step1Title': 'Explore the catalog and enroll',
-    'home.step1Body':
-      'Browse published courses openly, review course summaries, and enroll once signed in.',
-    'home.step2Title': 'Learn in a focused lesson workspace',
-    'home.step2Body':
-      'Navigate module by module with a persistent syllabus sidebar, dedicated video theater, and clean reading notes.',
-    'home.step3Title': 'Track completion across every module',
-    'home.step3Body':
-      'Mark individual lessons complete and monitor verified course progress percentages tied directly to your account.',
 
     // Hero Ribbon Preview (Interactive Sample)
-    'preview.aria': 'Interactive student course preview',
-    'preview.sampleLabel': 'Try a live lesson preview',
-    'preview.courseTitle': 'Web Development Fundamentals',
-    'preview.progress': '{{done}} of {{total}} complete ({{pct}}%)',
-    'preview.syllabus': 'Course lessons',
-    'preview.hint': 'Switch lessons or try the quiz and assignment tabs',
-    'preview.completed': 'Lesson completed',
-    'preview.markComplete': 'Mark lesson complete',
-    'preview.tabLesson': 'Lesson',
-    'preview.tabQuiz': 'Quick quiz',
-    'preview.tabAssignment': 'Assignment',
-    'preview.moduleLessons': 'Module lessons',
-    'preview.interactiveLesson': 'Interactive lesson',
-    'preview.tryQuizCta': 'Try the quiz',
-    'preview.quizPrompt': 'Pick an answer for instant feedback.',
-    'preview.timerEnded': "Time's up — press Reset to try again.",
-    'ribbon.coverFacet': 'Course sheet',
-    'ribbon.lessonFacet': 'Active lesson',
-    'ribbon.quizFacet': 'Timed quiz',
-    'ribbon.tasksFacet': 'Practical assignment',
-    'ribbon.startTimer': 'Start timer',
-    'ribbon.pauseTimer': 'Pause timer',
-    'ribbon.resetTimer': 'Reset timer',
-    'ribbon.quizQuestion': 'Which CSS property defines the columns in a CSS Grid layout?',
-    'ribbon.quizCorrect': 'Correct! grid-template-columns sets the number and width of grid columns.',
-    'ribbon.quizWrong': 'Not quite — try grid-template-columns to control column tracks.',
-    'ribbon.tasksProgress': '{{done}} of {{total}} done',
-    'ribbon.tasksHint': 'Check off each task to see your course progress update immediately.',
 
     // About
     'about.title': 'Clear curricula and measurable progress, in one place.',
@@ -419,8 +380,8 @@ export const TRANSLATIONS = {
     'courses.viewsAria': 'Course views',
     'courses.paginationAria': 'Courses pagination',
     'courses.catalogTitle': 'Course catalog',
-    'courses.wayfindingCatalog': '~/ courses',
-    'courses.wayfindingEnrolled': '~/ enrolled',
+    'courses.wayfindingCatalog': 'Academic catalog',
+    'courses.wayfindingEnrolled': 'Student workspace',
     'courses.enrolledTitle': 'My enrolled courses',
     'courses.catalogSubtitle':
       'Browse published courses, review module counts, and sign in to enroll and track progress.',
@@ -496,7 +457,6 @@ export const TRANSLATIONS = {
     'courseStatus.archived': 'Archived',
 
     // Course Details / Player
-    'player.allCourses': 'All courses',
     'player.editCourse': 'Edit course',
     'player.addModule': 'Add module',
     'player.progressLabel': 'Course progress',
@@ -630,7 +590,6 @@ export const TRANSLATIONS = {
     'admin.statusSuspended': 'Suspended',
     'admin.statusLocked': 'Locked',
     'admin.tempPwBadge': 'Temp password',
-    'admin.addStaffBtn': 'Add staff / user',
     'admin.colUser': 'User',
     'admin.colRole': 'Role',
     'admin.colStatus': 'Status',
@@ -672,8 +631,6 @@ export const TRANSLATIONS = {
     'admin.colCourse': 'Course',
     'admin.colInstructor': 'Owner / Instructor',
     'admin.colMetrics': 'Metrics',
-    'admin.modulesShort': 'modules',
-    'admin.studentsShort': 'students',
     'admin.enrollmentsBtn': 'Enrollments',
     'admin.transferBtn': 'Transfer',
     'admin.transferCourseTitle': 'Transfer course ownership',
@@ -681,7 +638,6 @@ export const TRANSLATIONS = {
     'admin.chooseOwnerPlaceholder': 'Choose an active instructor...',
     'admin.currentOwnerTag': 'current owner',
     'admin.sameOwnerError': 'Select a different instructor or administrator to transfer ownership.',
-    'admin.ownerLookupFailed': 'Could not load eligible owners. Please retry.',
     'admin.noOtherOwners': 'No other active instructors or administrators are available.',
     'admin.confirmTransfer': 'Transfer ownership',
     'admin.courseTransferredMsg': 'Transferred ownership of "{{title}}".',
@@ -708,7 +664,6 @@ export const TRANSLATIONS = {
     'admin.colActor': 'Actor',
     'admin.colAction': 'Action',
     'admin.colDetails': 'Details',
-    'admin.viewAuditDetails': 'View full details',
     'admin.viewDetails': 'Full details',
     'admin.hideDetails': 'Hide',
     'admin.toggleDetailsAria': 'Toggle full audit metadata for {{action}}',
@@ -726,7 +681,6 @@ export const TRANSLATIONS = {
     'modal.moduleOverviewPh': 'What topics are covered in this module?',
     'modal.saveModule': 'Save module',
     'modal.editModuleTitle': 'Edit module',
-    'modal.moduleObjectiveLabel': 'Module objective',
 
     'modal.addLessonTitle': 'Add lesson',
     'modal.addLessonDesc':
@@ -1206,6 +1160,10 @@ export const TRANSLATIONS = {
     'nav.themeDarkAria': 'تفعيل الوضع الداكن',
     'nav.themeLightAria': 'تفعيل الوضع الفاتح',
     'nav.breadcrumbAria': 'مسار التنقل',
+    'nav.preferences': 'التفضيلات',
+    'nav.themeDarkShort': 'الوضع الداكن',
+    'nav.themeLightShort': 'الوضع الفاتح',
+    'nav.switchLangLabel': 'English',
 
     // Roles
     'role.super_admin': 'المدير العام',
@@ -1253,7 +1211,6 @@ export const TRANSLATIONS = {
     'notFound.homeCta': 'العودة للرئيسية',
 
     // Home
-    'home.heroTitle': 'مسارات تعليمية منظمة لتتعلم بتركيز ودون تشتيت.',
     'home.heroCarouselAria': 'أبرز مميزات التعلّم',
     'home.heroPrevSlide': 'الشريحة السابقة',
     'home.heroNextSlide': 'الشريحة التالية',
@@ -1297,8 +1254,6 @@ export const TRANSLATIONS = {
     'home.heroSlide4TopValue': 'تأليف وتصدير CSV',
     'home.heroSlide4BottomLabel': 'إدارة الصلاحيات',
     'home.heroSlide4BottomValue': 'طالب · مدرّب · مدير',
-    'home.heroBody':
-      'تجمع Foundry دروس الفيديو وملفات PDF وملاحظات Markdown والاختبارات والواجبات داخل وحدات منظّمة مع حفظ مستمر للتقدّم وأدوات تأليف للمدرّبين.',
     'home.browseCourses': 'تصفّح الدورات',
     'home.viewAccount': 'الانتقال لحسابي',
     'home.createStudent': 'أنشئ حساب طالب',
@@ -1378,47 +1333,8 @@ export const TRANSLATIONS = {
     'home.closingTitle': 'ابدأ التعلّم بمنهج واضح.',
     'home.closingBody':
       'استعرض الدورات المنشورة أو أنشئ حساب طالب لحفظ تقدّمك في كل وحدة ودرس.',
-    'home.howTitle': 'كيف تسير رحلتك التعليمية هنا',
-    'home.howSubtitle': 'خطوات واضحة من لحظة اختيار الدورة وحتى إنهاء آخر درس فيها.',
-    'home.step1Title': 'اختر الدورة وسجّل بسهولة',
-    'home.step1Body':
-      'استعرض الدورات المنشورة، واطّلع على تفاصيل المنهج، ثم سجّل بعد تسجيل الدخول.',
-    'home.step2Title': 'ادرس في مساحة مريحة للتركيز',
-    'home.step2Body':
-      'تنقّل بسلاسة بين الوحدات والدروس من القائمة الجانبية مع شاشة فيديو واضحة وملاحظات القراءة.',
-    'home.step3Title': 'تابع نسبة إنجازك أولاً بأول',
-    'home.step3Body':
-      'علّم على كل درس تنهيه لتتحدّث نسبة إتمامك وتُحفظ مباشرة في حسابك.',
 
     // Hero Ribbon Preview (Interactive Sample)
-    'preview.aria': 'معاينة تفاعلية لتجربة الطالب داخل الدورة',
-    'preview.sampleLabel': 'جرّب مساحة الدراسة الآن',
-    'preview.courseTitle': 'أساسيات تطوير الويب',
-    'preview.progress': 'أنجزت {{done}} من {{total}} ({{pct}}%)',
-    'preview.syllabus': 'دروس الدورة',
-    'preview.hint': 'تنقّل بين الدروس أو جرّب الاختبار والواجب العملي',
-    'preview.completed': 'تم إكمال الدرس',
-    'preview.markComplete': 'تحديد الدرس كمكتمل',
-    'preview.tabLesson': 'الدرس',
-    'preview.tabQuiz': 'اختبار قصير',
-    'preview.tabAssignment': 'واجب عملي',
-    'preview.moduleLessons': 'دروس الوحدة',
-    'preview.interactiveLesson': 'درس تفاعلي',
-    'preview.tryQuizCta': 'جرّب الاختبار',
-    'preview.quizPrompt': 'اختر إجابة للتحقق الفوري.',
-    'preview.timerEnded': 'انتهى الوقت — اضغط إعادة الضبط للمحاولة مجدداً.',
-    'ribbon.coverFacet': 'غلاف الدورة',
-    'ribbon.lessonFacet': 'الدرس النشط',
-    'ribbon.quizFacet': 'اختبار محدّد بوقت',
-    'ribbon.tasksFacet': 'واجب عملي',
-    'ribbon.startTimer': 'بدء المؤقت',
-    'ribbon.pauseTimer': 'إيقاف المؤقت',
-    'ribbon.resetTimer': 'إعادة الضبط',
-    'ribbon.quizQuestion': 'أي خاصية في CSS تحدّد عدد وعرض الأعمدة داخل شبكة Grid؟',
-    'ribbon.quizCorrect': 'إجابة صحيحة! الخاصية grid-template-columns تضبط عدد وعرض أعمدة الشبكة.',
-    'ribbon.quizWrong': 'ليست الدقيقة — جرّب grid-template-columns للتحكم في أعمدة الشبكة.',
-    'ribbon.tasksProgress': 'مكتمل {{done}} من {{total}}',
-    'ribbon.tasksHint': 'علّم كل مهمة لتشاهد نسبة إنجازك في الدورة تتحدّث فوراً.',
 
     // About
     'about.title': 'مناهج واضحة وتقدّم قابل للقياس في منصة واحدة.',
@@ -1579,8 +1495,8 @@ export const TRANSLATIONS = {
     'courses.viewsAria': 'تبويبات عرض الدورات',
     'courses.paginationAria': 'التنقل بين صفحات الدورات',
     'courses.catalogTitle': 'دليل الدورات',
-    'courses.wayfindingCatalog': '~/ courses',
-    'courses.wayfindingEnrolled': '~/ enrolled',
+    'courses.wayfindingCatalog': 'المسار الأكاديمي',
+    'courses.wayfindingEnrolled': 'مساحة المتعلّم',
     'courses.enrolledTitle': 'دوراتي المسجّلة',
     'courses.catalogSubtitle':
       'استعرض الدورات المنشورة، وراجع عدد الوحدات، وسجّل الدخول للاشتراك ومتابعة تقدّمك.',
@@ -1656,7 +1572,6 @@ export const TRANSLATIONS = {
     'courseStatus.archived': 'مؤرشف',
 
     // Course Details / Player
-    'player.allCourses': 'جميع الدورات',
     'player.editCourse': 'تعديل الدورة',
     'player.addModule': 'إضافة وحدة',
     'player.progressLabel': 'نسبة الإنجاز',
@@ -1787,7 +1702,6 @@ export const TRANSLATIONS = {
     'admin.statusSuspended': 'موقوف',
     'admin.statusLocked': 'مقفل',
     'admin.tempPwBadge': 'كلمة مؤقتة',
-    'admin.addStaffBtn': 'إضافة عضو / مدرّب',
     'admin.colUser': 'المستخدم',
     'admin.colRole': 'الدور',
     'admin.colStatus': 'الحالة',
@@ -1829,8 +1743,6 @@ export const TRANSLATIONS = {
     'admin.colCourse': 'الدورة',
     'admin.colInstructor': 'المالك / المدرّب',
     'admin.colMetrics': 'الإحصائيات',
-    'admin.modulesShort': 'وحدات',
-    'admin.studentsShort': 'طلاب',
     'admin.enrollmentsBtn': 'التسجيلات',
     'admin.transferBtn': 'نقل الملكية',
     'admin.transferCourseTitle': 'نقل ملكية الدورة',
@@ -1838,7 +1750,6 @@ export const TRANSLATIONS = {
     'admin.chooseOwnerPlaceholder': 'اختر مدرّباً نشطاً...',
     'admin.currentOwnerTag': 'المالك الحالي',
     'admin.sameOwnerError': 'اختر مدرّباً أو مديراً مختلفاً لنقل ملكية الدورة.',
-    'admin.ownerLookupFailed': 'تعذّر تحميل قائمة المدرّبين المؤهلين. يرجى إعادة المحاولة.',
     'admin.noOtherOwners': 'لا يوجد مدرّبون أو مديرون نشطون آخرون متاحون حالياً.',
     'admin.confirmTransfer': 'تأكيد النقل',
     'admin.courseTransferredMsg': 'تم نقل ملكية دورة "{{title}}".',
@@ -1865,7 +1776,6 @@ export const TRANSLATIONS = {
     'admin.colActor': 'المنفّذ',
     'admin.colAction': 'الإجراء',
     'admin.colDetails': 'التفاصيل',
-    'admin.viewAuditDetails': 'عرض التفاصيل الكاملة',
     'admin.viewDetails': 'التفاصيل',
     'admin.hideDetails': 'إخفاء',
     'admin.toggleDetailsAria': 'تبديل عرض تفاصيل سجل العملية {{action}}',
@@ -1883,7 +1793,6 @@ export const TRANSLATIONS = {
     'modal.moduleOverviewPh': 'ما الموضوعات التي تغطيها هذه الوحدة؟',
     'modal.saveModule': 'حفظ الوحدة',
     'modal.editModuleTitle': 'تعديل الوحدة',
-    'modal.moduleObjectiveLabel': 'هدف الوحدة',
 
     'modal.addLessonTitle': 'إضافة درس جديد',
     'modal.addLessonDesc': 'أنشئ درساً بمحتوى Markdown مع إمكانية إضافة فيديو (YouTube أو MP4) ومرفقات PDF وصور وروابط مرجعية.',

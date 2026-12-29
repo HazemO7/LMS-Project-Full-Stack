@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 const ContactInfoColumn = ({ t }) => (
-  <aside className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] lg:col-span-5">
+  <aside className="rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)] sm:p-6 lg:col-span-5">
     <div className="flex items-center gap-3">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-cobalt-soft text-cobalt-ink">
         <EnvelopeSimple size={20} weight="duotone" aria-hidden="true" />
@@ -139,7 +139,7 @@ export const Contact = () => {
   return (
     <div className="bg-canvas text-ink">
       <section className="border-b border-mountain bg-surface">
-        <div className="mx-auto max-w-5xl px-4 py-9 sm:px-6 lg:px-8 lg:py-10">
+        <div className="mx-auto max-w-5xl px-4 py-7 sm:px-6 sm:py-9 lg:px-8 lg:py-10">
           <h1 className="font-display text-2xl font-bold text-ink text-balance sm:text-3xl ltr:tracking-[-0.02em]">
             {t('contact.title')}
           </h1>
@@ -149,11 +149,11 @@ export const Contact = () => {
         </div>
       </section>
 
-      <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8 lg:py-14">
-        <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8 lg:py-14">
+        <div className="grid items-start gap-6 sm:gap-8 lg:grid-cols-12 lg:gap-10">
           <ContactInfoColumn t={t} />
 
-          <div className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-8 lg:col-span-7">
+          <div className="rounded-md border border-mountain bg-surface p-5 shadow-[var(--shadow-sheet-sm)] sm:p-8 lg:col-span-7">
             <div className="space-y-4">
               {submitted && (
                 <AlertBanner variant="success" onDismiss={() => setSubmitted(false)}>

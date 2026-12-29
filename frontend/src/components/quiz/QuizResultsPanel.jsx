@@ -171,7 +171,7 @@ const GradedQuestionItem = ({ item, index, t }) => {
   return (
     <div className="rounded-md border border-mountain bg-surface p-4 shadow-[var(--shadow-sheet-sm)]">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-mountain pb-2.5">
-        <p dir="auto" className="text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+        <p dir="auto" className="text-start text-sm font-semibold text-ink">
           <span className="me-2 tabular-nums text-cobalt-ink">
             {t('quiz.questionNum', { num: index + 1 })}
           </span>
@@ -203,7 +203,7 @@ const GradedQuestionItem = ({ item, index, t }) => {
                 isCorrect
               )}`}
             >
-              <span dir="auto" className="ltr:text-left rtl:text-right">
+              <span dir="auto" className="text-start">
                 {opt.text}
               </span>
               <div className="flex items-center gap-1.5 font-semibold">
@@ -218,7 +218,7 @@ const GradedQuestionItem = ({ item, index, t }) => {
       {item.explanation && (
         <div
           dir="auto"
-          className="mt-3 rounded-sm border border-valley-line/60 bg-cobalt-soft/40 p-3 text-xs leading-relaxed text-ink-secondary dark:bg-cobalt-soft/30 ltr:text-left rtl:text-right"
+          className="mt-3 rounded-sm border border-valley-line/60 bg-cobalt-soft/40 p-3 text-start text-xs leading-relaxed text-ink-secondary dark:bg-cobalt-soft/30"
         >
           <span className="font-semibold text-cobalt-ink">{t('quiz.explanationLabel')}: </span>
           {item.explanation}

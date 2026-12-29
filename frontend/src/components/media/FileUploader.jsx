@@ -12,6 +12,7 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
 import { Progress } from '../ui/progress';
+import { SmoothImage } from '../ui/SmoothImage';
 import {
   getDropZoneBorderClass,
   isPreviewableImage,
@@ -80,10 +81,11 @@ const AssetIconBox = ({ kind }) => {
 const AssetRowThumbnail = ({ asset, sessionReady }) => {
   if (!isPreviewableImage(asset, sessionReady)) return <AssetIconBox kind={asset.kind} />;
   return (
-    <img
+    <SmoothImage
       src={filesAPI.getFileUrl(getAssetId(asset))}
       alt={asset.originalName || 'Preview'}
-      className="h-10 w-10 shrink-0 rounded-sm border border-mountain object-cover"
+      wrapperClassName="h-10 w-10 shrink-0 rounded-sm border border-mountain"
+      className="h-full w-full object-cover"
     />
   );
 };

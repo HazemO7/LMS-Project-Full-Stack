@@ -150,7 +150,7 @@ export const AdminOverviewTab = ({ stats, statsLoading, isSuperAdmin, onOpenCrea
   if (!stats) return null;
 
   return (
-    <div className="space-y-6">
+    <div className="content-reveal space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label={t('admin.kpiUsers')}

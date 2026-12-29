@@ -107,7 +107,7 @@ export const CourseNotFound = ({ error, t, tServer }) => (
  * @returns {JSX.Element} Mobile syllabus toggle bar.
  */
 export const MobileSyllabusBar = ({ mobileSyllabusOpen, onToggle, summaryLabel, t }) => (
-  <div className="mb-4 flex items-center justify-between gap-2 lg:hidden">
+  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 lg:hidden">
     <Button
       type="button"
       variant="outline"
@@ -208,7 +208,7 @@ const renderLessonWorkspace = ({
 
 const WorkspaceSelectionLoading = ({ panelClass, t }) => (
   <section aria-label={t('common.loading')} className={panelClass}>
-    <div className="space-y-4 p-6 sm:p-8" role="status" aria-busy="true">
+    <div className="space-y-4 p-4 sm:p-6 lg:p-8" role="status" aria-busy="true">
       <span className="sr-only">{t('common.loading')}</span>
       <Skeleton className="h-8 w-56" />
       <Skeleton className="h-44 w-full" />
@@ -268,7 +268,7 @@ const renderGradebookWorkspace = ({
 const AssessmentWorkspaceShell = ({ label, panelClass, t, children }) => (
   <React.Suspense fallback={<WorkspaceSelectionLoading panelClass={panelClass} t={t} />}>
     <section aria-label={label} className={panelClass}>
-      <div className="p-6 sm:p-8">{children}</div>
+      <div className="p-4 sm:p-6 lg:p-8">{children}</div>
     </section>
   </React.Suspense>
 );

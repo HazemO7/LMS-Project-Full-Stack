@@ -5,7 +5,7 @@ function Skeleton({ className, ...props }) {
   return (
     <div
       aria-hidden="true"
-      className={cn('animate-pulse rounded-sm bg-recessed', className)}
+      className={cn('skeleton-shimmer rounded-sm', className)}
       {...props}
     />
   );

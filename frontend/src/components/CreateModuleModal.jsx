@@ -4,12 +4,11 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from './ui/Modal';
 import { AlertBanner } from './ui/AlertBanner';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { ModuleFormFields, ModuleFormFooter } from './ModuleFormFields';
 import { modulesAPI } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+
+const EMPTY_MODULE = { title: '', description: '', content: '' };
 
 /**
  * Modal dialog for creating a new module inside the given course.
@@ -22,58 +21,6 @@ import { useLanguage } from '../context/LanguageContext';
  * @param {(module: object) => void} props.onModuleCreated - Callback receiving the created module object.
  * @returns {React.ReactElement} Module creation modal.
  */
-const ModuleModalFields = ({ moduleData, onChange, t }) => (
-  <>
-    <div>
-      <Label htmlFor="create-module-title" className="mb-1.5">
-        {t('modal.moduleTitleLabel')}
-      </Label>
-      <Input
-        id="create-module-title"
-        type="text"
-        name="title"
-        dir={moduleData.title ? 'auto' : undefined}
-        required
-        value={moduleData.title}
-        onChange={onChange}
-        placeholder={t('modal.moduleTitlePh')}
-      />
-    </div>
-
-    <div>
-      <Label htmlFor="create-module-desc" className="mb-1.5">
-        {t('modal.moduleSummaryLabel')}
-      </Label>
-      <Input
-        id="create-module-desc"
-        type="text"
-        name="description"
-        dir={moduleData.description ? 'auto' : undefined}
-        required
-        value={moduleData.description}
-        onChange={onChange}
-        placeholder={t('modal.moduleSummaryPh')}
-      />
-    </div>
-
-    <div>
-      <Label htmlFor="create-module-content" className="mb-1.5">
-        {t('modal.moduleOverviewLabel')}
-      </Label>
-      <Textarea
-        id="create-module-content"
-        name="content"
-        dir={moduleData.content ? 'auto' : undefined}
-        rows={3}
-        required
-        value={moduleData.content}
-        onChange={onChange}
-        placeholder={t('modal.moduleOverviewPh')}
-      />
-    </div>
-  </>
-);
-
 export const CreateModuleModal = ({
   show,
   onHide,
@@ -81,19 +28,19 @@ export const CreateModuleModal = ({
   onModuleCreated,
 }) => {
   const { t, tServer } = useLanguage();
-  const [moduleData, setModuleData] = useState({ title: '', description: '', content: '' });
+  const [moduleData, setModuleData] = useState(EMPTY_MODULE);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!show) {
-      setModuleData({ title: '', description: '', content: '' });
+      setModuleData(EMPTY_MODULE);
       setError('');
     }
   }, [show]);
 
-  const handleChange = (e) => {
-    setModuleData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  const handleFieldChange = (field, value) => {
+    setModuleData((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleSubmit = async (e) => {
@@ -106,7 +53,7 @@ export const CreateModuleModal = ({
 
       onModuleCreated(newModule);
       onHide();
-      setModuleData({ title: '', description: '', content: '' });
+      setModuleData(EMPTY_MODULE);
     } catch (err) {
       setError(err.message || 'Failed to create module');
     } finally {
@@ -123,15 +70,18 @@ export const CreateModuleModal = ({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <AlertBanner variant="error">{tServer(error)}</AlertBanner>}
-        <ModuleModalFields moduleData={moduleData} onChange={handleChange} t={t} />
-        <div className="flex flex-wrap justify-end gap-3 border-t border-mountain pt-4">
-          <Button type="button" variant="outline" onClick={onHide} disabled={loading}>
-            {t('common.cancel')}
-          </Button>
-          <Button type="submit" disabled={loading}>
-            {loading ? t('common.saving') : t('modal.saveModule')}
-          </Button>
-        </div>
+        <ModuleFormFields
+          idPrefix="create-module"
+          formData={moduleData}
+          onFieldChange={handleFieldChange}
+          t={t}
+        />
+        <ModuleFormFooter
+          onHide={onHide}
+          loading={loading}
+          submitLabel={t('modal.saveModule')}
+          t={t}
+        />
       </form>
     </Modal>
   );

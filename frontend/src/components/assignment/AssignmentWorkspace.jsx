@@ -55,7 +55,7 @@ const AssignmentHeader = ({ assignment, moduleTitle, canManage, onEdit, onDelete
       </div>
       <h2
         dir="auto"
-        className="mt-2 font-display text-2xl font-bold tracking-tight text-ink ltr:text-left rtl:text-right"
+        className="mt-2 text-start font-display text-2xl font-bold tracking-tight text-ink"
       >
         {assignment.title}
       </h2>

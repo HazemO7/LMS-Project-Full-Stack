@@ -7,6 +7,7 @@ import { AlertBanner } from './ui/AlertBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { FileUploader } from './media/FileUploader';
 import { getAssetId } from './media/mediaFormatters';
@@ -69,16 +70,15 @@ const EditCourseFormFields = ({ formData, onChange, t }) => (
       <Label htmlFor="edit-course-status" className="mb-1.5">
         {t('modal.courseStatusLabel')}
       </Label>
-      <select
+      <Select
         id="edit-course-status"
         value={formData.status}
         onChange={(e) => onChange('status', e.target.value)}
-        className="min-h-11 w-full rounded-sm border border-strong bg-surface px-3.5 py-2 text-start text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25"
       >
         <option value="draft">{t('courseStatus.draft')}</option>
         <option value="published">{t('courseStatus.published')}</option>
         <option value="archived">{t('courseStatus.archived')}</option>
-      </select>
+      </Select>
     </div>
   </>
 );

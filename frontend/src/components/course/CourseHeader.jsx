@@ -87,7 +87,7 @@ const CourseProgressCard = ({ summary, t }) => {
   return (
     <div className="mt-6 flex flex-col gap-3.5 rounded-md border border-mountain bg-recessed/55 px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:gap-6">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-3 text-xs font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
           <span className="text-ink">
             {t('player.progressLabel')}{' '}
             <span dir="ltr" className="font-mono-tabular text-ink-secondary">
@@ -96,7 +96,7 @@ const CourseProgressCard = ({ summary, t }) => {
           </span>
           <span
             dir="ltr"
-            className={`font-mono-tabular font-semibold ${isComplete ? 'text-success' : 'text-cobalt-ink'}`}
+            className={`hidden font-mono-tabular font-semibold sm:inline ${isComplete ? 'text-success' : 'text-cobalt-ink'}`}
           >
             {summary.percentage}%
           </span>
@@ -318,16 +318,16 @@ export const CourseHeader = ({
         <div className="mt-4 flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1 text-start">
             <CourseStatusPill canManage={canManage} status={course.status} t={t} />
-            <h1 dir="auto" className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl ltr:text-left rtl:text-right">
+            <h1 dir="auto" className="text-start font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
               {course.title}
             </h1>
             <InstructorByline instructor={course.instructor} t={t} />
-            <p dir="auto" className="mt-2 max-w-[68ch] text-sm leading-relaxed text-ink-secondary sm:text-base ltr:text-left rtl:text-right">
+            <p dir="auto" className="mt-2 max-w-[68ch] text-start text-sm leading-relaxed text-ink-secondary sm:text-base">
               {course.description}
             </p>
           </div>
 
-          <div className="shrink-0">
+          <div className="w-full shrink-0 lg:w-auto">
             <CourseHeaderActions
               accessDenied={accessDenied}
               canManage={canManage}

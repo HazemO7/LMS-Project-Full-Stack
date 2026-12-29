@@ -117,7 +117,7 @@ const SyllabusDrawerHeader = ({ meta, formatCount, t }) => (
       </Badge>
       <SyllabusInstructorMeta name={meta.instructorName} t={t} />
     </div>
-    <SheetTitle dir="auto" className="break-words pt-2 text-lg leading-snug ltr:text-left rtl:text-right">
+    <SheetTitle dir="auto" className="break-words pt-2 text-start text-lg leading-snug">
       {meta.title}
     </SheetTitle>
     <SheetDescription className="sr-only">{t('home.syllabusOverview')}</SheetDescription>
@@ -165,7 +165,7 @@ export const SyllabusOverviewDrawer = ({
           {course.description && (
             <p
               dir="auto"
-              className="break-words text-sm leading-relaxed text-ink-secondary ltr:text-left rtl:text-right"
+              className="break-words text-start text-sm leading-relaxed text-ink-secondary"
             >
               {course.description}
             </p>

@@ -8,6 +8,7 @@ import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { adminAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -20,9 +21,6 @@ const INITIAL_STAFF_FORM = {
   temporaryPassword: '',
   sendEmail: true,
 };
-
-const SELECT_CLASS =
-  'min-h-11 w-full rounded-sm border border-strong bg-surface px-3.5 py-2 text-sm text-ink transition-colors focus-visible:border-valley-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-valley-ink/25';
 
 const StaffCredentialsSummary = ({
   createdResult,
@@ -184,11 +182,10 @@ const StaffAccountForm = ({
         <Label htmlFor="staff-role" className="mb-1.5">
           {t('profile.roleLabel')}
         </Label>
-        <select
+        <Select
           id="staff-role"
           value={form.role}
           onChange={(e) => setForm((p) => ({ ...p, role: e.target.value }))}
-          className={SELECT_CLASS}
         >
           <option value="instructor">{t('role.instructor')}</option>
           <option value="student">{t('role.student')}</option>
@@ -196,7 +193,7 @@ const StaffAccountForm = ({
             // Only super_admin callers are allowed to provision admin accounts.
             isSuperAdmin && <option value="admin">{t('role.admin')}</option>
           }
-        </select>
+        </Select>
       </div>
     </div>
 

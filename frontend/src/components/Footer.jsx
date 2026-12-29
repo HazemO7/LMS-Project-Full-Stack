@@ -1,5 +1,5 @@
 /**
- * @file Global architectural footer styled in Folded Sheet tokens with auth-aware navigation.
+ * @file Global architectural footer styled in Refined Academic Cobalt tokens with auth-aware navigation.
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { ArrowSquareOut, GithubLogo } from '@phosphor-icons/react';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { canAuthorCourses } from '@/utils/roleUtils';
+import { getPrefetchProps } from '@/routes/routeLoaders';
 import { BrandMark } from './BrandMark';
 
 const footerLinkClass =
@@ -18,7 +19,7 @@ const FooterLinkColumn = ({ title, links }) => (
     <ul className="mt-3 space-y-1 sm:space-y-2">
       {links.map((item) => (
         <li key={item.to}>
-          <Link to={item.to} className={footerLinkClass}>
+          <Link to={item.to} className={footerLinkClass} {...getPrefetchProps(item.to)}>
             {item.label}
           </Link>
         </li>
@@ -74,8 +75,8 @@ export const Footer = () => {
 
   return (
     <footer className="border-t border-mountain bg-surface text-ink">
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid gap-10 md:grid-cols-12">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+        <div className="grid gap-8 md:grid-cols-12">
           <div className="md:col-span-5">
             <Link
               to="/"
@@ -88,7 +89,7 @@ export const Footer = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7">
+          <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 sm:gap-8 md:col-span-7">
             <FooterLinkColumn title={t('footer.platform')} links={platformLinks} />
             <FooterLinkColumn title={t('footer.academy')} links={academyLinks} />
             <FooterLinkColumn title={t('footer.access')} links={accessLinks} />

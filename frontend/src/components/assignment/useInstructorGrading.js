@@ -35,7 +35,8 @@ const shouldCheckDeepLink = ({
   fetchedScope,
   assignmentId,
 }) => {
-  if (!initialSubmissionId || loading || loadError) return false;
+  if (!initialSubmissionId) return false;
+  if (loading || loadError) return false;
   return isScopeReadyForDeepLink(assignmentId, activeFilter, fetchedScope);
 };
 

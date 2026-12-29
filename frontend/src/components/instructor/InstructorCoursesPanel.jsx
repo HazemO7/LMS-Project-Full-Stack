@@ -15,10 +15,13 @@ import {
   Table,
   UsersThree,
 } from '@phosphor-icons/react';
+import { useLanguage } from '@/context/LanguageContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SmoothImage } from '@/components/ui/SmoothImage';
+import { getPrefetchProps } from '@/routes/routeLoaders';
 import { CourseCoverArt } from '../course/CourseCoverArt';
 import { getAssetId, getCourseStatusMeta } from '../media/mediaFormatters';
 import { AlertBanner } from '../ui/AlertBanner';
@@ -58,14 +61,11 @@ const getStatusCount = (status, kpis) => {
   return kpis.statusCounts[status] ?? 0;
 };
 
-const isRtlDoc = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
-
 // Mirror horizontal arrow-key navigation in RTL so focus follows visual tab order.
-const getNextTabIndex = (key, idx, count) => {
-  const rtl = isRtlDoc();
+const getNextTabIndex = (key, idx, count, isRtl) => {
   const moves = {
-    ArrowRight: rtl ? (idx - 1 + count) % count : (idx + 1) % count,
-    ArrowLeft: rtl ? (idx + 1) % count : (idx - 1 + count) % count,
+    ArrowRight: isRtl ? (idx - 1 + count) % count : (idx + 1) % count,
+    ArrowLeft: isRtl ? (idx + 1) % count : (idx - 1 + count) % count,
     Home: 0,
     End: count - 1,
   };
@@ -73,8 +73,9 @@ const getNextTabIndex = (key, idx, count) => {
 };
 
 const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
+  const { isRtl } = useLanguage();
   const handleKeyDown = (e, idx) => {
-    const nextIdx = getNextTabIndex(e.key, idx, COURSE_STATUS_FILTERS.length);
+    const nextIdx = getNextTabIndex(e.key, idx, COURSE_STATUS_FILTERS.length, isRtl);
     if (nextIdx < 0) return;
     e.preventDefault();
     const nextStatus = COURSE_STATUS_FILTERS[nextIdx];
@@ -123,8 +124,8 @@ const StatusFilterTabs = ({ statusFilter, onStatusChange, kpis, t }) => {
   );
 };
 
-const CourseThumbnailPlaceholder = ({ seed, children }) => (
-  <CourseCoverArt seed={seed} heightClass="h-40" className="items-start justify-start">
+const CourseThumbnailPlaceholder = ({ seed, title, children }) => (
+  <CourseCoverArt seed={seed} title={title} heightClass="h-40" className="items-start justify-start">
     {children}
   </CourseCoverArt>
 );
@@ -136,18 +137,19 @@ const CourseThumbnail = ({ courseId, title, thumbId, isProtected, failedThumbId,
   const { src, failed } = useProtectedCoverUrl({ courseId, thumbId, isProtected });
   if (shouldHideThumb({ thumbId, src, failed, failedThumbId })) {
     return (
-      <CourseThumbnailPlaceholder seed={courseId || title}>
+      <CourseThumbnailPlaceholder seed={courseId || title} title={title}>
         {children}
       </CourseThumbnailPlaceholder>
     );
   }
   return (
     <div className="relative h-40 w-full overflow-hidden border-b border-mountain bg-recessed">
-      <img
+      <SmoothImage
         src={src}
         alt={title}
         loading="lazy"
         onError={() => onError(thumbId)}
+        wrapperClassName="h-full w-full"
         className="h-full w-full object-cover"
       />
       <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-2">
@@ -266,7 +268,7 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
         <div className="p-5">
           <h3
             dir="auto"
-            className="line-clamp-2 text-start font-display text-base font-bold leading-snug text-ink ltr:text-left rtl:text-right"
+            className="line-clamp-2 text-start font-display text-base font-bold leading-snug text-ink"
           >
             {course.title}
           </h3>
@@ -292,13 +294,13 @@ const InstructorCourseCard = ({ course, scope, lang, t, formatCount }) => {
 
       <div className="flex flex-wrap items-center gap-2.5 border-t border-mountain/70 bg-surface px-5 py-4">
         <Button asChild variant="default" size="sm" className="min-h-11 flex-1 justify-center sm:min-h-9">
-          <Link to={`/course/${encodeURIComponent(meta.id)}`}>
+          <Link to={`/course/${encodeURIComponent(meta.id)}`} {...getPrefetchProps(`/course/${encodeURIComponent(meta.id)}`)}>
             {t('instructor.openCourseCta')}
             <ArrowRight size={15} weight="bold" aria-hidden="true" className="rtl:rotate-180" />
           </Link>
         </Button>
         <Button asChild variant="secondary" size="sm" className="min-h-11 flex-1 justify-center sm:min-h-9">
-          <Link to={`/course/${encodeURIComponent(meta.id)}?view=gradebook`}>
+          <Link to={`/course/${encodeURIComponent(meta.id)}?view=gradebook`} {...getPrefetchProps(`/course/${encodeURIComponent(meta.id)}`)}>
             <Table size={14} weight="duotone" aria-hidden="true" />
             {t('instructor.gradebookCta')}
           </Link>
@@ -375,7 +377,7 @@ const CoursesPanelBody = ({ loading, error, courses, statusFilter, scope, lang, 
     return <CoursesEmptyState isFiltered={statusFilter !== 'all'} onResetFilter={onResetFilter} t={t} />;
   }
   return (
-    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+    <div className="content-reveal grid gap-5 md:grid-cols-2 lg:grid-cols-3">
       {courses.map((course) => (
         <InstructorCourseCard
           key={course._id || course.id}
