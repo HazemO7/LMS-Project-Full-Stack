@@ -23,9 +23,8 @@ const canUseSheetTransition = () => {
  * @returns {{ canCreateCourse: boolean, canAccessAdmin: boolean }} Role flags.
  */
 export const getNavPermissions = (userToken, currentUser) => {
-  if (!userToken || !currentUser || currentUser.mustChangePassword) {
-    return EMPTY_NAV_PERMISSIONS;
-  }
+  if (!userToken || !currentUser) return EMPTY_NAV_PERMISSIONS;
+  if (currentUser.mustChangePassword) return EMPTY_NAV_PERMISSIONS;
   return {
     canCreateCourse: canAuthorCourses(currentUser),
     canAccessAdmin: isAdminOrSuper(currentUser),

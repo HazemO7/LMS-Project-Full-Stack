@@ -79,7 +79,8 @@ const useContinueLearning = (isStudent, userToken) => {
     };
   }, [isStudent, userToken]);
 
-  if (!isStudent || state.ownerToken !== userToken || !state.course) return null;
+  if (!isStudent || !state.course) return null;
+  if (state.ownerToken !== userToken) return null;
   return state;
 };
 
