@@ -9,6 +9,81 @@ import heroStudioImg from '@/assets/hero-slide-studio.jpg';
 export const HERO_AUTOPLAY_MS = 5000;
 export const HERO_SWIPE_THRESHOLD_PX = 40;
 
+const HERO_SLIDE_SPECS = [
+  {
+    id: 'study',
+    image: heroStudyImg,
+    keys: {
+      alt: 'home.heroSlide1Alt',
+      badge: 'home.heroSlide1Badge',
+      titleLead: 'home.heroSlide1TitleLead',
+      titleAccent: 'home.heroSlide1TitleAccent',
+      body: 'home.heroSlide1Body',
+      topLabel: 'home.heroSlide1TopLabel',
+      bottomLabel: 'home.heroSlide1BottomLabel',
+      bottomValue: 'home.heroSlide1BottomValue',
+    },
+    useCatalogCount: true,
+    topIcon: 'books',
+    bottomIcon: 'stack',
+    bottomTone: 'cobalt',
+  },
+  {
+    id: 'labs',
+    image: heroLabsImg,
+    keys: {
+      alt: 'home.heroSlide2Alt',
+      badge: 'home.heroSlide2Badge',
+      titleLead: 'home.heroSlide2TitleLead',
+      titleAccent: 'home.heroSlide2TitleAccent',
+      body: 'home.heroSlide2Body',
+      topLabel: 'home.heroSlide2TopLabel',
+      topValue: 'home.heroSlide2TopValue',
+      bottomLabel: 'home.heroSlide2BottomLabel',
+      bottomValue: 'home.heroSlide2BottomValue',
+    },
+    topIcon: 'code',
+    bottomIcon: 'sparkle',
+    bottomTone: 'gold',
+  },
+  {
+    id: 'progress',
+    image: heroProgressImg,
+    keys: {
+      alt: 'home.heroSlide3Alt',
+      badge: 'home.heroSlide3Badge',
+      titleLead: 'home.heroSlide3TitleLead',
+      titleAccent: 'home.heroSlide3TitleAccent',
+      body: 'home.heroSlide3Body',
+      topLabel: 'home.heroSlide3TopLabel',
+      topValue: 'home.heroSlide3TopValue',
+      bottomLabel: 'home.heroSlide3BottomLabel',
+      bottomValue: 'home.heroSlide3BottomValue',
+    },
+    topIcon: 'checks',
+    bottomIcon: 'checkCircle',
+    bottomTone: 'emerald',
+  },
+  {
+    id: 'studio',
+    image: heroStudioImg,
+    keys: {
+      alt: 'home.heroSlide4Alt',
+      badge: 'home.heroSlide4Badge',
+      titleLead: 'home.heroSlide4TitleLead',
+      titleAccent: 'home.heroSlide4TitleAccent',
+      body: 'home.heroSlide4Body',
+      topLabel: 'home.heroSlide4TopLabel',
+      topValue: 'home.heroSlide4TopValue',
+      bottomLabel: 'home.heroSlide4BottomLabel',
+      bottomValue: 'home.heroSlide4BottomValue',
+    },
+    topIcon: 'teacher',
+    bottomIcon: 'shield',
+    bottomTone: 'indigo',
+  },
+];
+
 export const stepSlideIndex = (current, delta, total) => {
   if (total <= 0) return 0;
   return ((current + delta) % total + total) % total;
@@ -17,85 +92,28 @@ export const stepSlideIndex = (current, delta, total) => {
 const resolveCatalogValue = (courseCount, formatCount, t) =>
   courseCount > 0 ? formatCount(courseCount, 'course') : t('home.specStructureValue');
 
-export const buildHeroSlides = ({ courseCount, formatCount, t }) => [
-  {
-    id: 'study',
-    image: heroStudyImg,
-    alt: t('home.heroSlide1Alt'),
-    badge: t('home.heroSlide1Badge'),
-    titleLead: t('home.heroSlide1TitleLead'),
-    titleAccent: t('home.heroSlide1TitleAccent'),
-    body: t('home.heroSlide1Body'),
-    topPill: {
-      label: t('home.heroSlide1TopLabel'),
-      value: resolveCatalogValue(courseCount, formatCount, t),
-      iconName: 'books',
-    },
-    bottomPill: {
-      label: t('home.heroSlide1BottomLabel'),
-      value: t('home.heroSlide1BottomValue'),
-      tone: 'cobalt',
-      iconName: 'stack',
-    },
+const hydrateHeroSlide = (spec, catalogValue, t) => ({
+  id: spec.id,
+  image: spec.image,
+  alt: t(spec.keys.alt),
+  badge: t(spec.keys.badge),
+  titleLead: t(spec.keys.titleLead),
+  titleAccent: t(spec.keys.titleAccent),
+  body: t(spec.keys.body),
+  topPill: {
+    label: t(spec.keys.topLabel),
+    value: spec.useCatalogCount ? catalogValue : t(spec.keys.topValue),
+    iconName: spec.topIcon,
   },
-  {
-    id: 'labs',
-    image: heroLabsImg,
-    alt: t('home.heroSlide2Alt'),
-    badge: t('home.heroSlide2Badge'),
-    titleLead: t('home.heroSlide2TitleLead'),
-    titleAccent: t('home.heroSlide2TitleAccent'),
-    body: t('home.heroSlide2Body'),
-    topPill: {
-      label: t('home.heroSlide2TopLabel'),
-      value: t('home.heroSlide2TopValue'),
-      iconName: 'code',
-    },
-    bottomPill: {
-      label: t('home.heroSlide2BottomLabel'),
-      value: t('home.heroSlide2BottomValue'),
-      tone: 'gold',
-      iconName: 'sparkle',
-    },
+  bottomPill: {
+    label: t(spec.keys.bottomLabel),
+    value: t(spec.keys.bottomValue),
+    tone: spec.bottomTone,
+    iconName: spec.bottomIcon,
   },
-  {
-    id: 'progress',
-    image: heroProgressImg,
-    alt: t('home.heroSlide3Alt'),
-    badge: t('home.heroSlide3Badge'),
-    titleLead: t('home.heroSlide3TitleLead'),
-    titleAccent: t('home.heroSlide3TitleAccent'),
-    body: t('home.heroSlide3Body'),
-    topPill: {
-      label: t('home.heroSlide3TopLabel'),
-      value: t('home.heroSlide3TopValue'),
-      iconName: 'checks',
-    },
-    bottomPill: {
-      label: t('home.heroSlide3BottomLabel'),
-      value: t('home.heroSlide3BottomValue'),
-      tone: 'emerald',
-      iconName: 'checkCircle',
-    },
-  },
-  {
-    id: 'studio',
-    image: heroStudioImg,
-    alt: t('home.heroSlide4Alt'),
-    badge: t('home.heroSlide4Badge'),
-    titleLead: t('home.heroSlide4TitleLead'),
-    titleAccent: t('home.heroSlide4TitleAccent'),
-    body: t('home.heroSlide4Body'),
-    topPill: {
-      label: t('home.heroSlide4TopLabel'),
-      value: t('home.heroSlide4TopValue'),
-      iconName: 'teacher',
-    },
-    bottomPill: {
-      label: t('home.heroSlide4BottomLabel'),
-      value: t('home.heroSlide4BottomValue'),
-      tone: 'indigo',
-      iconName: 'shield',
-    },
-  },
-];
+});
+
+export const buildHeroSlides = ({ courseCount, formatCount, t }) => {
+  const catalogValue = resolveCatalogValue(courseCount, formatCount, t);
+  return HERO_SLIDE_SPECS.map((spec) => hydrateHeroSlide(spec, catalogValue, t));
+};
