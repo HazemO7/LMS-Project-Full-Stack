@@ -320,43 +320,6 @@ html[dir="rtl"] .font-display {
   background: linear-gradient(145deg, #152038 0%, #10182B 100%);
 }
 
-/* Directional cobalt scrim over editorial Hero photography for AAA white-text contrast */
-.hero-image-scrim {
-  background-image: linear-gradient(
-    96deg,
-    rgba(10, 26, 66, 0.86) 0%,
-    rgba(15, 41, 92, 0.62) 48%,
-    rgba(15, 41, 92, 0.30) 100%
-  );
-}
-
-html[dir="rtl"] .hero-image-scrim {
-  background-image: linear-gradient(
-    264deg,
-    rgba(10, 26, 66, 0.86) 0%,
-    rgba(15, 41, 92, 0.62) 48%,
-    rgba(15, 41, 92, 0.30) 100%
-  );
-}
-
-.dark .hero-image-scrim {
-  background-image: linear-gradient(
-    96deg,
-    rgba(7, 16, 36, 0.88) 0%,
-    rgba(11, 24, 54, 0.66) 48%,
-    rgba(11, 24, 54, 0.36) 100%
-  );
-}
-
-html[dir="rtl"].dark .hero-image-scrim {
-  background-image: linear-gradient(
-    264deg,
-    rgba(7, 16, 36, 0.88) 0%,
-    rgba(11, 24, 54, 0.66) 48%,
-    rgba(11, 24, 54, 0.36) 100%
-  );
-}
-
 /* Vertical-diagonal cobalt scrim for the Auth aside panel letting the warm brass lamp glow mid-frame */
 .auth-aside-scrim {
   background-image: linear-gradient(

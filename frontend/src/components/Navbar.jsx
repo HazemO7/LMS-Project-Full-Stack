@@ -71,9 +71,16 @@ const runSheetTransition = (callback) => {
     callback();
     return;
   }
-  document.startViewTransition(() => {
-    flushSync(callback);
-  });
+  try {
+    const transition = document.startViewTransition(() => {
+      flushSync(callback);
+    });
+    // Rapid consecutive theme/language toggles abort the previous transition by design.
+    transition?.ready?.catch(() => {});
+    transition?.finished?.catch(() => {});
+  } catch {
+    callback();
+  }
 };
 
 const getInitials = (name) => {
