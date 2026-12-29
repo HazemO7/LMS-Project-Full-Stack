@@ -28,7 +28,7 @@ const LESSONS_BY_LANG = {
       title: 'Semantic HTML Foundations',
       duration: '12:00',
       summary:
-        'Structure headings, navigation landmarks, and sections clearly before adding styling.',
+        'Structure headings, landmarks, and page sections clearly before adding CSS.',
       codeHint: '<main>\n  <article>Lesson notes</article>\n</main>',
     },
     {
@@ -36,7 +36,7 @@ const LESSONS_BY_LANG = {
       title: 'Responsive CSS Grid Layouts',
       duration: '18:00',
       summary:
-        'Build clean multi-column pages that adapt naturally across desktop, tablet, and phone.',
+        'Build responsive multi-column grids that adapt cleanly across desktop, tablet, and phone.',
       codeHint: '.courses-grid {\n  grid-template-columns: repeat(3, 1fr);\n}',
     },
     {
@@ -44,7 +44,7 @@ const LESSONS_BY_LANG = {
       title: 'Interactive JavaScript State',
       duration: '15:00',
       summary:
-        'Respond to clicks, update completion state, and keep learners oriented at every step.',
+        'Handle click events, save lesson completion state, and keep progress synced.',
       codeHint: 'button.addEventListener("click", markComplete);',
     },
   ],
@@ -59,7 +59,7 @@ const LESSONS_BY_LANG = {
     },
     {
       id: 'l2',
-      title: 'تخطيط الشبكات بـ CSS Grid',
+      title: 'تخطيط الشبكات باستخدام CSS Grid',
       duration: '18:00',
       summary:
         'بناء شبكات أعمدة متجاوبة تتكيّف بسلاسة مع الحاسوب واللوحي والهاتف.',
@@ -89,7 +89,7 @@ const TASKS_BY_LANG = {
     { id: 't3', label: 'Add clear spacing between lesson cards' },
   ],
   ar: [
-    { id: 't1', label: 'إنشاء شبكة كورسات من 3 أعمدة باستخدام CSS Grid' },
+    { id: 't1', label: 'إنشاء شبكة دورات من 3 أعمدة باستخدام CSS Grid' },
     { id: 't2', label: 'تحويل الشبكة إلى عمود واحد على شاشة الهاتف' },
     { id: 't3', label: 'إضافة مسافات واضحة ومتوازنة بين البطاقات' },
   ],

@@ -27,7 +27,7 @@ const FooterLinkColumn = ({ title, links }) => (
   </div>
 );
 
-const FooterBottomBar = ({ lang, t }) => (
+const FooterBottomBar = ({ t }) => (
   <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-mountain pt-6 sm:flex-row sm:items-center">
     <p className="text-xs text-ink-muted">
       {t('footer.copyright', { year: new Date().getFullYear() })}
@@ -41,16 +41,14 @@ const FooterBottomBar = ({ lang, t }) => (
       <GithubLogo size={16} aria-hidden="true" />
       <span>{t('footer.builtBy')}</span>
       <ArrowSquareOut size={13} aria-hidden="true" className="opacity-70" />
-      <span className="sr-only">
-        {lang === 'ar' ? '(يفتح في تبويب جديد)' : '(opens in a new tab)'}
-      </span>
+      <span className="sr-only">{t('footer.opensNewTab')}</span>
     </a>
   </div>
 );
 
 export const Footer = () => {
   const { userToken, currentUser } = useAuth();
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
   const canCreate = canAuthorCourses(currentUser);
 
   const platformLinks = [
@@ -97,7 +95,7 @@ export const Footer = () => {
           </div>
         </div>
 
-        <FooterBottomBar lang={lang} t={t} />
+        <FooterBottomBar t={t} />
       </div>
     </footer>
   );
