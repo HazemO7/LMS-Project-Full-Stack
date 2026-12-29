@@ -22,11 +22,111 @@ import {
   AlertDialogTrigger,
 } from '../ui/alert-dialog';
 
-const UnlinkGoogleControl = ({ disabled, hasPassword, busy, onConfirm, t }) => (
+const hasUserPayload = (res) =>
+  Boolean(res?.data) && typeof res.data === 'object';
+
+const applyMutationSync = async (mutationRes, setCurrentUser, refreshUser) => {
+  if (typeof setCurrentUser === 'function' && hasUserPayload(mutationRes)) {
+    setCurrentUser(mutationRes.data);
+    return true;
+  }
+  return Boolean(await refreshUser());
+};
+
+const useGoogleProviderEnabled = () => {
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authAPI.getProviders().then((res) => {
+      if (!active) return;
+      const enabled = Boolean(res?.google?.enabled) && Boolean(res?.google?.clientId);
+      setGoogleEnabled(enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return googleEnabled;
+};
+
+const useConnectedAccountHandlers = ({ mustRotatePw, hasPassword, refreshUser, setCurrentUser, t, addToast }) => {
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshWarning, setRefreshWarning] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const runAccountMutation = async (actionFn, successKey, fallbackError) => {
+    setBusy(true);
+    setError('');
+    setSuccess('');
+    setRefreshWarning(false);
+    try {
+      const res = await actionFn();
+      const synced = await applyMutationSync(res, setCurrentUser, refreshUser);
+      setRefreshWarning(!synced);
+      const message = t(successKey);
+      setSuccess(message);
+      addToast(message, 'success');
+    } catch (err) {
+      setError(err.message || fallbackError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRetryRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const refreshed = await refreshUser();
+      setRefreshWarning(!refreshed);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleLink = (credential) => {
+    if (mustRotatePw) return undefined;
+    return runAccountMutation(
+      () => authAPI.linkGoogle(credential),
+      'profile.googleLinkedSuccess',
+      'Failed to link Google account'
+    );
+  };
+
+  const handleUnlink = () => {
+    if (mustRotatePw || !hasPassword) return undefined;
+    return runAccountMutation(
+      () => authAPI.unlinkGoogle(),
+      'profile.googleUnlinkedSuccess',
+      'Failed to unlink Google account'
+    );
+  };
+
+  return {
+    busy,
+    refreshing,
+    refreshWarning,
+    error,
+    setError,
+    success,
+    setSuccess,
+    handleRetryRefresh,
+    handleLink,
+    handleUnlink,
+  };
+};
+
+const UnlinkGoogleControl = ({ disabled, hasPassword, busy, onConfirm, t }) => {
+  const blockedByState = disabled || busy;
+  const isUnlinkDisabled = blockedByState || !hasPassword;
+  return (
   <div className="flex flex-col items-stretch gap-2 sm:items-end">
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm" disabled={disabled || !hasPassword || busy}>
+        <Button type="button" variant="outline" size="sm" disabled={isUnlinkDisabled}>
           <LinkBreak size={15} weight="bold" aria-hidden="true" />
           {busy ? t('profile.unlinkingGoogle') : t('profile.unlinkGoogleBtn')}
         </Button>
@@ -45,6 +145,73 @@ const UnlinkGoogleControl = ({ disabled, hasPassword, busy, onConfirm, t }) => (
     {!hasPassword && (
       <p className="text-xs text-ink-muted sm:text-end">{t('profile.unlinkRequiresPassword')}</p>
     )}
+  </div>
+  );
+};
+
+const ConnectedAccountAlerts = ({ state, t, tServer }) => (
+  <div className="mt-4 space-y-3 empty:hidden">
+    {state.error && (
+      <AlertBanner variant="error" onDismiss={() => state.setError('')}>
+        {tServer(state.error)}
+      </AlertBanner>
+    )}
+    {state.success && (
+      <AlertBanner variant="success" onDismiss={() => state.setSuccess('')}>
+        {state.success}
+      </AlertBanner>
+    )}
+    {state.refreshWarning && (
+      <AlertBanner variant="warning">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{t('profile.refreshSyncWarning')}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={state.refreshing}
+            onClick={state.handleRetryRefresh}
+          >
+            {t('common.retry')}
+          </Button>
+        </div>
+      </AlertBanner>
+    )}
+  </div>
+);
+
+const GoogleProviderCard = ({ isLinked, hasPassword, mustRotatePw, state, t }) => (
+  <div className="mt-5 flex flex-col gap-4 rounded-sm border border-mountain bg-recessed/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex items-start gap-3">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-mountain bg-surface text-ink">
+        <GoogleLogo size={20} weight="bold" aria-hidden="true" />
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-ink">{t('profile.googleLabel')}</p>
+        <p className="mt-0.5 text-xs text-ink-secondary">
+          {isLinked ? t('profile.googleConnectedDesc') : t('profile.googleNotConnectedDesc')}
+        </p>
+      </div>
+    </div>
+
+    <div className="w-full sm:w-auto sm:min-w-[240px]">
+      {isLinked ? (
+        <UnlinkGoogleControl
+          disabled={mustRotatePw}
+          hasPassword={hasPassword}
+          busy={state.busy}
+          onConfirm={state.handleUnlink}
+          t={t}
+        />
+      ) : (
+        <GoogleSignInButton
+          mode="link"
+          disabled={mustRotatePw || state.busy}
+          onCredential={state.handleLink}
+          onError={state.setError}
+        />
+      )}
+    </div>
   </div>
 );
 
@@ -67,90 +234,20 @@ export const ProfileConnectedAccountsSection = ({
 }) => {
   const { t, tServer } = useLanguage();
   const { addToast } = useToast();
-  const [googleEnabled, setGoogleEnabled] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshWarning, setRefreshWarning] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
+  const googleEnabled = useGoogleProviderEnabled();
   const isLinked = Boolean(currentUser?.hasGoogleLinked);
   const hasPassword = currentUser?.hasPassword !== false;
 
-  useEffect(() => {
-    let active = true;
-    authAPI.getProviders().then((res) => {
-      if (active) {
-        setGoogleEnabled(Boolean(res?.google?.enabled && res?.google?.clientId));
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const state = useConnectedAccountHandlers({
+    mustRotatePw,
+    hasPassword,
+    refreshUser,
+    setCurrentUser,
+    t,
+    addToast,
+  });
 
-  if (!googleEnabled && !isLinked) {
-    return null;
-  }
-
-  const syncUserAfterMutation = async (mutationRes) => {
-    if (mutationRes?.data && typeof mutationRes.data === 'object' && typeof setCurrentUser === 'function') {
-      setCurrentUser(mutationRes.data);
-      setRefreshWarning(false);
-      return true;
-    }
-    const refreshed = await refreshUser();
-    setRefreshWarning(!refreshed);
-    return Boolean(refreshed);
-  };
-
-  const handleRetryRefresh = async () => {
-    setRefreshing(true);
-    try {
-      const refreshed = await refreshUser();
-      setRefreshWarning(!refreshed);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const handleLink = async (credential) => {
-    if (mustRotatePw) return;
-    setBusy(true);
-    setError('');
-    setSuccess('');
-    setRefreshWarning(false);
-    try {
-      const res = await authAPI.linkGoogle(credential);
-      await syncUserAfterMutation(res);
-      const message = t('profile.googleLinkedSuccess');
-      setSuccess(message);
-      addToast(message, 'success');
-    } catch (err) {
-      setError(err.message || 'Failed to link Google account');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleUnlink = async () => {
-    if (mustRotatePw || !hasPassword) return;
-    setBusy(true);
-    setError('');
-    setSuccess('');
-    setRefreshWarning(false);
-    try {
-      const res = await authAPI.unlinkGoogle();
-      await syncUserAfterMutation(res);
-      const message = t('profile.googleUnlinkedSuccess');
-      setSuccess(message);
-      addToast(message, 'success');
-    } catch (err) {
-      setError(err.message || 'Failed to unlink Google account');
-    } finally {
-      setBusy(false);
-    }
-  };
+  if (!googleEnabled && !isLinked) return null;
 
   return (
     <section
@@ -168,68 +265,14 @@ export const ProfileConnectedAccountsSection = ({
           {isLinked ? t('profile.connectedBadge') : t('profile.notConnectedBadge')}
         </Badge>
       </div>
-
-      <div className="mt-4 space-y-3 empty:hidden">
-        {error && (
-          <AlertBanner variant="error" onDismiss={() => setError('')}>
-            {tServer(error)}
-          </AlertBanner>
-        )}
-        {success && (
-          <AlertBanner variant="success" onDismiss={() => setSuccess('')}>
-            {success}
-          </AlertBanner>
-        )}
-        {refreshWarning && (
-          <AlertBanner variant="warning">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>{t('profile.refreshSyncWarning')}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={refreshing}
-                onClick={handleRetryRefresh}
-              >
-                {t('common.retry')}
-              </Button>
-            </div>
-          </AlertBanner>
-        )}
-      </div>
-
-      <div className="mt-5 flex flex-col gap-4 rounded-sm border border-mountain bg-recessed/50 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-mountain bg-surface text-ink">
-            <GoogleLogo size={20} weight="bold" aria-hidden="true" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-ink">{t('profile.googleLabel')}</p>
-            <p className="mt-0.5 text-xs text-ink-secondary">
-              {isLinked ? t('profile.googleConnectedDesc') : t('profile.googleNotConnectedDesc')}
-            </p>
-          </div>
-        </div>
-
-        <div className="w-full sm:w-auto sm:min-w-[240px]">
-          {isLinked ? (
-            <UnlinkGoogleControl
-              disabled={mustRotatePw}
-              hasPassword={hasPassword}
-              busy={busy}
-              onConfirm={handleUnlink}
-              t={t}
-            />
-          ) : (
-            <GoogleSignInButton
-              mode="link"
-              disabled={mustRotatePw || busy}
-              onCredential={handleLink}
-              onError={setError}
-            />
-          )}
-        </div>
-      </div>
+      <ConnectedAccountAlerts state={state} t={t} tServer={tServer} />
+      <GoogleProviderCard
+        isLinked={isLinked}
+        hasPassword={hasPassword}
+        mustRotatePw={mustRotatePw}
+        state={state}
+        t={t}
+      />
     </section>
   );
 };

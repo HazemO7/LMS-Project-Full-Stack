@@ -20,6 +20,106 @@ const MODE_TO_GIS_TEXT = {
   link: 'continue_with',
 };
 
+const DISABLED_PROVIDER = { enabled: false, clientId: null };
+
+const isProviderReady = (provider) =>
+  Boolean(provider?.enabled) && Boolean(provider?.clientId);
+
+const useGoogleProvider = (onAvailabilityRef) => {
+  const [provider, setProvider] = useState(DISABLED_PROVIDER);
+
+  useEffect(() => {
+    let active = true;
+    authAPI.getProviders().then((res) => {
+      if (!active) return;
+      const google = res?.google || DISABLED_PROVIDER;
+      setProvider(google);
+      onAvailabilityRef.current?.(isProviderReady(google));
+    });
+    return () => {
+      active = false;
+    };
+  }, [onAvailabilityRef]);
+
+  return provider;
+};
+
+const useGoogleScript = (clientId, onErrorRef, loadErrorText) => {
+  const [scriptReady, setScriptReady] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    if (!clientId) return undefined;
+    let active = true;
+    loadGoogleIdentityScript()
+      .then(() => {
+        if (!active) return;
+        setScriptReady(true);
+        setLoadFailed(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setLoadFailed(true);
+        onErrorRef.current?.(loadErrorText);
+      });
+    return () => {
+      active = false;
+    };
+  }, [clientId, onErrorRef, loadErrorText]);
+
+  return { scriptReady, loadFailed };
+};
+
+const useMeasuredButtonWidth = (containerRef, active) => {
+  const [measuredWidth, setMeasuredWidth] = useState(320);
+
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node || !active) return undefined;
+    if (typeof ResizeObserver === 'undefined') return undefined;
+
+    const observer = new ResizeObserver((entries) => {
+      const entryWidth = entries[0]?.contentRect?.width;
+      if (!entryWidth) return;
+      const clamped = clampGoogleButtonWidth(entryWidth);
+      setMeasuredWidth((prev) => (prev === clamped ? prev : clamped));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [containerRef, active]);
+
+  return measuredWidth;
+};
+
+const useRenderGisButton = ({
+  active,
+  hostRef,
+  clientId,
+  flowId,
+  disabledRef,
+  onCredentialRef,
+  theme,
+  locale,
+  text,
+  width,
+}) => {
+  useEffect(() => {
+    if (!active || !hostRef.current) return;
+    renderGoogleButton(hostRef.current, {
+      clientId,
+      flowId,
+      onCredential: (credential) => {
+        if (disabledRef.current) return;
+        onCredentialRef.current?.(credential);
+      },
+      theme,
+      locale,
+      text,
+      width,
+    });
+  }, [active, hostRef, clientId, flowId, disabledRef, onCredentialRef, theme, locale, text, width]);
+};
+
 const EmailDivider = ({ label }) => (
   <div className="relative my-5 flex items-center" role="separator">
     <div className="flex-1 border-t border-mountain" />
@@ -59,11 +159,6 @@ export const GoogleSignInButton = ({
   const disabledRef = useRef(disabled);
   const [flowId] = useState(() => createGoogleFlowId(mode));
 
-  const [provider, setProvider] = useState({ enabled: false, clientId: null });
-  const [scriptReady, setScriptReady] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [measuredWidth, setMeasuredWidth] = useState(320);
-
   useEffect(() => {
     onCredentialRef.current = onCredential;
     onErrorRef.current = onError;
@@ -73,80 +168,30 @@ export const GoogleSignInButton = ({
 
   useEffect(() => () => unregisterGoogleFlow(flowId), [flowId]);
 
-  useEffect(() => {
-    let active = true;
-    authAPI.getProviders().then((res) => {
-      if (!active) return;
-      const google = res?.google || { enabled: false, clientId: null };
-      setProvider(google);
-      onAvailabilityRef.current?.(Boolean(google.enabled && google.clientId));
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const provider = useGoogleProvider(onAvailabilityRef);
+  const ready = isProviderReady(provider);
+  const activeClientId = ready ? provider.clientId : null;
+  const { scriptReady, loadFailed } = useGoogleScript(
+    activeClientId,
+    onErrorRef,
+    t('auth.googleLoadError')
+  );
+  const measuredWidth = useMeasuredButtonWidth(containerRef, ready);
 
-  useEffect(() => {
-    if (!provider.enabled || !provider.clientId) return undefined;
-    let active = true;
-    loadGoogleIdentityScript()
-      .then(() => {
-        if (!active) return;
-        setScriptReady(true);
-        setLoadFailed(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setLoadFailed(true);
-        onErrorRef.current?.(t('auth.googleLoadError'));
-      });
-    return () => {
-      active = false;
-    };
-  }, [provider.enabled, provider.clientId, t]);
+  useRenderGisButton({
+    active: ready && scriptReady,
+    hostRef: buttonHostRef,
+    clientId: activeClientId,
+    flowId,
+    disabledRef,
+    onCredentialRef,
+    theme: isDark ? 'filled_black' : 'outline',
+    locale: lang,
+    text: MODE_TO_GIS_TEXT[mode] || MODE_TO_GIS_TEXT.signin,
+    width: measuredWidth,
+  });
 
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node || !provider.enabled) return undefined;
-
-    const updateWidth = (nextWidth) => {
-      const clamped = clampGoogleButtonWidth(nextWidth);
-      setMeasuredWidth((prev) => (prev === clamped ? prev : clamped));
-    };
-
-    if (typeof ResizeObserver === 'undefined') {
-      return undefined;
-    }
-
-    const observer = new ResizeObserver((entries) => {
-      const entryWidth = entries[0]?.contentRect?.width;
-      if (entryWidth) updateWidth(entryWidth);
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [provider.enabled]);
-
-  useEffect(() => {
-    if (!scriptReady || !provider.enabled || !provider.clientId || !buttonHostRef.current) {
-      return;
-    }
-    renderGoogleButton(buttonHostRef.current, {
-      clientId: provider.clientId,
-      flowId,
-      onCredential: (credential) => {
-        if (disabledRef.current) return;
-        onCredentialRef.current?.(credential);
-      },
-      theme: isDark ? 'filled_black' : 'outline',
-      locale: lang,
-      text: MODE_TO_GIS_TEXT[mode] || MODE_TO_GIS_TEXT.signin,
-      width: measuredWidth,
-    });
-  }, [scriptReady, provider.enabled, provider.clientId, flowId, isDark, lang, mode, measuredWidth]);
-
-  if (!provider.enabled || !provider.clientId || loadFailed) {
-    return null;
-  }
+  if (!ready || loadFailed) return null;
 
   return (
     <div ref={containerRef} className="w-full">

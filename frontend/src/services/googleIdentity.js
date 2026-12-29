@@ -1,21 +1,26 @@
 /**
- * @file Zero-dependency lazy loader and button renderer for Google Identity Services (GIS).
- * Tracks per-button flow ownership via `state` and `click_listener` so abandoned popups
+ * @file Google Identity Services button renderer and per-button flow registry.
+ * Tracks flow ownership via `state` and `click_listener` so abandoned popups
  * from unmounted or logged-out views can never trigger a replacement handler.
  */
 
-export const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+import {
+  GIS_SCRIPT_SRC,
+  __resetGoogleScriptLoaderForTests,
+  getGoogleIdApi,
+  loadGoogleIdentityScript,
+} from './googleScriptLoader.js';
+
+export { GIS_SCRIPT_SRC, loadGoogleIdentityScript };
+
 const MIN_BUTTON_WIDTH = 200;
 const MAX_BUTTON_WIDTH = 400;
 const DEFAULT_BUTTON_WIDTH = 320;
 
-let scriptLoadPromise = null;
 let initializedClientId = null;
 let flowCounter = 0;
 let lastClickedFlowId = null;
 const flowHandlers = new Map();
-
-const getGoogleIdApi = (win = globalThis.window) => win?.google?.accounts?.id || null;
 
 /**
  * Generates a unique flow identifier for a mounted Google button instance.
@@ -54,81 +59,35 @@ export const invalidateGoogleFlows = () => {
  */
 export const clampGoogleButtonWidth = (rawWidth) => {
   const numeric = Number(rawWidth);
-  if (!Number.isFinite(numeric) || numeric <= 0) {
-    return DEFAULT_BUTTON_WIDTH;
-  }
+  if (!Number.isFinite(numeric)) return DEFAULT_BUTTON_WIDTH;
+  if (numeric <= 0) return DEFAULT_BUTTON_WIDTH;
   return Math.min(MAX_BUTTON_WIDTH, Math.max(MIN_BUTTON_WIDTH, Math.round(numeric)));
+};
+
+const extractResponseState = (response) => {
+  if (typeof response?.state !== 'string') return null;
+  return response.state || null;
+};
+
+const consumeFlowId = (response) => {
+  const responseState = extractResponseState(response);
+  if (responseState) {
+    if (lastClickedFlowId === responseState) lastClickedFlowId = null;
+    return responseState;
+  }
+  const clickedFlowId = lastClickedFlowId;
+  lastClickedFlowId = null;
+  return clickedFlowId;
 };
 
 const handleGisCredentialResponse = (response) => {
   if (!response?.credential) return;
-  const responseState = typeof response.state === 'string' && response.state ? response.state : null;
-  if (responseState) {
-    if (lastClickedFlowId === responseState) {
-      lastClickedFlowId = null;
-    }
-    const handler = flowHandlers.get(responseState);
-    if (typeof handler === 'function') {
-      handler(response.credential);
-    }
-    return;
-  }
-
-  const clickedFlowId = lastClickedFlowId;
-  lastClickedFlowId = null;
-  if (!clickedFlowId) return;
-  const handler = flowHandlers.get(clickedFlowId);
+  const targetFlowId = consumeFlowId(response);
+  if (!targetFlowId) return;
+  const handler = flowHandlers.get(targetFlowId);
   if (typeof handler === 'function') {
     handler(response.credential);
   }
-};
-
-/**
- * Lazily injects the Google Identity Services script once per page session.
- * Cleans up the script node and cached promise on error so subsequent retries can succeed.
- * @param {Document} [doc] - Document override for unit testing.
- * @param {Window} [win] - Window override for unit testing.
- * @returns {Promise<object>} Resolves with `window.google.accounts.id`.
- */
-export const loadGoogleIdentityScript = (doc = globalThis.document, win = globalThis.window) => {
-  const existingApi = getGoogleIdApi(win);
-  if (existingApi) {
-    return Promise.resolve(existingApi);
-  }
-  if (scriptLoadPromise) {
-    return scriptLoadPromise;
-  }
-  if (!doc?.createElement || !doc?.head?.appendChild) {
-    return Promise.reject(new Error('Google Identity Services requires a browser document.'));
-  }
-
-  scriptLoadPromise = new Promise((resolve, reject) => {
-    const script = doc.createElement('script');
-    script.src = GIS_SCRIPT_SRC;
-    script.async = true;
-    script.defer = true;
-
-    script.onload = () => {
-      const api = getGoogleIdApi(win);
-      if (!api) {
-        script.remove?.();
-        scriptLoadPromise = null;
-        reject(new Error('Google Identity Services script loaded without initializing API.'));
-        return;
-      }
-      resolve(api);
-    };
-
-    script.onerror = () => {
-      script.remove?.();
-      scriptLoadPromise = null;
-      reject(new Error('Failed to load Google Identity Services script.'));
-    };
-
-    doc.head.appendChild(script);
-  });
-
-  return scriptLoadPromise;
 };
 
 /**
@@ -152,6 +111,20 @@ export const initializeGoogleIdentity = (clientId, win = globalThis.window) => {
   }
   return api;
 };
+
+const buildButtonConfig = ({ effectiveFlowId, theme, locale, text, width }) => ({
+  type: 'standard',
+  theme,
+  size: 'large',
+  text,
+  shape: 'rectangular',
+  width: clampGoogleButtonWidth(width),
+  locale,
+  state: effectiveFlowId,
+  click_listener: () => {
+    lastClickedFlowId = effectiveFlowId;
+  },
+});
 
 /**
  * Renders the official Google Sign-In button into `containerEl` bound to a per-button flow ID.
@@ -180,19 +153,7 @@ export const renderGoogleButton = (
   flowHandlers.set(effectiveFlowId, onCredential);
 
   containerEl.innerHTML = '';
-  api.renderButton(containerEl, {
-    type: 'standard',
-    theme,
-    size: 'large',
-    text,
-    shape: 'rectangular',
-    width: clampGoogleButtonWidth(width),
-    locale,
-    state: effectiveFlowId,
-    click_listener: () => {
-      lastClickedFlowId = effectiveFlowId;
-    },
-  });
+  api.renderButton(containerEl, buildButtonConfig({ effectiveFlowId, theme, locale, text, width }));
   return effectiveFlowId;
 };
 
@@ -214,7 +175,7 @@ export const disableGoogleAutoSelect = (win = globalThis.window) => {
  * Resets module-level GIS state for isolated unit tests.
  */
 export const __resetGoogleIdentityForTests = () => {
-  scriptLoadPromise = null;
+  __resetGoogleScriptLoaderForTests();
   initializedClientId = null;
   flowCounter = 0;
   invalidateGoogleFlows();
