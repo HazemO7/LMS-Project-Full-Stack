@@ -241,7 +241,7 @@ const ModuleHeaderTop = ({
             </span>
           )}
         </div>
-        <h3 dir="auto" className="mt-1.5 font-display text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+        <h3 dir="auto" className="mt-1.5 font-display text-sm font-semibold text-ink text-start">
           {mod.title}
         </h3>
       </div>
@@ -270,7 +270,7 @@ const ModuleHeaderDetails = ({
 }) => (
   <>
     {description && (
-      <p dir="auto" className="mt-1.5 text-xs leading-relaxed text-ink-secondary ltr:text-left rtl:text-right">
+      <p dir="auto" className="mt-1.5 text-xs leading-relaxed text-ink-secondary text-start">
         {description}
       </p>
     )}
@@ -690,11 +690,11 @@ export const CourseSyllabusSidebar = (rawProps) => {
             <h2 className="font-display text-sm font-bold text-ink">
               {t('player.curriculum')}
             </h2>
-            <Badge variant="cobalt" className="font-mono-tabular">
+            <Badge variant="cobalt" className="tabular-nums">
               {formatCount(modules.length, 'module')}
             </Badge>
           </div>
-          <p className="mt-1 font-mono-tabular text-xs text-ink-muted">
+          <p className="mt-1 tabular-nums text-xs text-ink-muted">
             {summaryText}
           </p>
         </div>

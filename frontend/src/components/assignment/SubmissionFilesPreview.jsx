@@ -67,7 +67,7 @@ const OtherSubmissionFileRow = ({ file, canAccess, t }) => {
           <FileIcon size={18} aria-hidden="true" />
         </div>
         <div className="min-w-0 text-start">
-          <p dir="auto" className="truncate text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+          <p dir="auto" className="truncate text-sm font-semibold text-ink text-start">
             {file.originalName || fileId}
           </p>
           <p dir="ltr" className="w-fit font-mono-tabular text-xs text-ink-muted">

@@ -60,7 +60,7 @@ const DownloadableFileCard = ({ file, canAccess, t }) => {
           <FileIcon size={18} aria-hidden="true" />
         </div>
         <div className="min-w-0 text-start">
-          <p dir="auto" className="truncate text-sm font-semibold text-ink ltr:text-left rtl:text-right">
+          <p dir="auto" className="truncate text-sm font-semibold text-ink text-start">
             {file.originalName || fileId}
           </p>
           <p className="font-mono-tabular text-xs text-ink-muted">{formatFileSize(file.size)}</p>
@@ -103,7 +103,7 @@ const ExternalLinksList = ({ links, t }) => {
             >
               <span className="flex min-w-0 items-center gap-2">
                 <LinkIcon size={16} aria-hidden="true" className="shrink-0" />
-                <span dir="auto" className="truncate ltr:text-left rtl:text-right">
+                <span dir="auto" className="truncate text-start">
                   {link.title}
                 </span>
               </span>

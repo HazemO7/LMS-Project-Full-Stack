@@ -53,7 +53,7 @@ const CourseRow = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, fo
       <Link
         to={`/course/${course._id}`}
         dir="auto"
-        className="font-semibold text-ink transition-colors hover:text-valley-ink ltr:text-left rtl:text-right"
+        className="font-semibold text-ink transition-colors hover:text-valley-ink text-start"
       >
         {course.title}
       </Link>
@@ -61,7 +61,7 @@ const CourseRow = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, fo
     <td className="px-4 py-3 text-start">
       {course.instructor ? (
         <div>
-          <p dir="auto" className="font-medium text-ink ltr:text-left rtl:text-right">{course.instructor.name}</p>
+          <p dir="auto" className="font-medium text-ink text-start">{course.instructor.name}</p>
           <p className="text-xs text-ink-muted">
             <bdi dir="ltr" className="font-mono-tabular">{course.instructor.email}</bdi>
           </p>
@@ -91,7 +91,7 @@ const CourseCard = ({ course, isSuperAdmin, onOpenEnrollments, onOpenTransfer, f
       <Link
         to={`/course/${course._id}`}
         dir="auto"
-        className="font-semibold text-ink transition-colors hover:text-valley-ink ltr:text-left rtl:text-right"
+        className="font-semibold text-ink transition-colors hover:text-valley-ink text-start"
       >
         {course.title}
       </Link>

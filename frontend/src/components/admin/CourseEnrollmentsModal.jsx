@@ -53,7 +53,7 @@ const EnrollmentListItem = ({ item, removingUserIds, onUnenroll, t }) => {
   return (
     <li className="flex items-center justify-between gap-3 px-4 py-2.5">
       <div className="min-w-0 text-start">
-        <p dir="auto" className="truncate text-sm font-medium text-ink ltr:text-left rtl:text-right">
+        <p dir="auto" className="truncate text-sm font-medium text-ink text-start">
           {student?.name || uid || t('admin.deletedActor')}
         </p>
         {student?.email && (

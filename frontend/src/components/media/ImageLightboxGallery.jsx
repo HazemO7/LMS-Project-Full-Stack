@@ -187,7 +187,7 @@ const ImageErrorFallback = ({ label, dark = false, onRetry = null, t = null }) =
 const LightboxHeader = ({ active, activeIndex, count, downloadUrl, onClose, t }) => (
   <div className="flex items-center justify-between gap-3 border-b border-[#253552] px-4 py-3 text-[#F8FAFC]">
     <div className="min-w-0 flex-1 text-start">
-      <p dir="auto" className="truncate text-sm font-semibold ltr:text-left rtl:text-right">
+      <p dir="auto" className="truncate text-sm font-semibold text-start">
         {active.originalName || t('media.imageAttachment')}
       </p>
       <p className="font-mono-tabular text-xs text-[#F8FAFC]/70">
@@ -440,7 +440,7 @@ const GalleryImageTile = ({
         t={t}
       />
       <div className="flex items-center justify-between gap-2 border-t border-mountain bg-recessed/55 px-3 py-1.5">
-        <span dir="auto" className="truncate text-xs font-medium text-ink ltr:text-left rtl:text-right">
+        <span dir="auto" className="truncate text-xs font-medium text-ink text-start">
           {displayName}
         </span>
         <div className="flex shrink-0 items-center gap-1">

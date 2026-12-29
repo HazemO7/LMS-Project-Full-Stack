@@ -53,7 +53,7 @@ const StudentEmail = ({ email }) => {
 const StudentIdentity = ({ student, t }) => (
   <div className="text-start">
     <div className="flex flex-wrap items-center gap-1.5">
-      <span dir="auto" className="font-semibold text-ink ltr:text-left rtl:text-right">
+      <span dir="auto" className="font-semibold text-ink text-start">
         {getStudentName(student, t)}
       </span>
       {isStudentSuspended(student) && (
@@ -66,10 +66,10 @@ const StudentIdentity = ({ student, t }) => (
 
 const CourseAssignmentInfo = ({ item, t }) => (
   <div className="text-start">
-    <p dir="auto" className="text-xs font-medium text-cobalt-ink ltr:text-left rtl:text-right">
+    <p dir="auto" className="text-xs font-medium text-cobalt-ink text-start">
       {item.course?.title}
     </p>
-    <p dir="auto" className="mt-0.5 font-medium text-ink ltr:text-left rtl:text-right">
+    <p dir="auto" className="mt-0.5 font-medium text-ink text-start">
       {item.assignment?.title}
     </p>
     <p className="mt-0.5 text-xs text-ink-muted">

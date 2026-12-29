@@ -232,7 +232,7 @@ body {
   font-family: inherit;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
-  overflow-x: hidden;
+  overflow-x: clip;
   caret-color: var(--brand-primary);
 }
 

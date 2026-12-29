@@ -98,7 +98,7 @@ export const CoursesHeader = ({
                 {t(titleKey)}
               </h1>
               {summaryText && (
-                <Badge variant="cobalt" className="font-mono-tabular px-2.5 py-0.5">
+                <Badge variant="cobalt" className="tabular-nums px-2.5 py-0.5">
                   {summaryText}
                 </Badge>
               )}
