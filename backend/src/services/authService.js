@@ -118,13 +118,33 @@ const replaceUserPassword = async ({ User, user, newPasswordHash, extraFilter = 
     return User.findOneAndUpdate(filter, update, { returnDocument: 'after' });
 };
 
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Looks up a user by exact lowercased email first, falling back to a case-insensitive
+ * anchored regex match for legacy mixed-case email records.
+ * @param {Object} UserModel - Mongoose User model.
+ * @param {string} rawEmail - Raw email address from request input.
+ * @returns {Promise<Object|null>} Matching User document or null.
+ */
+const findUserByNormalizedEmail = async (UserModel, rawEmail) => {
+    const normalizedEmail = String(rawEmail || '').trim().toLowerCase();
+    if (!normalizedEmail) return null;
+    const exact = await UserModel.findOne({ email: normalizedEmail });
+    if (exact) return exact;
+    return UserModel.findOne({
+        email: { $regex: `^${escapeRegex(normalizedEmail)}$`, $options: 'i' },
+    });
+};
+
 /**
  * Signs a 1-day Bearer JWT embedding the user ID, role, and monotonic `tokenVersion`.
  * @param {Object} user - User document providing `_id`, `role`, and optional `tokenVersion`.
  * @returns {string|null} Signed JWT string, or `null` when `JWT_SECRET` is not configured.
  */
 const issueAuthToken = (user) => {
-    if (!process.env.JWT_SECRET) return null;
+    const secret = String(process.env.JWT_SECRET || '').trim();
+    if (!secret) return null;
     return jwt.sign(
         {
             id: user._id,
@@ -132,7 +152,7 @@ const issueAuthToken = (user) => {
             // Bound to user.tokenVersion so logout/password changes revoke issued tokens immediately.
             tokenVersion: user.tokenVersion ?? 0,
         },
-        process.env.JWT_SECRET,
+        secret,
         { expiresIn: '1d' }
     );
 };
@@ -188,6 +208,7 @@ module.exports = {
     clearMediaCookie,
     buildTokenVersionFilter,
     replaceUserPassword,
+    findUserByNormalizedEmail,
     issueAuthToken,
     revokeBearerSessionOnLogout,
 };

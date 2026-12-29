@@ -1,11 +1,18 @@
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key';
 
 const mockVerifyIdToken = jest.fn();
+const mockSendPasswordResetEmail = jest.fn();
 
 jest.mock('google-auth-library', () => ({
     OAuth2Client: jest.fn().mockImplementation(() => ({
         verifyIdToken: mockVerifyIdToken,
     })),
+}));
+
+jest.mock('../services/emailService', () => ({
+    escapeHtml: (value) => String(value ?? ''),
+    sendPasswordResetEmail: mockSendPasswordResetEmail,
+    sendStaffOnboardingEmail: jest.fn(),
 }));
 
 jest.mock('../middleware/rateLimiter', () => {
@@ -26,7 +33,6 @@ jest.mock('../middleware/rateLimiter', () => {
 
 const request = require('supertest');
 const bcrypt = require('bcrypt');
-const { createHash } = require('node:crypto');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../../app');
@@ -84,8 +90,11 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key';
     process.env.GOOGLE_CLIENT_ID = TEST_CLIENT_ID;
     mockVerifyIdToken.mockReset();
+    mockSendPasswordResetEmail.mockReset();
+    mockSendPasswordResetEmail.mockResolvedValue(undefined);
     await User.deleteMany({});
     await PlatformSettings.deleteMany({});
 });
@@ -122,6 +131,22 @@ describe('Google OAuth 2.0 Authentication & Explicit Account Linking', () => {
                 .send({ credential: VALID_CREDENTIAL });
             expect(res.statusCode).toBe(503);
             expect(res.body.message).toBe('Google Sign-In is not configured on the server.');
+        });
+
+        it('rejects missing or blank JWT_SECRET before provisioning a Google account', async () => {
+            const originalSecret = process.env.JWT_SECRET;
+            try {
+                process.env.JWT_SECRET = '   ';
+                mockGoogleTicket({ sub: 'google-no-secret', email: 'nosecret@example.com' });
+                const res = await request(app)
+                    .post('/api/auth/google')
+                    .send({ credential: VALID_CREDENTIAL });
+                expect(res.statusCode).toBe(500);
+                expect(mockVerifyIdToken).not.toHaveBeenCalled();
+                expect(await User.countDocuments({})).toBe(0);
+            } finally {
+                process.env.JWT_SECRET = originalSecret;
+            }
         });
 
         it('rejects missing or too-short credentials with 400', async () => {
@@ -204,6 +229,17 @@ describe('Google OAuth 2.0 Authentication & Explicit Account Linking', () => {
             expect(first.statusCode).toBe(200);
             expect(first.body.isNewUser).toBe(true);
 
+            // Logout increments tokenVersion; the next Google login must embed the bumped version.
+            const logoutRes = await request(app)
+                .post('/api/auth/logout')
+                .set('Authorization', `Bearer ${first.body.token}`);
+            expect(logoutRes.statusCode).toBe(200);
+
+            const staleMe = await request(app)
+                .get('/api/users/me')
+                .set('Authorization', `Bearer ${first.body.token}`);
+            expect(staleMe.statusCode).toBe(401);
+
             mockGoogleTicket({ sub: 'google-repeat', email: 'repeat@example.com' });
             const second = await request(app)
                 .post('/api/auth/google')
@@ -211,6 +247,11 @@ describe('Google OAuth 2.0 Authentication & Explicit Account Linking', () => {
             expect(second.statusCode).toBe(200);
             expect(second.body.isNewUser).toBe(false);
             expect(await User.countDocuments({ email: 'repeat@example.com' })).toBe(1);
+
+            const freshMe = await request(app)
+                .get('/api/users/me')
+                .set('Authorization', `Bearer ${second.body.token}`);
+            expect(freshMe.statusCode).toBe(200);
         });
 
         it('enforces allowPublicRegistration=false for new Google users while allowing existing linked users', async () => {
@@ -414,12 +455,14 @@ describe('Google OAuth 2.0 Authentication & Explicit Account Linking', () => {
                 'This account does not have a local password. Use Forgot Password to set one.'
             );
 
-            const resetTokenPlain = 'b'.repeat(64);
-            const hashedToken = createHash('sha256').update(resetTokenPlain).digest('hex');
-            await User.updateOne(
-                { email: 'pwless@example.com' },
-                { $set: { resetPasswordToken: hashedToken, resetPasswordExpire: new Date(Date.now() + 60_000) } }
-            );
+            const forgotRes = await request(app)
+                .post('/api/auth/forgot-password')
+                .send({ email: 'pwless@example.com' });
+            expect(forgotRes.statusCode).toBe(200);
+            expect(mockSendPasswordResetEmail).toHaveBeenCalledTimes(1);
+            const [, resetUrl] = mockSendPasswordResetEmail.mock.calls[0];
+            const resetTokenPlain = resetUrl.split('/reset-password/')[1];
+            expect(resetTokenPlain).toBeTruthy();
 
             const resetRes = await request(app)
                 .put(`/api/auth/reset-password/${resetTokenPlain}`)
@@ -440,6 +483,28 @@ describe('Google OAuth 2.0 Authentication & Explicit Account Linking', () => {
                 .set('Authorization', `Bearer ${localToken}`);
             expect(unlinkAfterReset.statusCode).toBe(200);
             expect(unlinkAfterReset.body.data.hasGoogleLinked).toBe(false);
+        });
+
+        it('supports legacy mixed-case accounts in login, forgot-password, and duplicate register guard', async () => {
+            const { password } = await createLocalUser({ email: 'Alice@Example.com' });
+
+            const dupRegister = await request(app)
+                .post('/api/auth/register')
+                .send({ name: 'Duplicate Alice', email: 'alice@example.com', password: 'Password123!' });
+            expect(dupRegister.statusCode).toBe(400);
+
+            const loginRes = await request(app)
+                .post('/api/auth/login')
+                .send({ email: 'alice@example.com', password });
+            expect(loginRes.statusCode).toBe(200);
+            expect(loginRes.body.token).toBeTruthy();
+
+            const forgotRes = await request(app)
+                .post('/api/auth/forgot-password')
+                .send({ email: 'alice@example.com' });
+            expect(forgotRes.statusCode).toBe(200);
+            expect(mockSendPasswordResetEmail).toHaveBeenCalledTimes(1);
+            expect(mockSendPasswordResetEmail.mock.calls[0][0]).toBe('Alice@Example.com');
         });
     });
 });

@@ -14,6 +14,7 @@ const {
     generateResetToken,
     hashToken,
     replaceUserPassword,
+    findUserByNormalizedEmail,
     issueAuthToken,
     clearMediaCookie,
     revokeBearerSessionOnLogout,
@@ -57,7 +58,7 @@ const register = catchAsync(async (req, res, next) => {
     const { name, password } = req.body;
     const email = req.body.email.trim().toLowerCase();
     
-    const existUser = await User.findOne({ email });
+    const existUser = await findUserByNormalizedEmail(User, email);
     if (existUser) {
         return next(new AppError("Account Already Exist", 400));
     }
@@ -96,7 +97,7 @@ const login = catchAsync(async (req, res, next) => {
     const { password } = req.body;
     const email = req.body.email.trim().toLowerCase();
 
-    const user = await User.findOne({ email });
+    const user = await findUserByNormalizedEmail(User, email);
     if (!user || !user.password) {
         // Return generic message if user doesn't exist or has no local password set.
         return res.status(401).json({ message: "Invalid email or password" });
@@ -184,7 +185,7 @@ const login = catchAsync(async (req, res, next) => {
 const forgotPassword = catchAsync(async (req, res, next) => {
     const email = req.body.email.trim().toLowerCase();
 
-    const user = await User.findOne({ email });
+    const user = await findUserByNormalizedEmail(User, email);
     
     // Generic response regardless of whether user exists
     const successMessage = "If an account exists, a password reset email has been sent.";
@@ -368,6 +369,11 @@ const verifyConfiguredGoogleCredential = async (credential) => {
  * @returns {Promise<void>}
  */
 const googleAuth = catchAsync(async (req, res, next) => {
+    // Reject missing/blank signing secret before verifying or provisioning any account.
+    if (!String(process.env.JWT_SECRET || "").trim()) {
+        return next(new AppError("JWT_SECRET is not configured on the server", 500));
+    }
+
     const { identity, error: verifyError } = await verifyConfiguredGoogleCredential(req.body.credential);
     if (verifyError) {
         return res.status(verifyError.status).json(verifyError.body);

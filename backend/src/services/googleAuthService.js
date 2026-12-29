@@ -6,21 +6,11 @@
 const { OAuth2Client } = require("google-auth-library");
 const User = require("../models/User");
 const PlatformSettings = require("../models/PlatformSettings");
+const { findUserByNormalizedEmail } = require("./authService");
 const logger = require("../utils/logger");
 
 const GOOGLE_ISSUERS = new Set(["accounts.google.com", "https://accounts.google.com"]);
 const MAX_DISPLAY_NAME_LENGTH = 100;
-
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-const findUserByNormalizedEmail = async (normalizedEmail) => {
-    const exact = await User.findOne({ email: normalizedEmail });
-    if (exact) return exact;
-    // Fallback catches legacy mixed-case local accounts when email is not schema-lowercased.
-    return User.findOne({
-        email: { $regex: `^${escapeRegex(normalizedEmail)}$`, $options: "i" },
-    });
-};
 
 let cachedClient = null;
 let cachedClientId = null;
@@ -201,7 +191,7 @@ const resolveGoogleLoginUser = async (identity, req) => {
         return handleExistingLinkedLogin(linkedUser, req);
     }
 
-    const emailUser = await findUserByNormalizedEmail(identity.email);
+    const emailUser = await findUserByNormalizedEmail(User, identity.email);
     if (emailUser) {
         if (emailUser.googleId && emailUser.googleId !== identity.googleId) {
             return {
