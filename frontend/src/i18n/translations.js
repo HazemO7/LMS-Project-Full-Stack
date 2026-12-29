@@ -222,6 +222,7 @@ export const TRANSLATIONS = {
     // Hero Ribbon Preview (Interactive Sample)
 
     // About
+    'about.eyebrow': 'About Foundry',
     'about.title': 'Clear curricula and measurable progress, in one place.',
     'about.p1':
       'Foundry is a bilingual learning platform built around the actual flow of technical study: discovering structured courses, working through video lessons, PDFs, notes, quizzes, and assignments, and tracking every completed step.',
@@ -229,7 +230,81 @@ export const TRANSLATIONS = {
       'Course discovery stays separate from the lesson workspace so learners can focus on the material, while instructors author modules, grade submissions, and export gradebooks without leaving the platform.',
     'about.browse': 'Browse courses',
     'about.contact': 'Contact the team',
+    'about.heroVisualAlt': 'Instructor mentoring learners in an academic studio workspace',
+    'about.chipTopLabel': 'Interface & reading',
+    'about.chipTopValue': 'EN & AR · Native RTL',
+    'about.chipBottomLabel': 'Live catalog',
+    'about.statCoursesLabel': 'Published catalog',
+    'about.statCoursesFallback': 'Structured tracks',
+    'about.statRolesLabel': 'Dedicated workspaces',
+    'about.statRolesValue': '3 platform roles',
+    'about.statFormatsLabel': 'Lesson & grading tools',
+    'about.statFormatsValue': '6 learning formats',
+    'about.statExperienceLabel': 'Built for readability',
+    'about.statExperienceValue': 'Bilingual · Light & Dark',
+    'about.formatsEyebrow': 'Inside every course',
+    'about.formatsTitle': 'Six built-in formats, one distraction-free player.',
+    'about.formatsSubtitle':
+      'Every module combines lectures, reading material, and graded practice without switching tools.',
+    'about.format1Title': 'Video lectures',
+    'about.format1Body':
+      'Stream structured lessons inside a clean, focused player with automatic progress saving.',
+    'about.format2Title': 'PDFs & attachments',
+    'about.format2Body':
+      'Read course slides inline and download reference sheets or starter files per lesson.',
+    'about.format3Title': 'Markdown notes',
+    'about.format3Body':
+      'Formatted study guides, code snippets, and reading notes right beside the lecture.',
+    'about.format4Title': 'Image galleries',
+    'about.format4Body':
+      'Inspect architecture diagrams and visual references in an expandable lightbox.',
+    'about.format5Title': 'Timed quizzes',
+    'about.format5Body':
+      'Check understanding with countdown quizzes, instant scoring, and attempt history.',
+    'about.format6Title': 'File assignments',
+    'about.format6Body':
+      'Submit project files, receive instructor feedback, and track grades in one gradebook.',
+    'about.rolesTitle': 'Built around three clear roles.',
+    'about.rolesSubtitle':
+      'Every account opens directly onto the workspace it needs—keeping study, authoring, and governance cleanly separated.',
+    'about.roleStudentTab': 'Student',
+    'about.roleInstructorTab': 'Instructor',
+    'about.roleAdminTab': 'Admin',
+    'about.roleStudent1Title': 'Preview before enrolling',
+    'about.roleStudent1Body':
+      'Inspect course outlines and module lists in the public catalog before committing.',
+    'about.roleStudent2Title': 'Focused study & assessments',
+    'about.roleStudent2Body':
+      'Move seamlessly between video lessons, reading notes, timed quizzes, and file assignments.',
+    'about.roleStudent3Title': 'Resume where you stopped',
+    'about.roleStudent3Body':
+      'Completed lessons, quiz scores, and assignment feedback stay synced to your profile.',
+    'about.roleStudentCta': 'Explore the catalog',
+    'about.roleInstructor1Title': 'Structured course authoring',
+    'about.roleInstructor1Body':
+      'Create courses, arrange ordered modules, and attach videos, PDFs, galleries, and notes.',
+    'about.roleInstructor2Title': 'Unified grading inbox',
+    'about.roleInstructor2Body':
+      'Review pending student submissions, assign grades, and leave targeted written feedback.',
+    'about.roleInstructor3Title': 'Exportable gradebooks',
+    'about.roleInstructor3Body':
+      'Track class completion across quizzes and assignments and export CSV gradebooks anytime.',
+    'about.roleInstructorCtaAuthed': 'Open Instructor Studio',
+    'about.roleInstructorCtaGuest': 'Sign in as instructor',
+    'about.roleAdmin1Title': 'Role & account governance',
+    'about.roleAdmin1Body':
+      'Provision staff accounts, manage role assignments, and pause or restore access cleanly.',
+    'about.roleAdmin2Title': 'Course ownership transfers',
+    'about.roleAdmin2Body':
+      'Reassign courses between instructors without interrupting enrolled learners or progress.',
+    'about.roleAdmin3Title': 'Audit logs & security controls',
+    'about.roleAdmin3Body':
+      'Monitor platform actions, account activity, and system settings from a dedicated console.',
+    'about.roleAdminCtaAuthed': 'Open Admin Console',
+    'about.roleAdminCtaGuest': 'Contact the team',
     'about.guideTitle': 'How to get started',
+    'about.guideSubtitle':
+      'From creating an account to tracking your final grade, the path stays straightforward.',
     'about.guide1Title': 'Create your account',
     'about.guide1Body': 'Create a student account to save your enrollments, completed lessons, and grades.',
     'about.guide2Title': 'Pick a structured course',
@@ -238,6 +313,10 @@ export const TRANSLATIONS = {
     'about.guide3Body': 'Watch video lessons alongside clean reading notes in a focused player.',
     'about.guide4Title': 'Keep track of every step',
     'about.guide4Body': 'Mark lessons complete and automatically pick up where you left off.',
+    'about.architectureEyebrow': 'Platform architecture',
+    'about.architectureTitle': 'Designed for clarity, durability, and focus.',
+    'about.architectureSubtitle':
+      'Every layer of Foundry prioritizes readable study spaces, strict role boundaries, and dependable progress.',
     'about.f1Title': 'Hierarchical curriculum',
     'about.f1Body':
       'Instructors organize courses into ordered modules containing video lectures, PDFs, image galleries, Markdown notes, attachments, timed quizzes, and file assignments.',
@@ -247,6 +326,11 @@ export const TRANSLATIONS = {
     'about.f3Title': 'Persistent progress tracking',
     'about.f3Body':
       'Completed lessons are saved to your account so you always resume right where you left off.',
+    'about.closingTitle': 'Ready to explore Foundry?',
+    'about.closingBody':
+      'Browse published courses to preview modules right away, or create a student account to save your progress.',
+    'about.closingSecondaryGuest': 'Create student account',
+    'about.closingSecondaryAuthed': 'View your account',
 
     // Contact
     'contact.title': 'Get in touch',
@@ -1337,14 +1421,89 @@ export const TRANSLATIONS = {
     // Hero Ribbon Preview (Interactive Sample)
 
     // About
+    'about.eyebrow': 'عن منصة \u2066Foundry\u2069',
     'about.title': 'مناهج واضحة وتقدّم قابل للقياس في منصة واحدة.',
     'about.p1':
-      'Foundry منصة تعلّم تقنية ثنائية اللغة صُمّمت لتواكب رحلة الدراسة الفعلية: استكشاف الدورات المنظّمة، ومتابعة دروس الفيديو وملفات PDF والملاحظات والاختبارات والواجبات، وتتبّع الإنجاز خطوة بخطوة.',
+      '\u2066Foundry\u2069 منصة تعلّم تقنية ثنائية اللغة صُمّمت لتواكب رحلة الدراسة الفعلية: استكشاف الدورات المنظّمة، ومتابعة دروس الفيديو وملفات PDF والملاحظات والاختبارات والواجبات، وتتبّع الإنجاز خطوة بخطوة.',
     'about.p2':
       'تفصل المنصة بين استكشاف الدورات وبيئة الدراسة المركّزة، كما تمنح المدرّبين أدوات مباشرة لبناء الوحدات وتصحيح الواجبات وتصدير سجل الدرجات.',
     'about.browse': 'تصفّح الدورات',
     'about.contact': 'تواصل معنا',
+    'about.heroVisualAlt': 'مدرّب يوجّه المتعلّمين داخل بيئة دراسية منظّمة',
+    'about.chipTopLabel': 'الواجهة والقراءة',
+    'about.chipTopValue': 'عربي وإنجليزي · دعم RTL كامل',
+    'about.chipBottomLabel': 'الدليل المتاح',
+    'about.statCoursesLabel': 'الدورات المنشورة',
+    'about.statCoursesFallback': 'مسارات منظّمة',
+    'about.statRolesLabel': 'مساحات مخصصة',
+    'about.statRolesValue': '3 أدوار واضحة',
+    'about.statFormatsLabel': 'أدوات الدرس والتقييم',
+    'about.statFormatsValue': '6 أنماط تعليمية',
+    'about.statExperienceLabel': 'تجربة قراءة مريحة',
+    'about.statExperienceValue': 'ثنائية اللغة · فاتح وداكن',
+    'about.formatsEyebrow': 'داخل كل دورة',
+    'about.formatsTitle': 'ستة أنماط تعليمية داخل مشغّل دراسة واحد.',
+    'about.formatsSubtitle':
+      'تجمع كل وحدة بين الشرح المرئي والمواد المقروءة والتقييمات العملية في شاشة واحدة.',
+    'about.format1Title': 'محاضرات فيديو',
+    'about.format1Body':
+      'شاهد الدروس المنظّمة داخل مشغّل هادئ يحفظ نقطة توقّفك تلقائياً.',
+    'about.format2Title': 'ملفات PDF ومرفقات',
+    'about.format2Body':
+      'تصفّح ملفات العرض مباشرة أو حمّل المراجع والملفات المساندة لكل درس.',
+    'about.format3Title': 'ملاحظات Markdown',
+    'about.format3Body':
+      'شروحات منسّقة ومقاطع برمجية وملاحظات دراسية بجانب الدرس مباشرة.',
+    'about.format4Title': 'معارض صور',
+    'about.format4Body':
+      'استعرض المخططات والصور التوضيحية مع إمكانية التكبير والمعاينة بوضوح.',
+    'about.format5Title': 'اختبارات محدّدة بوقت',
+    'about.format5Body':
+      'اختبر فهمك عبر اختبارات محدّدة بوقت مع تصحيح فوري وسجلّ للمحاولات.',
+    'about.format6Title': 'واجبات عملية',
+    'about.format6Body':
+      'سلّم ملفات المشاريع وتابع ملاحظات المدرّب ودرجاتك في سجلّ واحد.',
+    'about.rolesTitle': 'مصمّمة حول ثلاثة أدوار متكاملة.',
+    'about.rolesSubtitle':
+      'يفتح كل حساب مباشرة على المساحة المخصصة له، مع فصل واضح بين الدراسة والتدريب والإدارة.',
+    'about.roleStudentTab': 'الطالب',
+    'about.roleInstructorTab': 'المدرّب',
+    'about.roleAdminTab': 'المشرف',
+    'about.roleStudent1Title': 'معاينة قبل الاشتراك',
+    'about.roleStudent1Body':
+      'اطّلع على وصف الدورة وقائمة وحداتها في الدليل العام قبل التسجيل.',
+    'about.roleStudent2Title': 'دراسة وتقييم في مكان واحد',
+    'about.roleStudent2Body':
+      'تنقّل بسلاسة بين دروس الفيديو والملاحظات والاختبارات المحدّدة بوقت والواجبات.',
+    'about.roleStudent3Title': 'متابعة من حيث توقّفت',
+    'about.roleStudent3Body':
+      'تُحفظ الدروس المكتملة ودرجات الاختبارات وملاحظات الواجبات في حسابك دائماً.',
+    'about.roleStudentCta': 'استكشف الدورات',
+    'about.roleInstructor1Title': 'بناء مناهج منظّمة',
+    'about.roleInstructor1Body':
+      'أنشئ الدورات ورتّب الوحدات وأضف الفيديوهات وملفات PDF ومعارض الصور والملاحظات.',
+    'about.roleInstructor2Title': 'صندوق تصحيح موحّد',
+    'about.roleInstructor2Body':
+      'راجع تسليمات الطلاب المعلّقة، وسجّل الدرجات والملاحظات بوضوح.',
+    'about.roleInstructor3Title': 'سجلّ درجات قابل للتصدير',
+    'about.roleInstructor3Body':
+      'تابع إنجاز الطلاب في الاختبارات والواجبات وصدّر سجلّ الدرجات بصيغة CSV.',
+    'about.roleInstructorCtaAuthed': 'افتح استوديو المدرّب',
+    'about.roleInstructorCtaGuest': 'تسجيل دخول المدرّب',
+    'about.roleAdmin1Title': 'إدارة الحسابات والصلاحيات',
+    'about.roleAdmin1Body':
+      'أنشئ حسابات الفريق وحدّد صلاحيات كل دور وأوقف الحسابات أو أعد تفعيلها بأمان.',
+    'about.roleAdmin2Title': 'نقل ملكية الدورات',
+    'about.roleAdmin2Body':
+      'انقل إدارة أي دورة إلى مدرّب آخر دون التأثير على الطلاب المسجّلين أو تقدّمهم.',
+    'about.roleAdmin3Title': 'سجلّ التدقيق والأمان',
+    'about.roleAdmin3Body':
+      'راقب العمليات الإدارية ونشاط الحسابات وإعدادات المنصة من لوحة تحكّم مخصصة.',
+    'about.roleAdminCtaAuthed': 'افتح لوحة الإدارة',
+    'about.roleAdminCtaGuest': 'تواصل معنا',
     'about.guideTitle': 'كيف تبدأ التعلّم؟',
+    'about.guideSubtitle':
+      'من إنشاء الحساب حتى متابعة درجاتك، تبقى خطوات البدء واضحة ومباشرة.',
     'about.guide1Title': 'أنشئ حسابك بسهولة',
     'about.guide1Body': 'أنشئ حساب طالب لحفظ تسجيلاتك والدروس المكتملة ودرجاتك.',
     'about.guide2Title': 'اختر الدورة المناسبة',
@@ -1353,6 +1512,10 @@ export const TRANSLATIONS = {
     'about.guide3Body': 'تابع فيديو الدرس مع الشرح المكتوب داخل شاشة منظمة.',
     'about.guide4Title': 'تابع تقدّمك خطوة بخطوة',
     'about.guide4Body': 'علّم الدروس المكتملة لتستكمل دائماً من آخر نقطة توقفت عندها.',
+    'about.architectureEyebrow': 'بنية المنصة',
+    'about.architectureTitle': 'بنية واضحة للتركيز والاستمرارية.',
+    'about.architectureSubtitle':
+      'يركّز كل جزء في \u2066Foundry\u2069 على بيئة دراسة مريحة وصلاحيات محكمة وحفظ موثوق للتقدّم.',
     'about.f1Title': 'منهج متدرج وواضح',
     'about.f1Body':
       'يرتّب المدرّبون الدورة إلى وحدات متسلسلة تضم فيديوهات تعليمية وملفات PDF ومعارض صور وملاحظات Markdown ومرفقات واختبارات محدّدة بوقت وواجبات.',
@@ -1362,6 +1525,11 @@ export const TRANSLATIONS = {
     'about.f3Title': 'حفظ مستمر للتقدّم',
     'about.f3Body':
       'يُحفظ إتمام كل درس في حسابك لتعود دائماً إلى آخر نقطة توقفت عندها.',
+    'about.closingTitle': 'هل أنت مستعد لاستكشاف \u2066Foundry\u2069؟',
+    'about.closingBody':
+      'تصفّح الدورات المنشورة لمعاينة الوحدات مباشرة، أو أنشئ حساب طالب لحفظ تقدّمك خطوة بخطوة.',
+    'about.closingSecondaryGuest': 'إنشاء حساب طالب',
+    'about.closingSecondaryAuthed': 'عرض حسابك',
 
     // Contact
     'contact.title': 'تواصل معنا',
