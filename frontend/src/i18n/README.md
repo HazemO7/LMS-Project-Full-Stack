@@ -16,4 +16,4 @@ Bilingual English (`en`) and Arabic (`ar`) translation dictionaries, pluralizati
 - `["None"]` (pure constants and formatting/lookup functions; no DOM, storage, or network side effects).
 
 ## Verification
-- Run: `npm run lint && npm run build` (from `frontend/`)
+- Run: `npm test && npm run lint && npm run build` (from `frontend/`)
