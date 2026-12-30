@@ -81,8 +81,9 @@ Set `DB_URL=mongodb://localhost:27017/lms`, `TRUST_PROXY=false`, `COOKIE_SECURE=
 3. Never commit `.env` files, uploaded media, logs (`backend/logs/`), or coverage output (`backend/coverage/`).
 4. Before opening a PR into `main`, verify every check enforced by GitHub Actions:
    - **Backend Tests** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)): `npm ci` + `npm run test:coverage` with `NODE_ENV=test` and `JWT_SECRET` set (uploads `lcov.info` to Codecov per [`codecov.yml`](./codecov.yml)).
-   - **Frontend Checks** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)): `npm ci` + `npm run lint` + `npm run build` + EN/AR translation key parity check.
+   - **Frontend Checks** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)): `npm ci` + `npm run lint` + `npm test` + `npm run build` + EN/AR translation key parity check.
    - **Docker Image CI** ([`.github/workflows/docker-image.yml`](./.github/workflows/docker-image.yml)): both `backend/Dockerfile` and `frontend/Dockerfile` build cleanly.
+   - *(Additional workflows under `.github/workflows/`: `infra-ci.yml` for Terraform PRs, manual `infra-apply.yml`, `deploy.yml` on `main`, and `release.yml` on `v*` tags.)*
 
 ---
 
@@ -146,6 +147,9 @@ Set-Location frontend
 
 # ESLint check
 npm run lint
+
+# Frontend unit tests (services, i18n, and route loaders)
+npm test
 
 # Production Vite build (outputs dist/)
 npm run build

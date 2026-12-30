@@ -28,5 +28,6 @@ React 19 + Vite 8 + Tailwind CSS (`@tailwindcss/vite`) single-page client packag
 
 ## Verification
 - Run: `npm run lint` (inside `frontend/`, executes `eslint .`)
+- Run: `npm test` (inside `frontend/`, executes `node --test` unit suites across `services`, `i18n`, and `routes`)
 - Run: `npm run build` (inside `frontend/`, executes `vite build`)
 - Run EN/AR i18n parity check (inside `frontend/`, matching `.github/workflows/ci.yml`): `node --input-type=module -e "import { TRANSLATIONS } from './src/i18n/translations.js'; const en = Object.keys(TRANSLATIONS.en).sort(); const ar = Object.keys(TRANSLATIONS.ar).sort(); const missingInAr = en.filter((k) => !ar.includes(k)); const missingInEn = ar.filter((k) => !en.includes(k)); if (missingInAr.length || missingInEn.length) { console.error({ missingInAr, missingInEn }); process.exit(1); } console.log('i18n parity OK:', en.length, 'keys');"`

@@ -16,7 +16,7 @@ Complete, code-verified REST API reference for the **LMS Full-Stack Platform** b
   - [Pagination Conventions](#pagination-conventions)
   - [Password Policy & ObjectId Format](#password-policy--objectid-format)
   - [Route Ordering, Filenames & Legacy Notes](#route-ordering-filenames--legacy-notes)
-- [Endpoint Index (70 Mounted Routes)](#endpoint-index-70-mounted-routes)
+- [Endpoint Index (87 Mounted Routes)](#endpoint-index-87-mounted-routes)
 - [1. Authentication (`/api/auth`)](#1-authentication-apiauth)
 - [2. Users (`/api/users`)](#2-users-apiusers)
 - [3. Admin Governance (`/api/admin`)](#3-admin-governance-apiadmin)
@@ -43,7 +43,7 @@ Complete, code-verified REST API reference for the **LMS Full-Stack Platform** b
 | Vite dev server proxy | `http://localhost:5173/api` | Proxies `/api` to `http://localhost:8000`. |
 | Direct backend API | `http://localhost:8000/api` | Bound to `127.0.0.1:8000:8000` in `docker-compose.yml` (`PORT=8000`). `backend/app.js` falls back to port `3000` if `PORT` is unset outside Docker. |
 
-CORS (`backend/app.js`) allows `[process.env.CLIENT_URL, "http://localhost", "http://localhost:5173"]` with `credentials: true` and `exposedHeaders: ["Content-Disposition"]`.
+CORS (`backend/app.js`) allows `[process.env.CLIENT_URL]` in production, adding `"http://localhost"` and `"http://localhost:5173"` only when `NODE_ENV !== "production"`, with `credentials: true` and `exposedHeaders: ["Content-Disposition"]`.
 
 Every HTTP request receives a UUID `req.id` (`assignId` middleware) and is logged with sensitive headers redacted and query strings sanitized (`requestLogger`).
 
@@ -99,11 +99,12 @@ All limiters are defined in `backend/src/middleware/rateLimiter.js` using `expre
 | Limiter | Mounted Route(s) | Window | Max | Key | HTTP `429` JSON Body |
 | --- | --- | --- | --- | --- | --- |
 | `forgotPasswordLimiter` | `POST /api/auth/forgot-password` | `1 hour` (`3600000 ms`) | `5` | Client IP | `{ "msg": "Too many password reset requests from this IP, please try again after an hour." }` |
-| `resetPasswordLimiter` | `PUT /api/auth/reset-password/:token` | `1 hour` (`3600000 ms`) | `10` | Client IP | `{ "msg": "Too many password reset attempts from this IP, please try again after an hour." }` |
-| `changePasswordLimiter` | `PUT /api/auth/change-password` | `15 min` (`900000 ms`) | `5` | Client IP | `{ "msg": "Too many password change attempts from this IP, please try again after 15 minutes." }` |
-| `loginLimiter` | `POST /api/auth/login` | `15 min` (`900000 ms`) | `20` | Client IP | `{ "message": "Too many login attempts. Please try again later." }` |
-| `uploadLimiter` | `POST /api/files/upload`, `POST /api/files/presign` | `15 min` (`900000 ms`) | `60` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many upload requests. Please try again later." }` |
-| `uploadCompleteLimiter` | `POST /api/files/complete` | `15 min` (`900000 ms`) | `60` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many upload completion requests. Please try again later." }` |
+| `resetPasswordLimiter` | `PUT /api/auth/reset-password/:token`, `PUT /api/users/verify-email/:token` | `1 hour` (`3600000 ms`) | `10` | Client IP | `{ "msg": "Too many password reset attempts from this IP, please try again after an hour." }` |
+| `changePasswordLimiter` | `PUT /api/auth/change-password`, `POST /api/auth/google/link`, `DELETE /api/auth/google/link` | `15 min` (`900000 ms`) | `5` | Client IP | `{ "msg": "Too many password change attempts from this IP, please try again after 15 minutes." }` |
+| `loginLimiter` | `POST /api/auth/login`, `POST /api/auth/google` | `15 min` (`900000 ms`) | `20` | Client IP | `{ "message": "Too many login attempts. Please try again later." }` |
+| `emailChangeLimiter` | `POST /api/users/me/email-change`, `POST /api/users/me/email-change/resend` | `15 min` (`900000 ms`) | `5` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many email change requests. Please try again after 15 minutes." }` |
+| `uploadLimiter` | `POST /api/files/upload`, `POST /api/files/presign`, `POST /api/users/me/avatar`, `POST /api/users/me/avatar/presign` | `15 min` (`900000 ms`) | `60` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many upload requests. Please try again later." }` |
+| `uploadCompleteLimiter` | `POST /api/files/complete`, `POST /api/users/me/avatar/complete` | `15 min` (`900000 ms`) | `60` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many upload completion requests. Please try again later." }` |
 | `mediaSessionLimiter` | `POST /api/files/session` | `5 min` (`300000 ms`) | `120` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many media session requests. Please try again later." }` |
 | `submissionUploadLimiter` | `POST /api/files/submission-upload`, `POST /api/files/submission-presign` | `15 min` (`900000 ms`) | `20` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many submission upload requests. Please try again later." }` |
 | `submissionCompleteLimiter` | `POST /api/files/submission-complete` | `15 min` (`900000 ms`) | `20` | User ID (fallback IP) | `{ "status": "fail", "message": "Too many submission upload completion requests. Please try again later." }` |
@@ -141,10 +142,10 @@ All limiters are defined in `backend/src/middleware/rateLimiter.js` using `expre
 
 - **Static routes registered before wildcard `/:id` routes**:
   - `courseRoutes.js`: `/:id/full`, `/:id/quizzes`, `/:id/assignments`, `/:id/gradebook/export`, `/:id/gradebook` precede `/:id`.
-  - `fileRoutes.js`: `/upload`, `/submission-upload`, `/session` precede `/:id`.
+  - `fileRoutes.js`: `/config`, `/presign`, `/complete`, `/submission-presign`, `/submission-complete`, `/upload`, `/submission-upload`, `/session` precede `/:id`.
   - `quizRoutes.js`: `/attempts/:attemptId/submit`, `/attempts/:attemptId` precede `/:id`.
   - `assignmentRoutes.js`: `/submissions/:submissionId/grade` precedes `/:id`.
-  - `userRoutes.js`: `/me` precedes `/:id/role`.
+  - `userRoutes.js`: `/me`, `/me/email-change*`, `/verify-email/:token`, `/me/avatar*` precede `/:id/role`.
 - **Route filenames with legacy spellings**:
   - `backend/src/routes/authRouters.js` (mounted at `/api/auth`)
   - `backend/src/routes/moudleRoutes.js` (mounted at `/api/modules`)
@@ -153,8 +154,8 @@ All limiters are defined in `backend/src/middleware/rateLimiter.js` using `expre
 - **Legacy unused validator**:
   - `backend/src/controllers/validation/authvalidation.js` (min 6-char password, name 3–30) is **not imported by any route**. Active auth validation lives in `backend/src/validators/authValidator.js`.
 - **Notable implementation quirks**:
-  - `PATCH /api/users/me` accepts `password` + `currentPassword` (not `newPassword`), has no rate limiter, and does **not** clear `lms_media` (though it increments `tokenVersion` and sets `passwordChangedAt`). Prefer `PUT /api/auth/change-password`.
-  - `POST /api/auth/register` validates `email` with Joi without `.trim().lowercase()`, whereas `POST /api/admin/users` and `PATCH /api/users/me` normalize email to trimmed lowercase.
+  - `PATCH /api/users/me` rejects direct email changes (`400`) in favor of `/api/users/me/email-change`, validates rich profile fields (`name`, `specialty`, `bio`, `location`, `socialLinks`) for all roles, accepts `password` + `currentPassword` (not `newPassword`), has no rate limiter, and does **not** clear `lms_media` (though it increments `tokenVersion` and sets `passwordChangedAt`). Prefer `PUT /api/auth/change-password`.
+  - `POST /api/auth/register` validates `email` with Joi without `.trim().lowercase()`, whereas the controller normalizes email to trimmed lowercase before lookup/insert.
   - `CLIENT_URL` fallback differs between `forgotPassword` (`http://localhost:3000`) and staff onboarding email (`http://localhost:5173`).
   - `GET /api/courses/:id` enforces `protect` (no anonymous access), whereas `GET /api/courses` uses `optionalProtect`.
   - `POST /api/files/upload` and `POST /api/files/submission-upload` enforce Multer `limits: { files: 1, fields: 0, parts: 1 }` — `courseId` **must** be sent as a query parameter, never as a form field.
@@ -163,20 +164,32 @@ All limiters are defined in `backend/src/middleware/rateLimiter.js` using `expre
 
 ---
 
-## Endpoint Index (70 Mounted Routes)
+## Endpoint Index (87 Mounted Routes)
 
 | Domain | Method | Path | Access |
 | --- | --- | --- | --- |
 | Health | `GET` | `/api/health` | Public (liveness probe) |
 | Health | `GET` | `/api/health/ready` | Public (DB readiness probe) |
+| Auth | `GET` | `/api/auth/providers` | Public (OAuth provider config) |
 | Auth | `POST` | `/api/auth/register` | Public (if `allowPublicRegistration`) |
 | Auth | `POST` | `/api/auth/login` | Public |
+| Auth | `POST` | `/api/auth/google` | Public (Google ID token) |
+| Auth | `POST` | `/api/auth/google/link` | Authenticated (explicit link) |
+| Auth | `DELETE` | `/api/auth/google/link` | Authenticated (requires local password) |
 | Auth | `POST` | `/api/auth/logout` | Public (soft logout) |
 | Auth | `POST` | `/api/auth/forgot-password` | Public |
 | Auth | `PUT` | `/api/auth/reset-password/:token` | Public (token) |
 | Auth | `PUT` | `/api/auth/change-password` | Authenticated (rotation-allowed) |
 | Users | `GET` | `/api/users/me` | Authenticated (rotation-allowed) |
 | Users | `PATCH` | `/api/users/me` | Authenticated |
+| Users | `POST` | `/api/users/me/email-change` | Authenticated (password + non-Google) |
+| Users | `POST` | `/api/users/me/email-change/resend` | Authenticated (60s cooldown) |
+| Users | `DELETE` | `/api/users/me/email-change` | Authenticated |
+| Users | `PUT` | `/api/users/verify-email/:token` | Public (15-min token) |
+| Users | `POST` | `/api/users/me/avatar` | Authenticated (`STORAGE_DRIVER=local`) |
+| Users | `POST` | `/api/users/me/avatar/presign` | Authenticated (`STORAGE_DRIVER=s3`) |
+| Users | `POST` | `/api/users/me/avatar/complete` | Authenticated (`STORAGE_DRIVER=s3`) |
+| Users | `DELETE` | `/api/users/me/avatar` | Authenticated |
 | Users | `PATCH` | `/api/users/:id/role` | `super_admin`, `admin` |
 | Admin | `GET` | `/api/admin/stats` | `super_admin`, `admin` |
 | Admin | `GET` | `/api/admin/users` | `super_admin`, `admin` |
@@ -399,15 +412,54 @@ curl -X PUT http://localhost/api/auth/change-password \
 }
 ```
 
+### `GET /api/auth/providers`
+
+Returns public sign-in provider configuration derived from `GOOGLE_CLIENT_ID`.
+
+- **Middleware:** None
+- **Status codes:** `200`
+
+```json
+{
+  "google": {
+    "enabled": true,
+    "clientId": "1234567890-abc.apps.googleusercontent.com"
+  }
+}
+```
+
+### `POST /api/auth/google`
+
+Verifies a Google Identity Services ID token signature, issuer, audience, and verified email claim. Issues a 1-day Bearer JWT for previously linked users or newly provisioned `student` accounts (when `allowPublicRegistration` is enabled). Blocks silent merges into unlinked existing local password accounts (`409 EMAIL_EXISTS_USE_PASSWORD`).
+
+- **Middleware:** `loginLimiter` (20 req / 15 min / IP), `validateRequest(googleAuthSchema)`
+- **Body (`googleAuthSchema`):** `credential` (`string`, trimmed, 10–4096 chars, required)
+- **Status codes:** `200` (`{ msg, token, role, mustChangePassword, isNewUser }`), `400` (Joi), `401` (invalid/expired token or unverified Google email), `403` (`ACCOUNT_SUSPENDED` or public registration closed), `409` (`EMAIL_EXISTS_USE_PASSWORD` or `GOOGLE_ACCOUNT_MISMATCH`), `423` (locked; includes `lockedUntil`), `429` (`loginLimiter`), `500` (`JWT_SECRET` missing), `503` (Google Sign-In not configured)
+
+### `POST /api/auth/google/link`
+
+Explicitly links a verified Google account whose email matches the authenticated user's profile email.
+
+- **Middleware:** `protect`, `changePasswordLimiter` (5 req / 15 min / IP), `validateRequest(googleAuthSchema)`
+- **Body (`googleAuthSchema`):** `credential` (`string`, trimmed, 10–4096 chars, required)
+- **Status codes:** `200` (`{ status: "success", data: <sanitized user> }`), `400` (email mismatch or Joi), `401`, `403`, `404`, `409` (already linked to different Google account or Google account taken), `429`, `503`
+
+### `DELETE /api/auth/google/link`
+
+Unlinks Google Sign-In from the authenticated user's account. Atomically requires an existing local password so the user cannot lock themselves out.
+
+- **Middleware:** `protect`, `changePasswordLimiter` (5 req / 15 min / IP)
+- **Status codes:** `200` (`{ status: "success", data: <sanitized user> }`), `400` (`"Set a local password before unlinking Google Sign-In."`), `401`, `403`, `404`, `429`
+
 ---
 
 ## 2. Users (`/api/users`)
 
-Source: `backend/src/routes/userRoutes.js`, `backend/src/controllers/userController.js`.
+Source: `backend/src/routes/userRoutes.js`, `backend/src/controllers/userController.js`, `backend/src/services/emailChangeService.js`, `backend/src/services/userAvatarService.js`, `backend/src/validators/userValidator.js`.
 
 ### `GET /api/users/me`
 
-Return the current authenticated user's sanitized profile.
+Return the current authenticated user's sanitized profile (omits `password`, `googleId`, `tokenVersion`, reset tokens, and `pendingEmailToken`; includes `authProviders`, `hasPassword`, `hasGoogleLinked`, `avatar`, `location`, `socialLinks`, and `pendingEmail`).
 
 - **Middleware:** `protect` (rotation-allowlisted)
 - **Status codes:** `200`, `401`, `403` (`ACCOUNT_SUSPENDED`), `500`
@@ -427,8 +479,15 @@ curl http://localhost/api/users/me \
     "role": "student",
     "isActive": true,
     "mustChangePassword": false,
+    "authProviders": ["local"],
+    "hasPassword": true,
+    "hasGoogleLinked": false,
     "specialty": "",
     "bio": "",
+    "location": "",
+    "socialLinks": { "website": "", "github": "", "linkedin": "" },
+    "avatar": null,
+    "pendingEmail": null,
     "createdAt": "2026-04-01T10:00:00.000Z",
     "updatedAt": "2026-04-01T10:00:00.000Z"
   }
@@ -437,17 +496,71 @@ curl http://localhost/api/users/me \
 
 ### `PATCH /api/users/me`
 
-Update the current user's profile fields (no Joi middleware; validated in controller). Staff (`instructor`, `admin`, `super_admin`) may also update `specialty` and `bio`. Optionally accepts `password` + `currentPassword` (see legacy quirk note in [Route Ordering, Filenames & Legacy Notes](#route-ordering-filenames--legacy-notes)).
+Update the current user's profile fields (validated via `validateProfileFields` for **all** roles). Direct email changes are **rejected (`400`)** in favor of `POST /api/users/me/email-change`. Optionally accepts `password` + `currentPassword` (see legacy quirk note in [Route Ordering, Filenames & Legacy Notes](#route-ordering-filenames--legacy-notes)).
 
 - **Middleware:** `protect`
 - **Body (all optional):**
-  - `name` (`string`, trimmed, cannot be empty/whitespace if provided)
-  - `email` (`string`, trimmed lowercased, unique, cannot be empty if provided)
-  - `specialty` (`string`, trimmed — ignored for `student`)
-  - `bio` (`string`, trimmed — ignored for `student`)
+  - `name` (`string`, trimmed, 2–100 chars, cannot be empty/whitespace if provided)
+  - `email` (`string` — supplying a different email returns `400 "Use the verified email change flow to update your email address."`; duplicate returns `400 "Account Already Exist"`)
+  - `specialty` (`string`, trimmed, max 100 chars)
+  - `bio` (`string`, trimmed, max 500 chars)
+  - `location` (`string`, trimmed, max 100 chars)
+  - `socialLinks` (`{ website?, github?, linkedin? }` — each `http:`/`https:` URL max 300 chars or `""`)
   - `currentPassword` (`string` — required when `password` is supplied)
   - `password` (`string` — password policy & ≤ 72 bytes, must differ from current password; increments `tokenVersion` and clears `mustChangePassword` without clearing `lms_media`)
-- **Status codes:** `200`, `400` (empty name/email, duplicate email `"Account Already Exist"`, missing currentPassword, password policy/byte limit, same password), `401` (unauthenticated or incorrect current password), `403` (`ACCOUNT_SUSPENDED` / `PASSWORD_CHANGE_REQUIRED`), `404` (user removed), `409` (concurrent password change), `500`
+- **Status codes:** `200`, `400` (empty/invalid name, invalid text/social URL, direct email change attempt, duplicate email, missing currentPassword, passwordless account, password policy/byte limit, same password), `401` (unauthenticated or incorrect current password), `403` (`ACCOUNT_SUSPENDED` / `PASSWORD_CHANGE_REQUIRED`), `404` (user removed), `409` (concurrent password change), `500`
+
+### `POST /api/users/me/email-change`
+
+Initiates a verified email address change. Validates current password, rejects accounts with linked Google Sign-In (`400`), stores a SHA-256-hashed 15-minute verification token in `pendingEmailToken`, and emails `${CLIENT_URL || "http://localhost:5173"}/verify-email/<plainToken>` (rolls back pending state conditionally if SMTP fails).
+
+- **Middleware:** `protect`, `emailChangeLimiter` (5 req / 15 min / user), `validateRequest(requestEmailChangeSchema)`
+- **Body (`requestEmailChangeSchema`):** `newEmail` (`string`, valid email, max 254, required), `currentPassword` (`string`, max 128, required by service)
+- **Status codes:** `200` (`{ status: "success", data: <sanitized user>, emailDeliveryMocked: boolean }`), `400` (Google linked, passwordless account, missing password, invalid/same/taken email), `401` (incorrect current password), `403`, `404`, `429`, `503` (SMTP unavailable)
+
+### `POST /api/users/me/email-change/resend`
+
+Rotates and resends the pending verification email after enforcing a `60s` cooldown (`RESEND_COOLDOWN_MS`). Uses conditional atomic updates (`409` on concurrent modification).
+
+- **Middleware:** `protect`, `emailChangeLimiter` (5 req / 15 min / user)
+- **Status codes:** `200` (`{ status: "success", data: <sanitized user>, emailDeliveryMocked: boolean }`), `400` (no active pending request, Google linked, email taken), `401`, `403`, `404`, `409` (concurrent modification), `429` (cooldown or limiter), `503`
+
+### `DELETE /api/users/me/email-change`
+
+Cancels any pending email change request and clears `pendingEmail*` fields.
+
+- **Middleware:** `protect`
+- **Status codes:** `200` (`{ status: "success", data: <sanitized user> }`), `401`, `403`, `404`
+
+### `PUT /api/users/verify-email/:token`
+
+Public endpoint confirming a pending email change token. Atomically swaps `User.email` to `pendingEmail`, clears pending fields, and sends a best-effort security alert to the previous email address.
+
+- **Middleware:** `resetPasswordLimiter` (10 req / 1 hr / IP)
+- **Path params:** `token` (`string`, plain verification token, 10–256 chars)
+- **Status codes:** `200` (`{ status: "success", message: "Email address updated successfully.", email }`), `400` (invalid/expired token), `403` (account suspended), `409` (Google linked or email already taken), `429`
+
+### `POST /api/users/me/avatar`
+
+Uploads a local multipart profile photo (`PNG`, `JPEG`, or `WebP`, max `min(PlatformSettings.maxImageSizeMB, 5 MB)`), creating an attached public `visibility: "avatar"` `FileAsset` and staging any previous avatar for deletion via `PendingDeletion`.
+
+- **Middleware:** `protect`, `uploadLimiter` (60 req / 15 min / user), `userAvatarService.createAvatarUploadPrecheck()`
+- **Form Data (`multipart/form-data`):** `file` (single image, no extra fields)
+- **Status codes:** `200` (`{ status: "success", data: <sanitized user> }`), `400` (`STORAGE_DRIVER=s3` or malformed multipart), `401`, `403`, `413`, `415`, `429`, `500`, `503`
+
+### `POST /api/users/me/avatar/presign` & `POST /api/users/me/avatar/complete`
+
+Direct-to-S3 avatar upload endpoints (enabled when `STORAGE_DRIVER=s3`; images only, ≤ 5 MB). `/presign` uses `uploadLimiter` + `avatarPresignSchema` (`{ originalName, size, mimeType? }`); `/complete` uses `uploadCompleteLimiter` + `completeUploadSchema` (`{ uploadTicket }`), records `ConsumedUploadTicket`, attaches the new avatar, and stages the previous avatar for deletion.
+
+- **Middleware:** `protect` (+ respective limiters & validators)
+- **Status codes:** `200` (`presign`: `{ status: "success", data: presignPayload }`; `complete`: `{ status: "success", data: <sanitized user> }`), `400`, `401`, `403`, `404`, `409`, `413`, `415`, `429`, `500`
+
+### `DELETE /api/users/me/avatar`
+
+Clears `User.avatar` and stages any previously attached avatar `FileAsset` for durable deletion.
+
+- **Middleware:** `protect`
+- **Status codes:** `200` (`{ status: "success", data: <sanitized user> }`), `401`, `403`, `500`
 
 ```bash
 curl -X PATCH http://localhost/api/users/me \
@@ -1792,6 +1905,7 @@ Stream a `FileAsset` with HTTP `Range` prevalidation (`206 Partial Content` / `4
 - **Middleware:** None (`protect` is intentionally omitted so public published course thumbnails load anonymously). Protected assets validate the **`lms_media` cookie** (never Bearer tokens).
 - **Access rules:**
   - Public thumbnail (`status: "attached"`, `visibility: "public"`, `kind: "image"`, matches `course.thumbnail`, published/unset course): open anonymously (`Cache-Control: public, max-age=300`).
+  - Public user avatar (`status: "attached"`, `visibility: "avatar"`, `kind: "image"`): open anonymously (`Cache-Control: public, max-age=300`).
   - Enrolled course media (`visibility: "enrolled"`): requires `lms_media` grant for `asset.course` (`Cache-Control: private, no-store`). Pending assets only readable by uploader or admin.
   - Private submission media (`visibility: "submission"`): requires `lms_media` grant + live DB user/role/status verification. Accessible only to admins, owning instructor (once `attached`), or the uploading enrolled student on a published course.
 - **Path params:** `id` (`ObjectId` — file ID)

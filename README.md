@@ -3,19 +3,21 @@
 [![codecov](https://codecov.io/gh/HazemO7/LMS-Project-Full-Stack/graph/badge.svg)](https://codecov.io/gh/HazemO7/LMS-Project-Full-Stack)
 [![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](./LICENSE)
 
-A modern, full-stack Learning Management System (LMS) built with a Node.js 22 / Express 5 / MongoDB (Mongoose 9) REST API and a React 19 / Vite 8 / Tailwind CSS v4 frontend client supporting 4-tier RBAC governance, protected media streaming, auto-graded quizzes, assignments, unified course progress, Instructor Studio, course gradebook, and streaming CSV export.
+A modern, full-stack Learning Management System (LMS) built with a Node.js 22 / Express 5 / MongoDB (Mongoose 9) REST API and a React 19 / Vite 8 / Tailwind CSS v4 frontend client supporting 4-tier RBAC governance, Google OAuth 2.0 Sign-In, verified email changes, dual-mode protected media storage (local disk & direct-to-S3), auto-graded quizzes, assignments, unified course progress, Instructor Studio, course gradebook, streaming CSV export, and AWS Terraform + OIDC CI/CD deployment.
 
 ---
 
 ## Features
 
-- **Authentication & Security**: JWT-based registration, login, soft logout (`tokenVersion` revocation), password change, forced password rotation (`mustChangePassword`), and forgot/reset password flow (SHA-256 hashed 15-minute tokens) with `bcrypt` hashing (10 rounds, 72-byte UTF-8 ceiling), account lockout (5 attempts / 5 minutes), `helmet`, CORS allowlist, `cookie-parser`, and `express-rate-limit`.
+- **Authentication, Google OAuth & Security**: JWT-based registration, login, Google Identity Services ID-token sign-in (`GET /api/auth/providers`, `POST /api/auth/google`) with explicit link/unlink flows preventing pre-account takeover, soft logout (`tokenVersion` revocation), password change, forced password rotation (`mustChangePassword`), and forgot/reset password flow (SHA-256 hashed 15-minute tokens) with `bcrypt` hashing (10 rounds, 72-byte UTF-8 ceiling), account lockout (5 attempts / 5 minutes), `helmet`, environment-aware CORS allowlist, `cookie-parser`, `express-rate-limit`, and fail-closed SMTP delivery outside `development`/`test` (with redacted mock logs).
+- **Profile & Account Settings (`/profile`)**: Tabbed URL-synced settings (`profile`, `security`, `preferences`, `activity`) supporting rich identity fields (`specialty`, `bio`, `location`, `socialLinks`) for all roles, verified email change requests (15-min SHA-256 token, password check, Google-unlink guard, 60s resend cooldown, old-address notice email), dual-mode public avatar uploads (PNG/JPEG/WebP ≤ 5 MB), connected Google accounts, and persisted appearance/language preferences.
 - **4-Tier RBAC & Governance**: Differentiated permissions for `super_admin`, `admin`, `instructor`, and `student` roles, plus the `/admin` Governance Console, singleton `PlatformSettings` (registration toggle and per-kind upload limits), course ownership transfer, immutable `AuditLog` tracking, and lease-fenced `GovernanceLock` ACID transactions.
 - **Curriculum & Course Status Lifecycle**: Full CRUD for Courses (`draft` / `published` / `archived`), Modules, and Lessons (supporting Markdown notes rendered with `react-markdown` + `remark-gfm`, YouTube embeds, uploaded videos, attachments, and `http:`/`https:` `externalLinks`) guarded by `courseOwnershipGuard`, `curriculumReadGuard`, and `enrollmentGuard`.
-- **Protected Media Storage & HTTP `206` Range Streaming**: Multer disk uploads with magic-byte validation (rejecting SVG/XML/OOXML), `FileAsset` (`pending` / `attached` / `deleting`) lifecycle, course-scoped HttpOnly `lms_media` cookie sessions (`POST /api/files/session`, 5-min TTL, max 8 grants), public published course thumbnails, private student submission isolation, HTTP `206`/`416` Range streaming, PDF CSP headers, RFC 5987 `?download=1` attachments, and `PendingDeletion` tombstones reaped every 15 minutes by `mediaReaperService`.
+- **Dual-Mode Protected Media Storage & HTTP `206` Range Streaming**: Supports both local POSIX disk storage (`STORAGE_DRIVER=local`) and direct-to-S3 presigned uploads (`STORAGE_DRIVER=s3` with `hybrid`/`redirect`/`proxy` delivery modes and `ConsumedUploadTicket` replay markers). Magic-byte validation rejects SVG/XML/OOXML; `FileAsset` (`pending` / `attached` / `deleting`, visibilities `public` / `enrolled` / `submission` / `avatar`) manages course-scoped HttpOnly `lms_media` cookie sessions (`POST /api/files/session`, 5-min TTL, max 8 grants), public published thumbnails and avatars, private student submission isolation, HTTP `206`/`416` Range streaming, PDF CSP headers, RFC 5987 `?download=1` attachments, and `PendingDeletion` tombstones reaped every 15 minutes by `mediaReaperService`.
 - **Auto-Graded Quizzes, Assignments & Unified Course Progress**: Timed or untimed quizzes (`single_choice`, `multiple_choice`, `true_false`) with server-calibrated countdown, 30s grace window, lazy expiry, `hasAttempts` structural locking, and `canRevealAnswers` gating; assignments with up to 5 deduplicated private submission files, deadline enforcement, and `resubmit_requested` grading loops; and additive unified `/api/courses/:id/progress` aggregating lessons, quizzes, and assignments.
 - **Instructor Studio, Gradebook & Streaming UTF-8 BOM CSV Export**: `/instructor` studio dashboard KPIs (`scope=mine|all`), paginated managed courses, and oldest-first pending grading queue with assignment deep-linking; paginated course gradebook matrix, student "My Grades" summary, and batched streaming UTF-8 BOM CSV export with formula-injection neutralization (capped at 5,000 enrollments).
-- **Bilingual EN/AR RTL & Dark Study Mode**: Full English (LTR) and Arabic (RTL, default) localization with 889 translation keys at 100% EN/AR parity, Arabic/English pluralization (`COUNT_FORMS`), server error translation (`translateServerError`), light/dark study theme (`ThemeProvider`), accessible toast notifications (`ToastProvider`, max 4), React Hook Form, Joi validation, and Morgan + Winston logging.
+- **Bilingual EN/AR RTL & Dark Study Mode**: Full English (LTR) and Arabic (RTL, default) localization with 1,212 translation keys at 100% EN/AR parity, Arabic/English pluralization (`COUNT_FORMS`), server error translation (`translateServerError`), light/dark study theme (`ThemeProvider`), accessible toast notifications (`ToastProvider`, max 4), command search palette, route prefetching, React Hook Form, Joi validation, and Morgan + Winston logging (text or JSON).
+- **Cloud-Ready Operations & AWS Infrastructure**: `/api/health` and `/api/health/ready` probes, graceful `SIGTERM`/`SIGINT` draining, 2-stage Trivy-hardened Alpine backend image, modular Terraform stack (`infra/`), and keyless GitHub Actions OIDC DevSecOps CI/CD workflows (including automated `v*` tag releases).
 - **Automated Database Seeding**: Idempotently creates or promotes the initial `super_admin` account and seeds 7 demo courses (with modules and lessons on the first course) plus link/status backfill on startup.
 
 ---
@@ -24,21 +26,23 @@ A modern, full-stack Learning Management System (LMS) built with a Node.js 22 / 
 
 ### Frontend
 - **Framework & Build**: React 19 + Vite 8
-- **Styling & Icons**: Tailwind CSS v4 (`@tailwindcss/vite`) & Phosphor Icons (`@phosphor-icons/react`)
+- **Styling, UI Primitives & Icons**: Tailwind CSS v4 (`@tailwindcss/vite`), Radix UI primitives, & Phosphor Icons (`@phosphor-icons/react`)
 - **Routing, Forms & Markdown**: React Router DOM 7, React Hook Form 7, `react-markdown`, `remark-gfm`
 
 ### Backend
 - **Runtime & Framework**: Node.js 22 (LTS) + Express 5
 - **Database**: MongoDB 6.0 replica set (`rs0`) via Mongoose 9
-- **Security, Uploads & Validation**: `jsonwebtoken`, `bcrypt`, `joi`, `helmet`, `cors`, `cookie-parser`, `express-rate-limit`, `multer`
-- **Email & Logging**: `nodemailer` (with automatic console/log mock fallback when SMTP is unset), `morgan`, `winston`
+- **Security, Auth, Uploads & Validation**: `jsonwebtoken`, `bcrypt`, `google-auth-library`, `joi`, `helmet`, `cors`, `cookie-parser`, `express-rate-limit`, `multer`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`
+- **Email & Logging**: `nodemailer` (fail-closed outside `development`/`test`, redacted mock log fallback in dev/test), `morgan`, `winston`
 
 ### Testing & Quality
-- **Backend Tests**: Jest 30, Supertest 7, `mongodb-memory-server` 11
-- **Linting & Coverage**: ESLint 9, Codecov (`codecov.yml`)
+- **Backend Tests**: Jest 30, Supertest 7, `mongodb-memory-server` 11 (15 suites)
+- **Frontend Tests & Linting**: Node built-in test runner (`node --test`, 41 tests), ESLint 9
+- **Coverage & Security Scanning**: Codecov (`codecov.yml`), Trivy, TFLint (`.tflint.hcl`), Checkov (`.checkov.yaml`)
 
 ### Infrastructure
-- **Containerization & Proxy**: Docker & Docker Compose (`mongo:6.0` `rs0`, non-root Node 22 Alpine backend, Nginx Alpine reverse proxy & SPA server)
+- **Local Containerization & Proxy**: Docker & Docker Compose (`mongo:6.0` `rs0`, 2-stage Trivy-hardened non-root Node 22 Alpine backend, Nginx Alpine reverse proxy & SPA server)
+- **AWS Production (Terraform)**: `infra/` (S3 remote state bootstrap, VPC, internal ALB, ECR, ECS Fargate, CloudFront VPC Origin + Private S3 SPA, Media S3, SES, CloudWatch Observability) + GitHub Actions OIDC CI/CD
 
 ---
 
@@ -49,10 +53,12 @@ Start at the central [Documentation Hub](./docs/README.md) for the complete inde
 | Document | Description |
 | :--- | :--- |
 | [docs/README.md](./docs/README.md) | Central documentation index linking all guides, design specs, and package/subsystem READMEs |
-| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | Topology diagrams, 4-tier RBAC matrix, all 15 Mongoose models, core workflow sequences, and frontend architecture |
-| [docs/API.md](./docs/API.md) | Full REST API reference (all 10 mounted routers + 3 direct endpoints), schemas, rate limits, status codes, and `curl` examples |
-| [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | Production Docker Compose, `rs0` replica set, `media_data` backup/restore, Nginx contract, HTTPS/TLS checklist, and CI/CD |
+| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | Topology diagrams, 4-tier RBAC matrix, all 16 Mongoose models, core workflow sequences, and frontend architecture |
+| [docs/API.md](./docs/API.md) | Full REST API reference (all 10 mounted routers + 5 direct endpoints = 87 mounted routes), schemas, rate limits, status codes, and `curl` examples |
+| [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | Production Docker Compose, `rs0` replica set, local & S3 media backup/restore, Nginx contract, HTTPS/TLS checklist, and AWS OIDC CI/CD |
 | [docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md) | Symptom → Cause → Fix runbook for Docker, MongoDB, uploads/streaming, auth/RBAC, i18n, Windows PowerShell, and tests |
+| [docs/BILINGUAL_COPYWRITING_GUIDE.md](./docs/BILINGUAL_COPYWRITING_GUIDE.md) | Locked English/Arabic terminology glossary, voice, and RTL copywriting conventions |
+| [CHANGELOG.md](./CHANGELOG.md) | Keep a Changelog release notes ledger (synced with automated `v*` GitHub Releases) |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Local dev workflows, PR/CI standards, EN/AR parity check, cross-platform lockfiles, and documentation rules |
 | [SECURITY.md](./SECURITY.md) | Security controls, auth/lockout constants, rate limiters, upload/media safety, production checklist, and disclosure policy |
 | [backend/README.md](./backend/README.md) | Backend package contract, `app.js` wiring, `Dockerfile`, scripts, and invariants |
@@ -65,9 +71,18 @@ Start at the central [Documentation Hub](./docs/README.md) for the complete inde
 
 ```text
 LMS-Project-Full-Stack/
-├── .github/workflows/       # CI (ci.yml) and Docker build (docker-image.yml) workflows
-├── docs/                    # Architecture, API, Deployment, Troubleshooting, and Hub README
+├── .github/
+│   ├── release.yml          # Auto-generated release note category rules
+│   └── workflows/           # CI, Docker build, Terraform CI/apply, AWS OIDC deploy, and release workflows
+├── docs/                    # Architecture, API, Deployment, Troubleshooting, Bilingual Copywriting, and Hub README
 │   └── designs/             # Phase 2, Phase 3, and Phase 4 design specifications
+├── infra/                   # Production AWS Terraform infrastructure
+│   ├── bootstrap/           # S3 state backend, GitHub OIDC roles, IAM boundaries, and budget
+│   ├── environments/prod/   # Root production Terraform composition
+│   └── modules/             # 8 modules: alb, ecr, ecs, frontend_cdn, media_s3, observability, ses, vpc
+├── .checkov.yaml            # Checkov Terraform security policy config
+├── .tflint.hcl              # TFLint ruleset config
+├── CHANGELOG.md             # Keep a Changelog release notes ledger
 ├── codecov.yml              # Codecov thresholds, backend flag, and ignore rules
 ├── CONTRIBUTING.md          # Contributor guidelines and verification commands
 ├── docker-compose.yml       # Orchestrates MongoDB rs0, backend API, and Nginx frontend
@@ -76,8 +91,8 @@ LMS-Project-Full-Stack/
 ├── README.md                # This file
 ├── SECURITY.md              # Security controls and responsible disclosure policy
 ├── backend/                 # Express 5 REST API (Node 22)
-│   ├── app.js               # Server entry point, middleware, mounted routers, reaper lifecycle
-│   ├── Dockerfile           # node:22-alpine non-root (USER node) container
+│   ├── app.js               # Server entry point, middleware, mounted routers, health probes, reaper lifecycle
+│   ├── Dockerfile           # 2-stage Trivy-hardened node:22-alpine non-root (USER node) container
 │   ├── .env.example         # Backend environment variable template
 │   ├── package.json         # Scripts: start, dev, test, test:coverage
 │   ├── README.md            # Backend package README
@@ -86,33 +101,37 @@ LMS-Project-Full-Stack/
 │   └── src/
 │       ├── controllers/     # 13 HTTP controllers (+ legacy validation/authvalidation.js)
 │       ├── middleware/      # 7 modules (auth, ownership/enrollment guards, upload precheck, rate limiters, logging, error handler)
-│       ├── models/          # 15 Mongoose models (Assignment, AuditLog, Course, Enrollment, FileAsset, GovernanceLock, Lesson, Module, PendingDeletion, PlatformSettings, Progress, Quiz, QuizAttempt, Submission, User)
+│       ├── models/          # 16 Mongoose models (Assignment, AuditLog, ConsumedUploadTicket, Course, Enrollment, FileAsset, GovernanceLock, Lesson, Module, PendingDeletion, PlatformSettings, Progress, Quiz, QuizAttempt, Submission, User)
 │       ├── routes/          # 11 route modules (10 mounted + legacy unmounted progressRoutes.js)
 │       ├── seed/            # 3 idempotent seeders (index.js, adminSeeder.js, courseSeeder.js)
-│       ├── services/        # 23 domain services (governance, curriculum, media, assessments, instructor, gradebook)
-│       ├── tests/           # 9 Jest + Supertest integration suites (+ helpers/ with 5 fixture modules)
+│       ├── services/        # 30 domain services (governance, auth/OAuth, email change, avatars, curriculum, dual-mode media, assessments, instructor, gradebook)
+│       ├── tests/           # 15 Jest + Supertest integration suites (+ helpers/ with 5 fixture modules)
 │       ├── utils/           # 8 utilities (AppError, catchAsync, csvExportUtils, logger, passwordUtils, rangePrevalidation, sanitizeUrlForLog, urlValidator)
-│       └── validators/      # 5 Joi body schemas & Express 5-safe pure query parsers
+│       └── validators/      # 7 Joi body schemas & Express 5-safe pure query parsers
 └── frontend/                # React 19 + Vite 8 SPA
     ├── Dockerfile           # Multi-stage node:22-alpine build -> nginx:alpine runtime
     ├── .env.example         # Optional frontend environment variable template
+    ├── DESIGN.md            # Academic Cobalt & Gold design tokens and system guidelines
+    ├── PRODUCT.md           # Product framing and audience reference
     ├── eslint.config.js     # ESLint 9 flat config
     ├── nginx.conf           # Reverse proxy (/api/) and SPA fallback config
-    ├── package.json         # Scripts: dev, build, lint, preview
+    ├── package.json         # Scripts: dev, build, lint, test, preview
     ├── README.md            # Frontend package README
     ├── vite.config.js       # Vite 8 config with /api dev proxy to http://localhost:8000
     └── src/
         ├── App.jsx          # Provider stack and eager/lazy route definitions
         ├── index.css        # Tailwind v4 theme tokens, dark mode & RTL rules
-        ├── main.jsx         # React root mount
-        ├── assets/          # 4 static image/SVG assets
-        ├── components/      # 11 shared components + 9 subpackages: admin/, assignment/, course/, gradebook/, instructor/, media/, profile/, quiz/, ui/
+        ├── main.jsx         # React root mount + preload-error reload guard
+        ├── assets/          # Static brand, hero carousel, auth backdrop, and course cover imagery
+        ├── components/      # 15 shared components + 12 subpackages: about/, admin/, assignment/, auth/, course/, gradebook/, home/, instructor/, media/, profile/, quiz/, ui/
         ├── context/         # 8 files (Auth, Language, Theme, and Toast contexts/providers)
         ├── hooks/           # 2 files (useMediaSession.js, mediaSessionQueue.js)
-        ├── i18n/            # translations.js (889 EN/AR keys, pluralization, error mapping)
-        ├── pages/           # 13 route-level page components
-        ├── services/        # api.js (defaults BASE_URL to import.meta.env.VITE_API_URL || '/api')
-        └── utils/           # 3 helpers (passwordRules.js, roleUtils.js, youtube.js)
+        ├── i18n/            # translations.js (1,212 EN/AR keys, pluralization, error mapping) + tests
+        ├── lib/             # Shared class-name helper (utils.js)
+        ├── pages/           # 14 route-level page components
+        ├── routes/          # Shared lazy route loaders (routeLoaders.js) + tests
+        ├── services/        # 5 modules (api.js, directUploadClient.js, uploadTransport.js, googleIdentity.js, googleScriptLoader.js) + tests
+        └── utils/           # 4 helpers (motion.js, passwordRules.js, roleUtils.js, youtube.js)
 ```
 
 ---
@@ -245,6 +264,7 @@ The Vite dev server runs at [http://localhost:5173](http://localhost:5173) and p
 Available frontend scripts:
 - `npm run dev` — Start Vite development server
 - `npm run build` — Build production bundle into `frontend/dist`
+- `npm run test` — Run Node unit tests (`services`, `i18n`, and `routes`)
 - `npm run preview` — Preview the production build locally
 - `npm run lint` — Run ESLint
 
@@ -252,29 +272,42 @@ Available frontend scripts:
 
 ## Environment Variables
 
-### Backend (`backend/.env` — 17 variables)
+### Backend (`backend/.env` — 30 variables)
 
 | Variable | Required | Default / Example | Description |
 | :--- | :--- | :--- | :--- |
 | `PORT` | No (Recommended) | `8000` (code fallback `3000`) | Port the Express API listens on. Keep `8000` for Docker Compose and Vite proxy defaults. |
 | `DB_URL` | Yes | `mongodb://localhost:27017/lms?directConnection=true` | MongoDB connection string. Compose overrides to `mongodb://database:27017/lms`. |
 | `MONGO_URI` | Optional alias | — | Fallback alias read by `app.js` only when `DB_URL` is unset (`scripts/createAdmin.js` reads `DB_URL` only). |
-| `JWT_SECRET` | Yes | *(generate a strong random secret)* | Secret key used to sign and verify bearer auth JWTs and HS256 `lms_media` cookie JWTs. |
-| `CLIENT_URL` | Recommended | `http://localhost:5173` (local) / `http://localhost` (Docker) | Added to the CORS allowlist and used in email links (`authController.js` falls back to `http://localhost:3000`; `adminGovernanceHelper.js` falls back to `http://localhost:5173`). |
-| `NODE_ENV` | Recommended | `development` / `production` | Controls Winston level (`info` in prod, `debug` otherwise), `errorMiddleware` stack traces, prod HTTPS cookie default, and forbids standalone transaction fallback in `production`. |
+| `JWT_SECRET` | Yes | *(generate a strong random secret)* | Secret key used to sign and verify bearer auth JWTs, HS256 `lms_media` cookie JWTs, and S3 upload tickets. |
+| `CLIENT_URL` | Recommended | `http://localhost:5173` (local) / `http://localhost` (Docker) | Production CORS origin (`localhost` origins are included only when `NODE_ENV !== "production"`) and base URL for auth/verification emails. |
+| `NODE_ENV` | Recommended | `development` / `production` | Controls Winston level (`info` in prod, `debug` otherwise), `errorMiddleware` stack traces, prod HTTPS cookie default, CORS origins, SMTP mock-fallback gate, and forbids standalone transaction fallback in `production`. |
+| `MONGO_MAX_POOL_SIZE` | No | `20` | Maximum Mongoose connection pool size per Node process. |
+| `LOG_TO_FILE` | No | `true` | Set `false` on read-only containers (e.g., AWS ECS Fargate) to omit Winston file transports. |
+| `LOG_FORMAT` | No | `text` | Set `json` for ISO-8601 structured stdout logs (e.g., CloudWatch Logs). |
 | `TRUST_PROXY` | Recommended | `1` (`.env.example` / Compose); code fallback `false` | Passed through `app.parseTrustProxy`: accepts `false`/`0`, `true`, positive integer hop count, or Express presets (`loopback`, `linklocal`, `uniquelocal`). |
 | `COOKIE_SECURE` | Recommended | `false` | Sets `Secure` on the `lms_media` cookie when `'true'` (also auto-enabled when `NODE_ENV=production` and `req.secure` is true). |
-| `UPLOAD_ROOT` | Recommended | `/usr/src/app/uploads` | Base directory for uploaded media (`tmp/` and `files/`). Persisted by the `media_data` volume in Docker Compose; override to a writable folder when running natively. |
+| `UPLOAD_ROOT` | Recommended | `/usr/src/app/uploads` | Base directory for local uploaded media (`tmp/` and `files/`). Persisted by the `media_data` volume in Docker Compose when `STORAGE_DRIVER=local`. |
+| `STORAGE_DRIVER` | No | `local` | Selects local disk storage (`local`) or direct-to-S3 presigned uploads (`s3`). |
+| `AWS_REGION` | When `s3` | — | AWS region for the S3 client (required when `STORAGE_DRIVER=s3`). |
+| `AWS_S3_BUCKET` | When `s3` | — | Private S3 bucket holding `staging/` and `files/` prefixes (required when `STORAGE_DRIVER=s3`). |
+| `S3_KEY_PREFIX` | No | `""` | Optional key prefix (e.g., `lms`) placed before `staging/` and `files/`. |
+| `S3_DELIVERY_MODE` | No | `hybrid` | Read delivery mode for `GET /api/files/:id` in S3 mode: `hybrid` (`302` video/public thumbnail, proxy PDF/non-public images), `redirect`, or `proxy`. |
+| `S3_PRESIGN_UPLOAD_TTL_SECONDS` | No | `300` | Presigned PUT URL lifetime in seconds (clamped to `60..3600`). |
+| `S3_PRESIGN_READ_TTL_SECONDS` | No | `900` | Presigned GET URL lifetime in seconds (clamped to `60..3600`). |
+| `AWS_S3_ENDPOINT` | No | — | Optional S3-compatible endpoint for local testing (e.g., MinIO / LocalStack). |
+| `AWS_S3_FORCE_PATH_STYLE` | No | `false` | Forces path-style addressing when `AWS_S3_ENDPOINT` is set. |
 | `ADMIN_NAME` | For auto-seed | `Admin` | Display name for the seeded `super_admin` account (also read by `scripts/createAdmin.js`). |
 | `ADMIN_EMAIL` | For auto-seed | `admin@lms.com` | Email for the seeded `super_admin` account (also read by `scripts/createAdmin.js`). |
 | `ADMIN_PASSWORD` | For auto-seed | See `backend/.env.example` | Password for the seeded `super_admin` account (hashed with `bcrypt`, 10 rounds; replace in production). |
-| `SMTP_HOST` | Optional | — | SMTP host for outgoing password-reset and staff onboarding emails. |
-| `SMTP_PORT` | Optional | — | SMTP port (`465` uses implicit TLS; other ports require STARTTLS). |
-| `SMTP_USER` | Optional | — | SMTP authentication username. |
-| `SMTP_PASS` | Optional | — | SMTP authentication password. |
-| `SMTP_FROM` | Optional | `"LMS Support"` / `"Foundry LMS" <noreply@example.com>` | Sender address for password-reset (`"LMS Support"`) and staff onboarding (`"Foundry LMS"`) emails. |
+| `SMTP_HOST` | Optional* | — | SMTP host for outgoing password-reset, email-change, and staff onboarding emails. |
+| `SMTP_PORT` | Optional* | — | SMTP port (`1..65535`; `465` uses implicit TLS, other ports require STARTTLS). |
+| `SMTP_USER` | Optional* | — | SMTP authentication username. |
+| `SMTP_PASS` | Optional* | — | SMTP authentication password. |
+| `SMTP_FROM` | Optional | `"LMS Support"` / `"Foundry LMS" <noreply@example.com>` | Sender address for auth, email-change, and staff onboarding emails. |
+| `GOOGLE_CLIENT_ID` | Optional | — | Google OAuth 2.0 Web Client ID enabling Sign in with Google and Profile linking when set. |
 
-> **Email behavior in development**: When any of `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, or `SMTP_PASS` is missing, emails still succeed and log `MOCK EMAIL DISPATCHED` or `MOCK STAFF ONBOARDING EMAIL` to the backend console and `backend/logs/combined.log`.
+> **\*Email behavior**: All four of `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASS` must be set and valid to enable real SMTP delivery. Mock fallback (with redacted reset/verification links and temporary passwords) is permitted **strictly** when `NODE_ENV` is `development` or `test`; outside those environments, incomplete SMTP configuration fails closed with HTTP `503`.
 
 ### Frontend (`frontend/.env.local`, optional — 1 variable)
 
@@ -305,17 +338,17 @@ Base URL: `/api` (same-origin via Nginx on port `80` or Vite dev proxy on port `
 
 | Mount Path | Router File | Key Endpoints |
 | :--- | :--- | :--- |
-| `/api/auth` | `authRouters.js` | `POST /register`, `/login`, `/logout`, `/forgot-password`; `PUT /reset-password/:token`, `/change-password` |
-| `/api/users` | `userRoutes.js` | `GET /me`, `PATCH /me`, `PATCH /:id/role` |
+| `/api/auth` | `authRouters.js` | `GET /providers`; `POST /register`, `/login`, `/google`, `/google/link`, `/logout`, `/forgot-password`; `PUT /reset-password/:token`, `/change-password`; `DELETE /google/link` |
+| `/api/users` | `userRoutes.js` | `GET /me`; `PATCH /me`, `/:id/role`; `POST /me/email-change`, `/me/email-change/resend`, `/me/avatar`, `/me/avatar/presign`, `/me/avatar/complete`; `PUT /verify-email/:token`; `DELETE /me/email-change`, `/me/avatar` |
 | `/api/admin` | `adminRoutes.js` | `GET /stats`, `/users`, `/courses`, `/courses/:id/enrollments`, `/settings`, `/audit-logs`; `POST /users`, `/courses/:id/enrollments`; `PATCH /users/:id/role`, `/users/:id/status`, `/courses/:id/transfer`; `PUT /settings`; `DELETE /users/:id`, `/courses/:id/enrollments/:userId` |
 | `/api/courses` | `courseRoutes.js` | `GET /`, `/:id`, `/:id/full`, `/:id/quizzes`, `/:id/assignments`, `/:id/gradebook`, `/:id/gradebook/export`; `POST /`, `/:id/enroll`; `PUT /:id`; `DELETE /:id` |
 | `/api/modules` | `moudleRoutes.js` | `GET /`, `/:id`; `POST /`; `PUT /:id`; `DELETE /:id` |
 | `/api/lessons` | `lessonRoutes.js` | `GET /`, `/:id`; `POST /`; `PUT /:id`; `DELETE /:id` |
-| `/api/files` | `fileRoutes.js` | `POST /upload`, `/submission-upload`, `/session`; `GET /:id` (HTTP `206` Range); `DELETE /:id` |
+| `/api/files` | `fileRoutes.js` | `GET /config`, `/:id` (HTTP `206` Range / S3 hybrid); `POST /presign`, `/complete`, `/submission-presign`, `/submission-complete`, `/upload`, `/submission-upload`, `/session`; `DELETE /:id` |
 | `/api/quizzes` | `quizRoutes.js` | `POST /`, `/:id/attempts`, `/attempts/:attemptId/submit`; `GET /:id`, `/attempts/:attemptId`; `PUT /:id`; `DELETE /:id` |
 | `/api/assignments` | `assignmentRoutes.js` | `POST /`; `GET /:id`, `/:id/submissions`; `PUT /:id`, `/:id/submission`; `PATCH /submissions/:submissionId/grade`; `DELETE /:id` |
 | `/api/instructor` | `instructorRoutes.js` | `GET /dashboard`, `GET /pending-submissions` |
-| *(Direct on `app.js`)* | `app.js` | `GET /api/my-courses`, `POST /api/lessons/:id/complete`, `GET /api/courses/:id/progress` (`student` role) |
+| *(Direct on `app.js`)* | `app.js` | `GET /api/health`, `/api/health/ready` (public probes); `GET /api/my-courses`, `POST /api/lessons/:id/complete`, `GET /api/courses/:id/progress` (`student` role) |
 
 > **Legacy note:** `backend/src/routes/progressRoutes.js` is required in `app.js` without mounting via `app.use`; the active progress routes are mounted directly on `app.js` as shown above.
 
@@ -341,24 +374,25 @@ Quick pointers — see **[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)** 
 
 ## Subdirectories & System Boundaries
 
-- [docs](./docs/README.md) — Central documentation hub linking architecture, API, deployment, troubleshooting, contributor, security, and phase design docs.
+- [docs](./docs/README.md) — Central documentation hub linking architecture, API, deployment, troubleshooting, bilingual copywriting, contributor, security, and phase design docs.
+- `infra/` — Production AWS Terraform infrastructure (`infra/bootstrap/`, `infra/environments/prod/`, and 8 modules: `alb`, `ecr`, `ecs`, `frontend_cdn`, `media_s3`, `observability`, `ses`, `vpc`).
 - [backend](./backend/README.md) — Express 5 REST API entry point (`app.js`), CLI administration ([backend/scripts](./backend/scripts/README.md)), and source subsystems ([backend/src](./backend/src/README.md): `controllers`, `middleware`, `models`, `routes`, `seed`, `services`, `utils`, `validators`, and `tests`).
-- [frontend](./frontend/README.md) — React 19 + Vite 8 SPA configuration (`eslint.config.js`, `vite.config.js`, `nginx.conf`, `Dockerfile`, `.env.example`) and client source subsystems ([frontend/src](./frontend/src/README.md): `components` [9 subpackages], `context`, `hooks`, `i18n`, `pages`, `services`, and `utils`).
+- [frontend](./frontend/README.md) — React 19 + Vite 8 SPA configuration (`eslint.config.js`, `vite.config.js`, `nginx.conf`, `Dockerfile`, `.env.example`) and client source subsystems ([frontend/src](./frontend/src/README.md): `components` [12 subpackages], `context`, `hooks`, `i18n`, `lib`, `pages`, `routes`, `services`, and `utils`).
 
 ## Global Invariants
 
 - **4-Tier RBAC & Ownership Boundaries**: Roles are restricted to `['super_admin', 'admin', 'instructor', 'student']` (`User.js`). Admin endpoints require `protect` + `authorize('super_admin', 'admin')`, with `super_admin`-only gates on settings, audit logs, ownership transfer, privileged role edits, and user deletion. Curriculum mutations enforce `courseOwnershipGuard`; student reads and submissions enforce `Enrollment` on published courses; Instructor Studio and gradebook enforce `isCourseManager`.
 - **Auth, Lockout, Token Revocation & Forced Rotation**: Login enforces `MAX_LOGIN_ATTEMPTS` (`5`) and `LOCK_TIME` (`300000` ms) and issues 1-day JWTs carrying `tokenVersion`. `protect` rejects media-purpose JWTs, inactive accounts (`ACCOUNT_SUSPENDED`), stale `tokenVersion`/changed passwords, and `mustChangePassword=true` users outside `PASSWORD_ROTATION_ALLOWLIST`; `AppShell` and `ProtectedRoute` mirror this by redirecting to `/profile`.
 - **Governance Concurrency & Transaction Policy**: Governance, curriculum, and assessment mutations execute inside `withSuperAdminLock` / `withGovernanceLock` lease-fenced MongoDB transactions; `NODE_ENV=production` strictly forbids standalone non-transactional fallback.
-- **Same-Origin Proxy, CORS & Media Isolation**: Express configures `trust proxy` via `parseTrustProxy`, assigns request IDs (`assignId`) and logs sanitized URLs (`requestLogger`), enables `helmet({ crossOriginResourcePolicy: false })`, disables `x-powered-by`, restricts CORS to non-falsy entries in `[CLIENT_URL, "http://localhost", "http://localhost:5173"]` with `credentials: true` and `exposedHeaders: ["Content-Disposition"]`, parses cookies (`cookieParser`) and JSON, and mounts `globalErrorHandler` last. `frontend/src/services/api.js` defaults `BASE_URL` to `import.meta.env.VITE_API_URL || '/api'`. Media `storageKey` is never exposed, and `visibility: "submission"` files are isolated behind async zero-window ownership/enrollment checks.
-- **Provider Composition, Localization, Theme & Toasts**: `App` nests `ThemeProvider -> LanguageProvider -> ToastProvider -> AuthProvider -> Router -> AppShell`, defaults `lang` to `'ar'` unless `'foundry_lang'` is `'en'` (889 EN/AR keys at 100% parity), defaults `theme` to `'light'` unless `'foundry_theme'` is `'dark'`, and caps active toasts at 4 items.
+- **Same-Origin Proxy, CORS & Media Isolation**: Express configures `trust proxy` via `parseTrustProxy`, assigns request IDs (`assignId`) and logs sanitized URLs (`requestLogger`), enables `helmet({ crossOriginResourcePolicy: false })`, disables `x-powered-by`, restricts CORS to `[CLIENT_URL]` in production (adding `"http://localhost"` and `"http://localhost:5173"` only when `NODE_ENV !== "production"`) with `credentials: true` and `exposedHeaders: ["Content-Disposition"]`, parses cookies (`cookieParser`) and JSON, and mounts `globalErrorHandler` last. `frontend/src/services/api.js` defaults `BASE_URL` to `import.meta.env.VITE_API_URL || '/api'`. Media `storageKey` is never exposed, and `visibility: "submission"` files are isolated behind async zero-window ownership/enrollment checks.
+- **Provider Composition, Localization, Theme & Toasts**: `App` nests `ThemeProvider -> LanguageProvider -> ToastProvider -> AuthProvider -> Router -> AppShell`, defaults `lang` to `'ar'` unless `'foundry_lang'` is `'en'` (1,212 EN/AR keys at 100% parity), defaults `theme` to `'light'` unless `'foundry_theme'` is `'dark'`, and caps active toasts at 4 items.
 
 ## Global Side Effects
 
-- **MongoDB Persistence**: Backend services, controllers, seeders, and `createAdmin.js` read and mutate 15 collections (`User`, `Course`, `Module`, `Lesson`, `Enrollment`, `Progress`, `Quiz`, `QuizAttempt`, `Assignment`, `Submission`, `FileAsset`, `PendingDeletion`, `AuditLog`, `PlatformSettings`, `GovernanceLock`).
-- **Media Filesystem & Background Reaper**: `storageService` creates/reads/renames/unlinks blobs under `UPLOAD_ROOT/tmp` and `UPLOAD_ROOT/files`; `mediaReaperService` runs every 15 minutes (unref'd timer, stopped cleanly on `SIGTERM`/`SIGINT`).
-- **Email Dispatch & Logging**: `emailService` sends SMTP mail via `nodemailer` or logs mock dispatches when SMTP credentials are absent; Winston writes rotated logs (`10 MB`, max 5 files) to `backend/logs/error.log`, `backend/logs/combined.log`, and console transports.
-- **Browser State & DOM**: Frontend reads/writes `'token'`, `'foundry_lang'`, and `'foundry_theme'` in `localStorage` (`'foundry_just_logged_out'` and `'foundry_quiz_draft_*'` in `sessionStorage`), manages `lms_media` cookie sessions via `useMediaSession`, mutates `document.documentElement` (`lang`, `dir`, `classList`), `document.title`, and `document.body.style.overflow`, and sends HTTP/XHR requests to `BASE_URL`.
+- **MongoDB Persistence**: Backend services, controllers, seeders, and `createAdmin.js` read and mutate 16 collections (`User`, `Course`, `Module`, `Lesson`, `Enrollment`, `Progress`, `Quiz`, `QuizAttempt`, `Assignment`, `Submission`, `FileAsset`, `ConsumedUploadTicket`, `PendingDeletion`, `AuditLog`, `PlatformSettings`, `GovernanceLock`).
+- **Media Storage & Background Reaper**: `storageService` manages blobs under `UPLOAD_ROOT/tmp` and `UPLOAD_ROOT/files` (`STORAGE_DRIVER=local`) or `staging/` and `files/` on private AWS S3 (`STORAGE_DRIVER=s3`); `mediaReaperService` runs every 15 minutes (unref'd timer, stopped cleanly on `SIGTERM`/`SIGINT`).
+- **Email Dispatch & Logging**: `emailService` sends SMTP mail via `nodemailer` (redacted mock fallback allowed strictly in `development`/`test`, fails closed with `503` otherwise); Winston writes rotated logs (`10 MB`, max 5 files, unless `LOG_TO_FILE=false`) to `backend/logs/error.log`, `backend/logs/combined.log`, and console transports (text or JSON via `LOG_FORMAT=json`).
+- **Browser State & DOM**: Frontend reads/writes `'token'`, `'foundry_lang'`, and `'foundry_theme'` in `localStorage` (`'foundry_just_logged_out'`, `'foundry_preload_reload_at'`, and `'foundry_quiz_draft_*'` in `sessionStorage`), manages `lms_media` cookie sessions via `useMediaSession`, mutates `document.documentElement` (`lang`, `dir`, `classList`), `document.title`, and `document.body.style.overflow`, and sends HTTP/XHR requests to `BASE_URL` (plus direct presigned S3 PUTs when `STORAGE_DRIVER=s3`).
 
 ## System Verification
 
@@ -367,6 +401,7 @@ Matches [`.github/workflows/ci.yml`](./.github/workflows/ci.yml):
 - **Backend tests**: `npm test` (inside `backend/`, runs `jest --runInBand --forceExit`)
 - **Backend tests with coverage**: `npm run test:coverage` (inside `backend/`, runs `jest --runInBand --forceExit --coverage`)
 - **Frontend lint**: `npm run lint` (inside `frontend/`, runs `eslint .`)
+- **Frontend unit tests**: `npm test` (inside `frontend/`, runs `node --test`)
 - **Frontend build**: `npm run build` (inside `frontend/`, runs `vite build`)
 - **EN/AR i18n parity check** (inside `frontend/`):
   ```bash

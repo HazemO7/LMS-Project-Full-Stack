@@ -1,0 +1,113 @@
+name: Create GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing Git tag to publish a GitHub Release for (e.g., v1.0.0)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      INPUT_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Resolve and validate release tag
+        id: meta
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_TAG:-}" ]; then
+            TAG="${INPUT_TAG}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            echo "::error::Provide a release tag input or trigger from a v* tag push."
+            exit 1
+          fi
+
+          if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid SemVer tag '${TAG}'. Expected format like v1.0.0 or v1.0.0-rc.1."
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          if [[ "${TAG}" == *"-"* ]]; then
+            echo "is_prerelease=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "is_prerelease=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Checkout tag ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          persist-credentials: false
+
+      - name: Extract changelog section and publish release
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            echo "::notice::GitHub Release '${RELEASE_TAG}' already exists; skipping creation."
+            exit 0
+          fi
+
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          VERSION="${RELEASE_TAG#v}"
+
+          python3 - "${VERSION}" "${NOTES_FILE}" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          version, out_path = sys.argv[1], pathlib.Path(sys.argv[2])
+          changelog = pathlib.Path("CHANGELOG.md")
+          if not changelog.exists():
+              sys.exit(0)
+
+          text = changelog.read_text(encoding="utf-8")
+          pattern = re.compile(
+              rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          match = pattern.search(text)
+          if match:
+              body = match.group(1).strip()
+              if body:
+                  out_path.write_text(body + "\n", encoding="utf-8")
+          PY
+
+          ARGS=(
+            release create "${RELEASE_TAG}"
+            --verify-tag
+            --title "${RELEASE_TAG} — Foundry LMS"
+            --generate-notes
+          )
+
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            ARGS+=(--prerelease)
+          else
+            ARGS+=(--latest)
+          fi
+
+          if [ -s "${NOTES_FILE}" ]; then
+            ARGS+=(--notes-file "${NOTES_FILE}")
+          fi
+
+          gh "${ARGS[@]}"
