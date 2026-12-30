@@ -22,6 +22,7 @@ Defines Joi request-body schemas, the Express body validation middleware used by
 - `[authValidator.js:forgotPasswordSchema]` — Joi schema for forgot-password requests (`email`).
 - `[authValidator.js:resetPasswordSchema]` — Joi schema for password reset (`password`).
 - `[authValidator.js:changePasswordSchema]` — Joi schema for password change (`currentPassword`, `newPassword`).
+- `[authValidator.js:googleAuthSchema]` — Joi schema for `POST /api/auth/google` and `POST /api/auth/google/link` (`credential`, trimmed string `10..4096`).
 - `[authValidator.js:validateRequest]` — Express middleware factory `(schema) => (req, res, next)` validating `req.body`.
 - `[fileUploadValidator.js:presignUploadSchema]` — Joi schema for direct S3 `presign` requests (`courseId`, `originalName`, integer `size >= 1`, optional `mimeType`).
 - `[fileUploadValidator.js:completeUploadSchema]` — Joi schema for direct S3 `complete` requests (`uploadTicket`).
@@ -32,6 +33,7 @@ Defines Joi request-body schemas, the Express body validation middleware used by
 - `[instructorValidator.js:dashboardQuerySchema]` — Joi query schema for instructor dashboard (`scope` in `["mine", "all"]` default `"mine"`, `status` in `["all", "published", "draft", "archived"]` default `"all"`, `page` integer `>= 1` default `1`, `limit` integer `1..100` default `25`).
 - `[instructorValidator.js:pendingSubmissionsQuerySchema]` — Joi query schema for instructor pending submissions (`scope` in `["mine", "all"]` default `"mine"`, optional `courseId` trimmed `.empty("")` 24-hex lowercase ObjectId, `page` integer `>= 1` default `1`, `limit` integer `1..100` default `25`).
 - `[instructorValidator.js:parseDashboardQuery]` & `[instructorValidator.js:parsePendingSubmissionsQuery]` — Pure Express 5-safe query parsers `(rawQuery) => parsedQuery` backed by `parseQueryWithSchema`.
+- `[userValidator.js:requestEmailChangeSchema]`, `[userValidator.js:avatarPresignSchema]`, `[userValidator.js:validateProfileFields]`, `[userValidator.js:EMAIL_REGEX]` — Joi schemas and field validator for verified email changes, S3 avatar presign requests, and editable profile fields (`name` `2..100`, `specialty` `<= 100`, `bio` `<= 500`, `location` `<= 100`, `http:`/`https:` `socialLinks.{website,github,linkedin}` `<= 300`).
 
 ## Invariants
 - `[adminValidator.js:optionalPasswordMethod]` — When non-empty, `temporaryPassword` must not exceed `72` UTF-8 bytes (`Buffer.byteLength(value, "utf8") > 72` fails) and must pass `validatePasswordPolicy(value)`.

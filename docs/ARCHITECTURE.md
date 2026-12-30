@@ -31,27 +31,28 @@ flowchart LR
 | **Client SPA** | React 19, Vite 8, Tailwind CSS 4, React Router 7 | `BASE_URL = import.meta.env.VITE_API_URL \|\| '/api'` ([api.js](../frontend/src/services/api.js)); builds static assets into Nginx |
 | **Reverse Proxy (Prod)** | Nginx ([nginx.conf](../frontend/nginx.conf)) | Proxies `/api/` to `http://backend:8000` with `client_max_body_size 2055m`, `proxy_request_buffering off`, `proxy_buffering off`, `300s` read/send/body timeouts, and forwarded IP/proto headers |
 | **Dev Proxy** | Vite server ([vite.config.js](../frontend/vite.config.js)) | Proxies `/api` to `http://localhost:8000` with `changeOrigin: true` |
-| **API Server** | Express 5.2.1 ([app.js](../backend/app.js)) | `trust proxy` parsed from `TRUST_PROXY`, `helmet({ crossOriginResourcePolicy: false })`, `x-powered-by` disabled, CORS allowlist with `credentials: true` and `exposedHeaders: ["Content-Disposition"]`, `cookie-parser`, `express.json()` |
-| **Database** | MongoDB 6.0 (`rs0` in [docker-compose.yml](../docker-compose.yml)) | Connected via `DB_URL \|\| MONGO_URI`; replica set enables fenced multi-document ACID transactions via Mongoose 9 (`transactionAsyncLocalStorage: true`) |
-| **Media Storage** | `UPLOAD_ROOT` ([storageService.js](../backend/src/services/storageService.js)) | Default `/usr/src/app/uploads` backed by Docker volume `media_data`, split into `tmp/` (in-flight uploads) and `files/` (validated immutable UUID files) |
+| **API Server** | Express 5.3.0 ([app.js](../backend/app.js)) | `trust proxy` parsed from `TRUST_PROXY`, `helmet({ crossOriginResourcePolicy: false })`, `x-powered-by` disabled, environment-aware CORS allowlist (`CLIENT_URL` only in prod; adds localhost when `NODE_ENV !== "production"`) with `credentials: true` and `exposedHeaders: ["Content-Disposition"]`, `cookie-parser`, `express.json()`, `/api/health` & `/api/health/ready` probes |
+| **Database** | MongoDB 6.0 (`rs0` in [docker-compose.yml](../docker-compose.yml)) | Connected via `DB_URL \|\| MONGO_URI` (`maxPoolSize` from `MONGO_MAX_POOL_SIZE`, default `20`); replica set enables fenced multi-document ACID transactions via Mongoose 9 (`transactionAsyncLocalStorage: true`) |
+| **Media Storage** | Dual-mode via `STORAGE_DRIVER` ([storageService.js](../backend/src/services/storageService.js)) | `local` (default): `UPLOAD_ROOT` (`/usr/src/app/uploads`, volume `media_data`, split into `tmp/` and `files/`). `s3`: private AWS S3 bucket (`staging/` and `files/`, optional `S3_KEY_PREFIX`, `S3_DELIVERY_MODE=hybrid\|redirect\|proxy`) |
+| **AWS Production (Optional)** | Terraform (`infra/`) | CloudFront (VPC Origin) → Private S3 SPA & Internal ALB → ECS Fargate (ECR image), S3 Media, SES SMTP, and CloudWatch Observability, deployed via keyless GitHub Actions OIDC |
 | **Background Jobs** | [mediaReaperService.js](../backend/src/services/mediaReaperService.js) | Started only when `app.js` runs as main (`require.main === module`) and DB connects; stopped cleanly on `SIGTERM`/`SIGINT` |
 
 ### Mounted Routers vs. Direct Routes
 
-[app.js](../backend/app.js) mounts 10 Express routers plus 3 direct student endpoints:
+[app.js](../backend/app.js) mounts 10 Express routers plus 5 direct endpoints (`87` mounted routes total):
 
 - **Mounted routers:** `/api/courses`, `/api/users`, `/api/auth`, `/api/admin`, `/api/files`, `/api/quizzes`, `/api/assignments`, `/api/instructor`, `/api/modules` ([moudleRoutes.js](../backend/src/routes/moudleRoutes.js)), `/api/lessons`.
-- **Direct routes:** `GET /api/my-courses`, `POST /api/lessons/:id/complete`, `GET /api/courses/:id/progress` (all guarded by `protect, authorize("student")`).
-- **Legacy unmounted file:** [progressRoutes.js](../backend/src/routes/progressRoutes.js) is imported in `app.js` (line 70) but never passed to `app.use(...)`.
+- **Direct routes:** `GET /api/health`, `GET /api/health/ready` (public probes); `GET /api/my-courses`, `POST /api/lessons/:id/complete`, `GET /api/courses/:id/progress` (all guarded by `protect, authorize("student")`).
+- **Legacy unmounted file:** [progressRoutes.js](../backend/src/routes/progressRoutes.js) is imported in `app.js` but never passed to `app.use(...)`.
 
-### Backend Service Layer (23 Modules)
+### Backend Service Layer (30 Modules)
 
 All business logic, transaction fences, media lifecycle, and aggregation pipelines live under `backend/src/services/`:
 
 - **Governance & Audit:** `adminGovernanceHelper.js`, `auditService.js`, `governanceLockService.js`
-- **Auth & Comms:** `authService.js`, `emailService.js`
+- **Auth, OAuth, Profile & Comms:** `authService.js`, `emailChangeService.js`, `emailService.js`, `googleAuthService.js`, `googleTokenVerifier.js`, `userAvatarService.js`
 - **Curriculum & Assessments:** `curriculumService.js`, `assessmentCleanupService.js`, `quizService.js`, `quizGradingService.js`, `assignmentService.js`, `submissionService.js`
-- **Media Storage & Delivery:** `storageService.js`, `fileValidationService.js`, `mediaTokenService.js`, `fileDeliveryService.js`, `mediaCleanupService.js`, `mediaReaperService.js`, `courseThumbnailService.js`, `lessonMediaService.js`, `submissionMediaService.js`
+- **Media Storage & Delivery:** `storageService.js`, `localStorageAdapter.js`, `s3StorageAdapter.js`, `directUploadService.js`, `fileValidationService.js`, `mediaTokenService.js`, `fileDeliveryService.js`, `mediaCleanupService.js`, `mediaReaperService.js`, `courseThumbnailService.js`, `lessonMediaService.js`, `submissionMediaService.js`
 - **Instructor & Gradebook:** `instructorService.js`, `gradebookCalculationService.js`, `gradebookService.js`
 
 ---
@@ -74,9 +75,10 @@ The platform enforces four ordered roles stored on `User.role`: `super_admin`, `
 
 | Resource / Endpoint Group | Guards | `super_admin` | `admin` | `instructor` | `student` | Unauth |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Public auth (`register`, `login`, `logout`, `forgot-password`, `reset-password/:token`) | Joi + limiters (see [SECURITY.md](../SECURITY.md)) | Allowed | Allowed | Allowed | Allowed | Allowed |
+| Public auth (`providers`, `register`, `login`, `google`, `logout`, `forgot-password`, `reset-password/:token`), `PUT /api/users/verify-email/:token`, `/api/health*` | Joi + limiters (see [SECURITY.md](../SECURITY.md)) | Allowed | Allowed | Allowed | Allowed | Allowed |
+| `POST`/`DELETE /api/auth/google/link` | `protect`, `changePasswordLimiter` | Own (unlink needs local pw) | Own (unlink needs local pw) | Own (unlink needs local pw) | Own (unlink needs local pw) | `401` |
 | `PUT /api/auth/change-password`, `GET /api/users/me` | `protect` (+ `changePasswordLimiter` on change-password) | Own (pw-rotation exempt) | Own (pw-rotation exempt) | Own (pw-rotation exempt) | Own (pw-rotation exempt) | `401` |
-| `PATCH /api/users/me` | `protect` | Own (`specialty`/`bio` allowed) | Own (`specialty`/`bio` allowed) | Own (`specialty`/`bio` allowed) | Own (`specialty`/`bio` ignored) | `401` |
+| `PATCH /api/users/me`, `/me/email-change*`, `/me/avatar*` | `protect` (+ `emailChangeLimiter` / `uploadLimiter` / `uploadCompleteLimiter`) | Own (rich fields; verified email flow) | Own (rich fields; verified email flow) | Own (rich fields; verified email flow) | Own (rich fields; verified email flow) | `401` |
 | `GET /api/courses` | `optionalProtect` | Published (all w/ `includeManageable=true`) | Published (all w/ `includeManageable=true`) | Published (+ own w/ `includeManageable=true`) | Published only | Published only |
 | `GET /api/courses/:id` | `protect` + status check | All | All | Published + own drafts/archived | Published only | `401` |
 | `GET /api/courses/:id/full` | `protect`, `enrollmentGuard` | All | All | Own courses | Enrolled + published | `401` |
@@ -86,10 +88,11 @@ The platform enforces four ordered roles stored on `User.role`: `super_admin`, `
 | `GET /api/modules`, `GET /api/lessons` | `protect`, `authorize(sa,a)` | All | All | `403` | `403` | `401` |
 | `GET /api/modules/:id`, `GET /api/lessons/:id` | `protect`, `curriculumReadGuard` | All | All | Own holder courses | Enrolled + published | `401` |
 | `POST/PUT/DELETE /api/modules`, `/api/lessons` | `protect`, `authorize(sa,a,i)`, `courseOwnershipGuard` | All (incl. detached) | All (incl. detached) | Own courses (no detached create) | `403` | `401` |
-| `POST /api/files/upload` | `protect`, `authorize(sa,a,i)`, `uploadLimiter`, `uploadPrecheck` | Any course (all kinds) | Any course (all kinds) | Own courses (all kinds) | `403` | `401` |
-| `POST /api/files/submission-upload` | `protect`, `authorize("student")`, `submissionUploadLimiter`, `uploadPrecheck(submission)` | `403` | `403` | `403` | Enrolled + published (docs/images only) | `401` |
+| `GET /api/files/config` | `protect` | Allowed | Allowed | Allowed | Allowed | `401` |
+| `POST /api/files/upload`, `/presign`, `/complete` | `protect`, `authorize(sa,a,i)`, `uploadLimiter`/`uploadCompleteLimiter` | Any course (all kinds) | Any course (all kinds) | Own courses (all kinds) | `403` | `401` |
+| `POST /api/files/submission-upload`, `/submission-presign`, `/submission-complete` | `protect`, `authorize("student")`, `submissionUploadLimiter`/`submissionCompleteLimiter` | `403` | `403` | `403` | Enrolled + published (docs/images only) | `401` |
 | `POST /api/files/session` | `protect`, `mediaSessionLimiter` | Any course | Any course | Own courses | Enrolled + published | `401` |
-| `GET /api/files/:id` | Public thumbnail rule OR `lms_media` cookie + live submission check | Public thumb or cookie grant | Public thumb or cookie grant | Public thumb or own-course grant | Public thumb or enrolled/own-submission grant | Public thumb only (`401` else) |
+| `GET /api/files/:id` | Public thumbnail/avatar rule OR `lms_media` cookie + live submission check | Public asset or cookie grant | Public asset or cookie grant | Public asset or own-course grant | Public asset or enrolled/own-submission grant | Public thumb/avatar only (`401` else) |
 | `DELETE /api/files/:id` | `protect`, `authorize(sa,a,i,s)` + pending-only check | Any pending | Any pending | Own pending (staff) | Own pending submission on published enrolled course | `401` |
 | `GET /api/courses/:id/quizzes`, `GET /api/quizzes/:id` | `enrollmentGuard` / service check | All (full answer keys) | All (full answer keys) | Own courses (full answer keys) | Enrolled + published (published only, keys stripped) | `401` |
 | `POST/PUT/DELETE /api/quizzes*` | `protect`, `authorize(sa,a,i)` + `isCourseManager` | All | All | Own courses | `403` | `401` |
@@ -107,7 +110,7 @@ The platform enforces four ordered roles stored on `User.role`: `super_admin`, `
 
 ---
 
-## 3. Data Model (15 Mongoose Models)
+## 3. Data Model (16 Mongoose Models)
 
 ### Entity-Relationship Diagram
 
@@ -154,17 +157,18 @@ erDiagram
 
 ### Schema, Indexes & Invariants
 
-All 15 schemas under `backend/src/models/` enable `{ timestamps: true }`.
+All 16 schemas under `backend/src/models/` enable `{ timestamps: true }` (except `ConsumedUploadTicket`, which records `createdAt` only with `versionKey: false`).
 
 | Model | File | Key Fields & Defaults | Indexes | Core Invariants |
 | :--- | :--- | :--- | :--- | :--- |
-| **User** | [User.js](../backend/src/models/User.js) | `name`, `email`, `password`, `role` (`student` default; `super_admin`/`admin`/`instructor`/`student`), `isActive` (`true`), `mustChangePassword` (`false`), `specialty`, `bio`, `createdBy`, `resetPasswordToken`, `resetPasswordExpire`, `resetPasswordTokenCreatedAt`, `passwordChangedAt`, `tokenVersion` (`0`), `loginAttempts` (`0`), `lockUntil` (`null`) | Unique: `{ email: 1 }` | `isLocked()` returns `lockUntil > Date.now()`; `resetLoginAttempts()` clears attempts & lock; `tokenVersion` increments on logout, password change, and password reset |
+| **User** | [User.js](../backend/src/models/User.js) | `name`, `email`, `password` (optional for Google-only users), `googleId`, `authProviders` (`["local"]`), `role` (`student` default; `super_admin`/`admin`/`instructor`/`student`), `isActive` (`true`), `mustChangePassword` (`false`), `specialty`, `bio`, `location`, `socialLinks` (`website`, `github`, `linkedin`), `avatar` (`FileAsset`), `pendingEmail`, `pendingEmailToken`, `pendingEmailExpire`, `pendingEmailRequestedAt`, `createdBy`, `resetPasswordToken`, `resetPasswordExpire`, `resetPasswordTokenCreatedAt`, `passwordChangedAt`, `tokenVersion` (`0`), `loginAttempts` (`0`), `lockUntil` (`null`) | Unique: `{ email: 1 }`; Partial unique: `{ googleId: 1 }` where `googleId` is string | `isLocked()` returns `lockUntil > Date.now()`; `resetLoginAttempts()` clears attempts & lock; `tokenVersion` increments on logout, password change, and password reset |
+| **ConsumedUploadTicket** | [ConsumedUploadTicket.js](../backend/src/models/ConsumedUploadTicket.js) | `_id` (`String` ticket UUID), `expiresAt` (`Date`, required) | TTL: `{ expiresAt: 1 }` (`expireAfterSeconds: 0`) | Prevents replay of direct-to-S3 upload completion tickets; auto-expires at JWT expiration |
 | **Course** | [Course.js](../backend/src/models/Course.js) | `modules[]`, `title`, `description`, `instructor`, `status` (`draft`/`published`/`archived`, default `published`), `thumbnail` (`FileAsset`) | Single: `{ status: 1 }`; Compound: `{ instructor: 1, status: 1 }` | Missing `status` on legacy docs is treated as `published`; `thumbnail` accepts only `image` assets with `visibility: "public"` once attached |
 | **Module** | [Module.js](../backend/src/models/Module.js) | `course`, `order` (`0`), `lesson[]`, `title`, `description`, `content` | Default `_id` only | Cannot be detached or moved across courses if it holds attached lesson media or any `Quiz`/`Assignment` (`409`) |
 | **Lesson** | [Lesson.js](../backend/src/models/Lesson.js) | `module`, `order` (`0`), `title`, `description`, `content`, `videoSourceType` (`none`/`external_url`/`uploaded_video`, default `external_url`), `videoUrl`, `videoFile` (`FileAsset`), `attachments[]`, `externalLinks[{ title, url }]` | Default `_id` only | `externalLinks[].url` validated by `isHttpOrHttpsUrl`; detached lessons cannot attach media; same `FileAsset` cannot be both `videoFile` and attachment |
 | **Enrollment** | [Enrollment.js](../backend/src/models/Enrollment.js) | `user`, `course`, `enrolledAt` (`Date.now`) | Unique: `{ user: 1, course: 1 }`; Compound: `{ course: 1, createdAt: -1, _id: -1 }` | One enrollment per user per course; `{ course, createdAt, _id }` powers gradebook pagination & 250-row CSV keyset export |
 | **Progress** | [Progress.js](../backend/src/models/Progress.js) | `user`, `course`, `lesson`, `completed` (`false`) | Unique: `{ user: 1, lesson: 1 }`; Compound: `{ course: 1, completed: 1, user: 1 }` | One completion record per user per lesson; toggled via `POST /api/lessons/:id/complete` |
-| **FileAsset** | [FileAsset.js](../backend/src/models/FileAsset.js) | `course`, `lesson`, `assignment`, `submission`, `uploadedBy`, `status` (`pending`/`attached`/`deleting`, default `pending`), `visibility` (`public`/`enrolled`/`submission`, default `enrolled`), `kind` (`video`/`document`/`image`), `originalName`, `storageKey`, `mimeType`, `size` (`>= 0`) | Unique: `{ storageKey: 1 }`; Single: `course`, `lesson`, `assignment`, `submission`; Compound: `{ course: 1, status: 1 }`, `{ status: 1, createdAt: 1 }` | `PUBLIC_FILE_ASSET_FIELDS` never exposes `storageKey`, `uploadedBy`, or internal status; `submission` assets can never attach to courses/lessons/assignments |
+| **FileAsset** | [FileAsset.js](../backend/src/models/FileAsset.js) | `course` (optional for `visibility: "avatar"`), `lesson`, `assignment`, `submission`, `uploadedBy`, `status` (`pending`/`attached`/`deleting`, default `pending`), `visibility` (`public`/`enrolled`/`submission`/`avatar`, default `enrolled`), `kind` (`video`/`document`/`image`), `originalName`, `storageKey`, `mimeType`, `size` (`>= 0`) | Unique: `{ storageKey: 1 }`; Single: `course`, `lesson`, `assignment`, `submission`; Compound: `{ course: 1, status: 1 }`, `{ status: 1, createdAt: 1 }` | `PUBLIC_FILE_ASSET_FIELDS` never exposes `storageKey`, `uploadedBy`, or internal status; `submission` assets can never attach to courses/lessons/assignments; `avatar` images are served publicly once `attached` |
 | **PendingDeletion** | [PendingDeletion.js](../backend/src/models/PendingDeletion.js) | `fileAssetId`, `storageKey`, `status` (`pending`/`failed`, default `pending`), `attempts` (`0`), `nextRetryAt` (`Date.now`), `lastError` | Single: `fileAssetId`; Compound: `{ status: 1, nextRetryAt: 1 }` | Durable disk-unlink tombstone; retried with exponential backoff up to `10` attempts before marking `failed` |
 | **Quiz** | [Quiz.js](../backend/src/models/Quiz.js) | `course`, `module`, `order`, `title`, `description`, `questions[1..100]` (`single_choice`/`multiple_choice`/`true_false`, integer `points 1..100`), `totalPoints`, `timeLimitMinutes` (`1..300` or `null`), `passingScore` (`70`), `maxAttempts` (`0..100`, `0` = unlimited), `shuffleQuestions`, `isPublished` (`false`), `hasAttempts` (`false`), `createdBy` | Single: `course`; Compound: `{ course: 1, module: 1, order: 1 }`, `{ course: 1, isPublished: 1 }` | Once `hasAttempts` is `true`, `questions` and `passingScore` edits are rejected (`409`); `totalPoints` computed server-side |
 | **QuizAttempt** | [QuizAttempt.js](../backend/src/models/QuizAttempt.js) | `quiz`, `course`, `student`, `attemptNumber` (`>= 1`), `status` (`in_progress`/`submitted`/`expired`), `questionOrder[]`, `startedAt`, `expiresAt`, `submittedAt`, `earnedPoints`, `totalPoints`, `percentage`, `passed`, `passingScoreSnapshot`, `gradedItems[]` | Partial unique: `{ quiz: 1, student: 1 }` where `{ status: "in_progress" }`; Unique: `{ quiz: 1, student: 1, attemptNumber: 1 }`; Compound: `{ course: 1, student: 1, status: 1 }`, `{ course: 1, student: 1, passed: 1 }` | At most one active `in_progress` attempt per student per quiz; snapshots `passingScoreSnapshot` and `gradedItems` (`prompt`, `options`, `selectedOptionIds`, `correctOptionIds`, `explanation`) |
@@ -346,7 +350,7 @@ ThemeProvider
 - **ToastProvider** ([ToastProvider.jsx](../frontend/src/context/ToastProvider.jsx)): Capped at **4** simultaneous toasts (`prev.slice(-3)` + new toast); auto-dismisses `error` after `5500 ms` and `success`/`warning`/`info` after `4000 ms`.
 - **AuthProvider** ([AuthProvider.jsx](../frontend/src/context/AuthProvider.jsx)): Stores JWT in `localStorage` (`token`), verifies session via `GET /api/users/me`, guards against stale responses with `authGenRef`, clears `sessionStorage` quiz drafts (`foundry_quiz_draft_*`) on logout/account switch, and listens to cross-tab `storage` events.
 
-### Route Inventory (13 Pages)
+### Route Inventory (14 Pages)
 
 | Route | Component | Loading | Access |
 | :--- | :--- | :--- | :--- |
@@ -358,6 +362,7 @@ ThemeProvider
 | `/register` | `Register` | Lazy | Public |
 | `/forgot-password` | `ForgotPassword` | Lazy | Public (pw-rotation exempt) |
 | `/reset-password/:token` | `ResetPassword` | Lazy | Public (pw-rotation exempt) |
+| `/verify-email/:token` | `VerifyEmail` | Lazy | Public (pw-rotation exempt) |
 | `/instructor` | `InstructorDashboard` | Lazy | `super_admin`, `admin`, `instructor` |
 | `/course/new` | `CreateCourse` | Lazy | `super_admin`, `admin`, `instructor` |
 | `/admin` | `AdminDashboard` | Lazy | `super_admin`, `admin` |
@@ -367,7 +372,7 @@ ThemeProvider
 
 ### Localization, Error Translation & Pluralization
 
-[translations.js](../frontend/src/i18n/translations.js) contains `889` English keys and `889` Arabic keys (verified parity):
+[translations.js](../frontend/src/i18n/translations.js) contains `1,212` English keys and `1,212` Arabic keys (verified parity via `frontend/src/i18n/__tests__/translations.test.js` and CI):
 - **`COUNT_FORMS` + `formatPluralCount(count, noun, lang)`**: Supports English (`zero`/`one`/`many`) and full Arabic plural categories (`zero`/`one`/`two`/`few` for `3..10`/`many` for `11+`) across `course`, `module`, `lesson`, `quiz`, `question`, `attempt`, `point`, `minute`, `assignment`, and `student`.
 - **`translateServerError(message, lang, fallbackKey)`**: Maps exact backend error strings (`SERVER_MESSAGE_AR`), dynamic regex patterns (e.g., `Cannot lower maxPoints (...)` and `Score must be between 0 and ...`), and `Network error:` prefixes into Arabic when `lang === 'ar'`.
 
@@ -383,7 +388,7 @@ Because all protected course media shares a single `lms_media` cookie (`Path=/ap
 ### Safe Markdown Rendering & API Contract
 
 - **Markdown:** [MarkdownRenderer.jsx](../frontend/src/components/media/MarkdownRenderer.jsx) uses `react-markdown` + `remark-gfm` with **no** raw HTML plugin (`rehype-raw` is absent), custom `sanitizeMarkdownUrl` allowing only `http:`, `https:`, `mailto:`, and `/api/files/<24-hex>[?download=1]`, `rel="noopener noreferrer"` on external links, and lazy placeholder gating on `sessionReady` for protected inline images.
-- **Proxy Contract:** `api.js` sends `credentials: 'include'` on auth endpoints (`login`, `logout`, `resetPassword`, `changePassword`), `filesAPI.createSession`, `filesAPI.deleteFile`, and XHR uploads (`withCredentials = true`, `120s` stall watchdog). `gradebookAPI.exportCourseGradebookCsv` uses `downloadBlob` and parses RFC 5987 `filename*` from the exposed `Content-Disposition` header.
+- **Proxy, Dual-Mode Uploads & Google Identity:** `api.js` sends `credentials: 'include'` on auth endpoints (`login`, `googleLogin`, `logout`, `resetPassword`, `changePassword`), `filesAPI.createSession`, `filesAPI.deleteFile`, `getUploadConfig`, and presign/complete calls. `directUploadClient.js` + `uploadTransport.js` select local multipart (`withCredentials = true`, `120s` stall watchdog) or 3-step direct-to-S3 presigned `PUT` (`withCredentials = false`) automatically; `googleScriptLoader.js` + `googleIdentity.js` lazily load Google Identity Services and isolate per-button OAuth flows. `gradebookAPI.exportCourseGradebookCsv` uses `downloadBlob` and parses RFC 5987 `filename*` from the exposed `Content-Disposition` header.
 
 ---
 

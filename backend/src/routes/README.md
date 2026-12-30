@@ -27,9 +27,13 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
   - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor")]` -> `assignmentController.deleteAssignment`
   - `PUT /:id/submission` -> `[protect, authorize("student"), validateRequest(upsertSubmissionSchema)]` -> `assignmentController.upsertSubmission`
   - `GET /:id/submissions` -> `[protect, authorize("super_admin", "admin", "instructor")]` -> `assignmentController.listSubmissions`
-- `[authRouters.js:module.exports]` — Express router exposing authentication endpoints:
+- `[authRouters.js:module.exports]` — Express router exposing authentication and Google OAuth endpoints:
+  - `GET /providers` -> `getAuthProviders` (`[authRouters.js:router.get("/providers")]`)
   - `POST /register` -> `[validateRequest(registerSchema)]` -> `register` (`[authRouters.js:router.post("/register")]`)
   - `POST /login` -> `[loginLimiter, validateRequest(loginSchema)]` -> `login` (`[authRouters.js:router.post("/login")]`)
+  - `POST /google` -> `[loginLimiter, validateRequest(googleAuthSchema)]` -> `googleAuth` (`[authRouters.js:router.post("/google")]`)
+  - `POST /google/link` -> `[protect, changePasswordLimiter, validateRequest(googleAuthSchema)]` -> `linkGoogleAccount` (`[authRouters.js:router.post("/google/link")]`)
+  - `DELETE /google/link` -> `[protect, changePasswordLimiter]` -> `unlinkGoogleAccount` (`[authRouters.js:router.delete("/google/link")]`)
   - `POST /logout` -> `logout` (`[authRouters.js:router.post("/logout")]`)
   - `POST /forgot-password` -> `[forgotPasswordLimiter, validateRequest(forgotPasswordSchema)]` -> `forgotPassword` (`[authRouters.js:router.post("/forgot-password")]`)
   - `PUT /reset-password/:token` -> `[resetPasswordLimiter, validateRequest(resetPasswordSchema)]` -> `resetPassword` (`[authRouters.js:router.put("/reset-password/:token")]`)
@@ -83,9 +87,17 @@ Defines all Express routers mapping HTTP endpoints to validation middleware, rat
   - `GET /:id` -> `[protect]` -> `quizController.getQuizById` (`[quizRoutes.js:router.get("/:id")]`)
   - `PUT /:id` -> `[protect, authorize("super_admin", "admin", "instructor"), validateRequest(updateQuizSchema)]` -> `quizController.updateQuiz` (`[quizRoutes.js:router.put("/:id")]`)
   - `DELETE /:id` -> `[protect, authorize("super_admin", "admin", "instructor")]` -> `quizController.deleteQuiz` (`[quizRoutes.js:router.delete("/:id")]`)
-- `[userRoutes.js:module.exports]` — Express router exposing user profile and role endpoints:
+- `[userRoutes.js:module.exports]` — Express router exposing user profile, verified email-change, avatar upload, and role endpoints:
   - `GET /me` -> `[protect]` -> `userController.getMe` (`[userRoutes.js:router.get("/me")]`)
   - `PATCH /me` -> `[protect]` -> `userController.updateMe` (`[userRoutes.js:router.patch("/me")]`)
+  - `POST /me/email-change` -> `[protect, emailChangeLimiter, validateRequest(requestEmailChangeSchema)]` -> `userController.requestEmailChange`
+  - `POST /me/email-change/resend` -> `[protect, emailChangeLimiter]` -> `userController.resendEmailChange`
+  - `DELETE /me/email-change` -> `[protect]` -> `userController.cancelEmailChange`
+  - `PUT /verify-email/:token` -> `[resetPasswordLimiter]` -> `userController.verifyEmailChange`
+  - `POST /me/avatar` -> `[protect, uploadLimiter, userAvatarService.createAvatarUploadPrecheck()]` -> `userController.uploadAvatar`
+  - `POST /me/avatar/presign` -> `[protect, uploadLimiter, validateUploadBody(avatarPresignSchema)]` -> `userController.presignAvatarUpload`
+  - `POST /me/avatar/complete` -> `[protect, uploadCompleteLimiter, validateUploadBody(completeUploadSchema)]` -> `userController.completeAvatarUpload`
+  - `DELETE /me/avatar` -> `[protect]` -> `userController.deleteAvatar`
   - `PATCH /:id/role` -> `[protect, authorize("super_admin", "admin"), validateRequest(updateUserRoleSchema)]` -> `userController.updateRole` (`[userRoutes.js:router.patch("/:id/role")]`)
 
 ## Invariants

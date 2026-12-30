@@ -72,16 +72,16 @@ Note that `docker-compose.yml` sets explicit `environment:` overrides on `backen
 
 All variables below are verified directly against `process.env.*` references in `backend/app.js`, `backend/src/**`, `backend/scripts/createAdmin.js`, and `import.meta.env.*` in `frontend/src/services/api.js`.
 
-### Backend Variables (29 total)
+### Backend Variables (30 total)
 
 | Variable | Required | Default in Code | Example / Compose Value | Purpose |
 | --- | --- | --- | --- | --- |
 | `PORT` | No | `3000` (`app.js`) | `8000` | HTTP listen port for Express (`docker-compose.yml` overrides to `8000`). |
 | `DB_URL` | Yes* | None | `mongodb://localhost:27017/lms?directConnection=true` | Primary MongoDB connection URI (`docker-compose.yml` sets `mongodb://database:27017/lms`). |
 | `MONGO_URI` | Alias* | None | `mongodb://localhost:27017/lms?directConnection=true` | Fallback alias checked by `app.js` if `DB_URL` is unset. **Note:** `backend/scripts/createAdmin.js` reads only `DB_URL`, not `MONGO_URI`. |
-| `JWT_SECRET` | Yes | None | 64+ char random string | HS256 signing secret for both Bearer auth JWTs (`1d`) and `lms_media` HttpOnly cookie JWTs (`300s`). Login, `protect`, and media sessions fail with `500` if unset. |
-| `NODE_ENV` | Recommended | Unset (non-prod) | `production` | Controls Winston log level (`info` in `production`, `debug` otherwise), disables standalone MongoDB transaction fallback in `production`, and marks `lms_media` cookie `Secure` on HTTPS requests (`req.secure`). |
-| `CLIENT_URL` | Production | Reset: `http://localhost:3000`; onboarding: `http://localhost:5173` | `https://lms.example.com` | Added to CORS allowlist (alongside `http://localhost` and `http://localhost:5173`) and used as the base URL for password reset links (`authController.js`, fallback `3000`) and staff onboarding emails (`adminGovernanceHelper.js`, fallback `5173`). |
+| `JWT_SECRET` | Yes | None | 64+ char random string | HS256 signing secret for Bearer auth JWTs (`1d`), `lms_media` HttpOnly cookie JWTs (`300s`), and S3 upload tickets. Login, `protect`, and media sessions fail with `500` if unset. |
+| `NODE_ENV` | Recommended | Unset (non-prod) | `production` | Controls Winston log level (`info` in `production`, `debug` otherwise), CORS localhost allowlist, SMTP mock-fallback gate (allowed strictly in `development`/`test`), disables standalone MongoDB transaction fallback in `production`, and marks `lms_media` cookie `Secure` on HTTPS requests (`req.secure`). |
+| `CLIENT_URL` | Production | Reset: `http://localhost:3000`; onboarding & email verify: `http://localhost:5173` | `https://lms.example.com` | Production CORS origin (`http://localhost` and `http://localhost:5173` are added only when `NODE_ENV !== "production"`) and base URL for password reset (`authController.js`), staff onboarding (`adminGovernanceHelper.js`), and email-change verification (`emailChangeService.js`) links. |
 | `ADMIN_NAME` | First seed | None | `Admin` | Display name for the auto-seeded `super_admin` user. |
 | `ADMIN_EMAIL` | First seed | None | `admin@lms.com` | Email for the auto-seeded (or promoted from `admin`) `super_admin` account. |
 | `ADMIN_PASSWORD` | First seed | None | Strong unique password | Password hashed with bcrypt (cost `10`) when seeding `super_admin`. Rotate immediately after first login. |
@@ -104,7 +104,8 @@ All variables below are verified directly against `process.env.*` references in 
 | `SMTP_PORT` | Optional | None | `587` or `465` | SMTP port. Port `465` uses implicit TLS (`secure: true`); any other port requires STARTTLS (`requireTLS: true`). |
 | `SMTP_USER` | Optional | None | `apikey` / SMTP username | SMTP authentication username. |
 | `SMTP_PASS` | Optional | None | SMTP password / secret | SMTP authentication password. |
-| `SMTP_FROM` | Optional | Per-email fallback | `"Foundry LMS" <noreply@example.com>` | Sender header. Defaults to `"LMS Support" <noreply@example.com>` (password reset) or `"Foundry LMS" <noreply@example.com>` (staff onboarding) if unset. |
+| `SMTP_FROM` | Optional | Per-email fallback | `"Foundry LMS" <noreply@example.com>` | Sender header. Defaults to `"LMS Support" <noreply@example.com>` (password reset) or `"Foundry LMS" <noreply@example.com>` (staff onboarding / email change / notice) if unset. |
+| `GOOGLE_CLIENT_ID` | Optional | None | `your-client-id.apps.googleusercontent.com` | Google OAuth 2.0 Web Client ID enabling Sign in with Google and Profile linking when set (wired from SSM Parameter Store into ECS in production). |
 
 \* Either `DB_URL` or `MONGO_URI` must be set for `app.js`. Set `DB_URL` explicitly if you also run `backend/scripts/createAdmin.js`.
 
@@ -145,7 +146,7 @@ Two named Docker volumes hold all durable state:
 
 | Volume | Container Mount | Contents |
 | --- | --- | --- |
-| `mongo_data` | `/data/db` (`mern_mongodb`) | All 15 MongoDB collections, including `FileAsset` metadata (`storageKey`), `PendingDeletion` queue, `User`, `Course`, `Quiz`, `Submission`, `AuditLog`, and `PlatformSettings`. |
+| `mongo_data` | `/data/db` (`mern_mongodb`) | All 16 MongoDB collections, including `FileAsset` metadata (`storageKey`), `ConsumedUploadTicket`, `PendingDeletion` queue, `User`, `Course`, `Quiz`, `Submission`, `AuditLog`, and `PlatformSettings`. |
 | `media_data` | `/usr/src/app/uploads` (`mern_backend`) | Local protected media blobs (`tmp/` staging directory and `files/` promoted UUID-keyed assets). |
 
 > [!IMPORTANT]
@@ -208,7 +209,7 @@ When `STORAGE_DRIVER=s3`, MongoDB backups alone do **not** protect media objects
 
 ## 5. Non-Root Container & `UPLOAD_ROOT` Layout
 
-[`backend/Dockerfile`](../backend/Dockerfile) runs the Node 22 process as the unprivileged `node` user:
+[`backend/Dockerfile`](../backend/Dockerfile) uses a two-stage `node:22-alpine` build (`deps` runs `npm ci --omit=dev`; the runtime stage runs `apk upgrade --no-cache` and strips `npm`, `npx`, `corepack`, and `yarn` to satisfy Trivy `CRITICAL`/`HIGH` gates) and executes Node 22 as the unprivileged `node` user:
 
 ```dockerfile
 RUN mkdir -p /usr/src/app/logs /usr/src/app/uploads/tmp /usr/src/app/uploads/files \
@@ -278,17 +279,15 @@ Complete every item before exposing Foundry LMS to real users:
 
 ## 8. SMTP Email Configuration & Dev Fallback
 
-Email delivery is handled by [`backend/src/services/emailService.js`](../backend/src/services/emailService.js) using Nodemailer:
+Email delivery is handled by [`backend/src/services/emailService.js`](../backend/src/services/emailService.js) using Nodemailer for 4 email types (`sendPasswordResetEmail`, `sendStaffOnboardingEmail`, `sendEmailChangeVerificationEmail`, and `sendEmailChangedNoticeEmail`):
 
-- **Enabled only when all 4 credentials are non-empty**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASS`.
+- **Enabled only when all 4 credentials are non-empty and valid**: `SMTP_HOST`, `SMTP_PORT` (integer `1..65535`), `SMTP_USER`, and `SMTP_PASS`.
 - **TLS behavior**:
   - `SMTP_PORT=465` → implicit TLS (`secure: true`, `requireTLS: false`).
   - Any other port (e.g., `587`) → STARTTLS required (`secure: false`, `requireTLS: true`).
-- **Sender address**: `SMTP_FROM` (falls back to `"LMS Support" <noreply@example.com>` for password resets and `"Foundry LMS" <noreply@example.com>` for staff onboarding).
-- **Development mock fallback**: If any of the 4 credentials is missing, Nodemailer is bypassed and the service logs via Winston (`logger.info`):
-  - Password reset: `MOCK EMAIL DISPATCHED (No SMTP credentials found) | To: <email> | Link: <resetUrl>`
-  - Staff onboarding: `MOCK STAFF ONBOARDING EMAIL (No SMTP credentials found) | To: <email> | Role: <role> | Login: <loginUrl>` *(the temporary password is returned once in the admin API response modal, not written to logs).*
-- **SMTP outage behavior**: Failed `sendMail` calls log the error and return HTTP `503 Email service temporarily unavailable`. For password resets, `authController.js` rolls back the reset token fields on send failure.
+- **Sender address**: `SMTP_FROM` (falls back to `"LMS Support" <noreply@example.com>` for password resets and `"Foundry LMS" <noreply@example.com>` for staff onboarding, email-change verification, and email-changed notices).
+- **Development/test mock fallback (fail-closed elsewhere)**: When SMTP config is missing/invalid, mock fallback is allowed **strictly** when `NODE_ENV` is `development` or `test`, logging redacted metadata via Winston (`emailType: 'password_reset' | 'staff_onboarding' | 'email_change' | 'email_changed_notice'`) without plaintext reset/verification URLs, tokens, or temporary passwords. Outside `development`/`test` (including `production` or unset `NODE_ENV`), `emailService.js` **fails closed with HTTP `503 Email service temporarily unavailable`**.
+- **SMTP outage behavior**: Failed `sendMail` calls log the error and return HTTP `503 Email service temporarily unavailable`. Password resets roll back reset token fields, and email-change requests conditionally roll back pending email state on send failure.
 
 ---
 
@@ -339,7 +338,7 @@ Behavior: connects strictly to `process.env.DB_URL`, looks up `ADMIN_EMAIL`, pro
     ```
   - Static `/favicon.ico` and health probes (`/api/health`, `/api/health/ready`, including query strings) are skipped.
 - **Sensitive Data Redaction**:
-  - [`sanitizeUrlForLog.js`](../backend/src/utils/sanitizeUrlForLog.js) strips query strings (`?...`) and replaces `/reset-password/<token>` with `/reset-password/[REDACTED]` in HTTP logs, auth error logs, and `mustChangePassword` checks.
+  - [`sanitizeUrlForLog.js`](../backend/src/utils/sanitizeUrlForLog.js) strips query strings (`?...`) and replaces `/reset-password/<token>` and `/verify-email/<token>` with `[REDACTED]` in HTTP logs, auth error logs, and `mustChangePassword` checks.
   - `requestLogger.js` additionally scrubs `authorization` and `cookie` header patterns (`authorization=[REDACTED]`, `cookie=[REDACTED]`).
 
 ### Log Inspection Commands
@@ -385,6 +384,7 @@ Automated application checks, infrastructure security gates, and keyless AWS dep
 | [`.github/workflows/infra-ci.yml`](../.github/workflows/infra-ci.yml) | PR to `main` touching `infra/**`, `.tflint.hcl`, `.checkov.yaml`, or itself | **Static Analysis & Security Scan** (`terraform fmt -check`, `validate`, `tflint`, Checkov against `.checkov.yaml`). **Read-Only Plan** (same-repo PR guard, OIDC `foundry-lms-github-plan-role`, `terraform plan -lock=false` with raw stdout hidden from public logs and redacted add/change/replace/destroy counts posted as a sticky PR comment). |
 | [`.github/workflows/infra-apply.yml`](../.github/workflows/infra-apply.yml) | Manual `workflow_dispatch` (`action`: `apply`/`destroy`, `ecs_min_capacity`: `0`/`1`) | Gated by GitHub Environment **`production`** (Required Reviewers + branch restricted to `main`) and isolated concurrency group `foundry-lms-infra`. Assumes OIDC `foundry-lms-github-infra-apply-role` (bounded by bootstrap-owned IAM Permissions Boundaries) to apply or destroy `infra/environments/prod/`. On `apply`, compares the live ECS service's adopted base revision against the latest `foundry-lms-backend-base` revision and flags when a `Deploy App` dispatch is required. On `destroy`, runs a fail-fast pre-destroy check to verify out-of-band SES SMTP access keys have already been deleted locally (`aws iam delete-access-key --user-name foundry-lms-ses-smtp-user --access-key-id <ACCESS_KEY_ID>`) before touching any AWS resources, and emits a recovery reminder if `terraform destroy` fails on `DependencyViolation`. |
 | [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | Push to `main` / manual `workflow_dispatch` (optional `desired_count`) | Isolated concurrency group `foundry-lms-deploy` (always builds both backend & frontend; no `environment:` block so OIDC `sub` stays `ref:refs/heads/main`). **Credential-free build jobs (`contents: read` only):** `backend-build` builds the Docker image, enforces Trivy (`CRITICAL,HIGH`, `ignore-unfixed: true`), and uploads a 1-day archive; `frontend-build` runs in parallel (`VITE_API_URL=/api`) and uploads `frontend/dist`. **OIDC deploy jobs:** `backend-deploy` pushes/resolves the immutable `@sha256` digest (re-scanning reused digests), renders Terraform's base family (`foundry-lms-backend-base`) into `foundry-lms-backend` with a `com.foundry-lms.base-task-definition` container label, waits for `services-stable`, verifies `PRIMARY` `taskDefinition` + `rolloutState == COMPLETED`, and warns if a newer base revision appeared mid-rollout. `frontend-deploy` runs only after `backend-deploy` succeeds, syncing the SPA to private S3 in 3-step cache-control order (`assets/` immutable without `--delete`, root files `max-age=300`, `index.html` `no-store`). **Smoke:** verifies `/courses` always and gates the 4 API assertions on non-zero effective ECS task count (`6 x 10s` retries). |
+| [`.github/workflows/release.yml`](../.github/workflows/release.yml) & [`.github/release.yml`](../.github/release.yml) | Push of SemVer tag `v*` / manual `workflow_dispatch` (`tag`) | Validates SemVer tag format, checks release idempotency, extracts matching release notes from [`CHANGELOG.md`](../CHANGELOG.md), and publishes a GitHub Release (`--verify-tag`, `--latest` or `--prerelease`, `--generate-notes` using `.github/release.yml` categories). |
 | [`codecov.yml`](../codecov.yml) | Upload from `ci.yml` | Tracks `backend/` coverage (`range: "60...90"`, `carryforward: true`, informational project/patch checks, ignores `backend/src/tests/**`, `backend/scripts/**`, `frontend/dist/**`). |
 
 ### AWS GitHub Actions Configuration Checklist

@@ -19,7 +19,7 @@ Provides shared backend utility primitives for operational error representation,
 - `[passwordUtils.js:generateTemporaryPassword]` — Exported function `(length = 12) => string`.
 - `[rangePrevalidation.js:prevalidateRange]` — Exported function `(req, size) => { action, contentRange? }` pre-validating HTTP `Range` headers ahead of `res.sendFile()`.
 - `[rangePrevalidation.js:buildContentDisposition]` — Exported function `(originalName, isDownload) => string` generating `inline` or RFC 5987 UTF-8 `attachment` headers.
-- `[sanitizeUrlForLog.js:sanitizeUrlForLog]` — Default export helper `(rawUrl) => string` stripping query strings and redacting reset tokens in `/reset-password/:token` paths.
+- `[sanitizeUrlForLog.js:sanitizeUrlForLog]` — Default export helper `(rawUrl) => string` stripping query strings and redacting tokens in `/reset-password/:token` and `/verify-email/:token` paths.
 - `[urlValidator.js:isHttpOrHttpsUrl]` — Exported helper `(value) => boolean` verifying `value` is a string parsing to an `http:` or `https:` URL.
 
 ## Invariants
@@ -31,7 +31,7 @@ Provides shared backend utility primitives for operational error representation,
 - `[passwordUtils.js:validatePasswordPolicy]` — Returns `true` iff `password` is a string of length `>= 8`, UTF-8 byte length `<= 72`, and contains uppercase (`/[A-Z]/`), lowercase (`/[a-z]/`), digit (`/\d/`), and special (`/[!@#$%^&*(),.?":{}|<>]/`) characters.
 - `[passwordUtils.js:generateTemporaryPassword]` — Enforces `targetLength = Math.max(length, 10)`, guarantees at least one character from each required character class, and performs a Fisher-Yates shuffle with `crypto.randomInt`.
 - `[rangePrevalidation.js:prevalidateRange]` & `[rangePrevalidation.js:buildContentDisposition]` — Normalizes `BYTES=` case, strips unknown RFC 9110 `token` range units for `200`, clamps oversized `BigInt` suffix lengths and end offsets to `size` bounds (`206`), rejects empty/multi-range/malformed/`bytes=-0`/`0`-byte ranges (`416`), and emits ASCII fallback + RFC 5987 UTF-8 filenames (`'()*!` encoded, CR/LF/NUL stripped).
-- `[sanitizeUrlForLog.js:sanitizeUrlForLog]` — Coerces falsy inputs to `""`, strips everything from `?` onward, and replaces `/reset-password/[^/?#]+` (case-insensitive) with `$1[REDACTED]`.
+- `[sanitizeUrlForLog.js:sanitizeUrlForLog]` — Coerces falsy inputs to `""`, strips everything from `?` onward, and replaces `/(?:reset-password|verify-email)/[^/?#]+` (case-insensitive) with `$1[REDACTED]`.
 
 ## Side Effects
 - `[AppError.js:Error.captureStackTrace]` — Captures stack trace on the constructed `AppError` instance.

@@ -143,14 +143,15 @@ Symptom → Cause → Fix reference for Docker, MongoDB replica sets, protected 
 
 ### No password reset or onboarding email arrives in development
 - **Symptom:** `POST /api/auth/forgot-password` returns `200`, or admin creates staff, yet nothing hits your inbox.
-- **Cause:** Without all four SMTP variables (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`), `emailService.js` runs in mock fallback mode and writes the link to Winston logs instead of sending mail.
-- **Fix:** Inspect the backend logs:
-  ```bash
-  docker compose logs backend | grep "MOCK"
-  # Or local backend log file:
-  Get-Content backend\logs\combined.log -Tail 50 | Select-String "MOCK"
-  ```
-  Look for `MOCK EMAIL DISPATCHED ... | Link: ...` (password reset) or `MOCK STAFF ONBOARDING EMAIL ...` (onboarding; temporary password is shown once in the Admin UI modal).
+- **Cause:** All four SMTP variables (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) must be configured and valid. When `NODE_ENV` is `development` or `test`, `emailService.js` falls back to redacted mock logging instead of sending mail. Outside `development`/`test` (including `production` or unset `NODE_ENV`), incomplete SMTP configuration **fails closed with HTTP `503`**.
+- **Fix:**
+  - In `development`/`test`, inspect the backend logs for redacted dispatch confirmations (`emailType: 'password_reset'`, `'staff_onboarding'`, `'email_change'`, or `'email_changed_notice'`):
+    ```bash
+    docker compose logs backend | grep "MOCK"
+    # Or local backend log file:
+    Get-Content backend\logs\combined.log -Tail 50 | Select-String "MOCK"
+    ```
+  - For security, reset links, email-verification links, and temporary passwords are **redacted** from mock logs (the temporary password is shown once in the Admin UI modal). To test real reset/verification links end-to-end, configure a local SMTP catch-all (e.g., Mailpit/MailHog) or real SMTP credentials.
 
 ---
 
