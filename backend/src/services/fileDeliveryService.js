@@ -27,14 +27,26 @@ const SEND_ERROR_MESSAGES = {
     403: "Access denied",
 };
 
+const isAvatarAsset = (asset) => Boolean(asset && asset.visibility === "avatar");
+
 /**
- * Checks whether a loaded FileAsset is missing, detached from a course, or staged for deletion.
+ * Checks whether a loaded FileAsset is an attached public user avatar image.
+ * @param {Object|null|undefined} asset - FileAsset document.
+ * @returns {boolean} True when the asset is a public avatar image.
+ */
+const isPublicAvatar = (asset) =>
+    Boolean(asset && asset.status === "attached" && asset.visibility === "avatar" && asset.kind === "image");
+
+/**
+ * Checks whether a loaded FileAsset is missing, detached from a course (unless a valid public avatar),
+ * or staged for deletion.
  * @param {Object|null|undefined} asset - Loaded FileAsset document.
  * @returns {boolean} True when the asset cannot be served.
  */
 const isAssetUnavailable = (asset) => {
-    if (!asset || !asset.course) return true;
-    return asset.status === "deleting";
+    if (!asset || asset.status === "deleting") return true;
+    if (isAvatarAsset(asset)) return !isPublicAvatar(asset);
+    return !asset.course;
 };
 
 const isPublishedOrUnsetCourse = (course) =>
@@ -398,6 +410,7 @@ const streamValidatedFile = ({ req, res, asset, isPublic }) => {
 module.exports = {
     isAssetUnavailable,
     isPublicPublishedThumbnail,
+    isPublicAvatar,
     authorizeFileAccess,
     streamValidatedFile,
 };

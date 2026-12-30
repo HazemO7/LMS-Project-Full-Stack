@@ -226,8 +226,121 @@ const sendStaffOnboardingEmail = async ({ email, name, role, temporaryPassword, 
     }
 };
 
+/**
+ * Sends a verification link to confirm a pending account email address change,
+ * or logs a redacted mock dispatch strictly in development/test.
+ * @param {Object} params - Verification email payload.
+ * @param {string} params.email - Proposed new email address.
+ * @param {string} params.name - Account holder display name.
+ * @param {string} params.verifyUrl - Full frontend verification URL containing the plain token.
+ * @returns {Promise<{ mocked: boolean }>} `{ mocked: true }` on dev/test fallback, `{ mocked: false }` after SMTP send.
+ * @throws {AppError} 503 when SMTP is unconfigured outside development/test or delivery fails.
+ */
+const sendEmailChangeVerificationEmail = async ({ email, name, verifyUrl }) => {
+    const { transporter } = resolveTransporterOrAllowMock('email_change');
+
+    if (!transporter) {
+        logger.info('MOCK EMAIL DISPATCHED (SMTP not configured; verification link redacted)', {
+            emailType: 'email_change',
+        });
+        return { mocked: true };
+    }
+
+    const safeName = escapeHtml(name || 'Learner');
+    const safeVerifyUrl = escapeHtml(verifyUrl);
+
+    const mailOptions = {
+        from: process.env.SMTP_FROM || '"Foundry LMS" <noreply@example.com>',
+        to: email,
+        subject: 'Confirm your new Foundry LMS email address',
+        text: [
+            `Hi ${name || 'Learner'},`,
+            'We received a request to change the email address associated with your Foundry LMS account.',
+            `Confirm this change by opening the link below within 15 minutes:`,
+            verifyUrl,
+            'If you did not request this change, you can safely ignore this email.',
+        ].join('\n'),
+        html: `
+            <h1>Confirm your new email address</h1>
+            <p>Hi ${safeName},</p>
+            <p>We received a request to change the email address associated with your Foundry LMS account.</p>
+            <p>Please click the link below, or paste it into your browser, to confirm your new email address:</p>
+            <p><a href="${safeVerifyUrl}">${safeVerifyUrl}</a></p>
+            <p>This verification link will expire in 15 minutes.</p>
+            <p>If you did not request this change, you can safely ignore this email.</p>
+        `,
+    };
+
+    try {
+        await transporter.sendMail(mailOptions);
+        logger.info('Email change verification dispatched via SMTP', { emailType: 'email_change' });
+        return { mocked: false };
+    } catch (error) {
+        logger.error('Failed to send email change verification email', {
+            emailType: 'email_change',
+            error: error.message,
+        });
+        throw new AppError('Email service temporarily unavailable', 503);
+    }
+};
+
+/**
+ * Sends a security notice to the previous email address after a verified email change completes,
+ * or logs a redacted mock dispatch strictly in development/test.
+ * @param {Object} params - Notice email payload.
+ * @param {string} params.oldEmail - Previous account email address.
+ * @param {string} params.newEmail - Newly verified email address.
+ * @param {string} params.name - Account holder display name.
+ * @returns {Promise<{ mocked: boolean }>}
+ * @throws {AppError} 503 when SMTP is unconfigured outside development/test or delivery fails.
+ */
+const sendEmailChangedNoticeEmail = async ({ oldEmail, newEmail, name }) => {
+    const { transporter } = resolveTransporterOrAllowMock('email_changed_notice');
+
+    if (!transporter) {
+        logger.info('MOCK EMAIL DISPATCHED (SMTP not configured; email change notice redacted)', {
+            emailType: 'email_changed_notice',
+        });
+        return { mocked: true };
+    }
+
+    const safeName = escapeHtml(name || 'Learner');
+    const safeNewEmail = escapeHtml(newEmail);
+
+    const mailOptions = {
+        from: process.env.SMTP_FROM || '"Foundry LMS" <noreply@example.com>',
+        to: oldEmail,
+        subject: 'Your Foundry LMS email address was changed',
+        text: [
+            `Hi ${name || 'Learner'},`,
+            `The email address on your Foundry LMS account was changed to ${newEmail}.`,
+            'If you did not make this change, please contact an administrator immediately.',
+        ].join('\n'),
+        html: `
+            <h1>Your email address was changed</h1>
+            <p>Hi ${safeName},</p>
+            <p>The email address on your Foundry LMS account was recently changed to <strong>${safeNewEmail}</strong>.</p>
+            <p>If you did not make this change, please contact an administrator immediately.</p>
+        `,
+    };
+
+    try {
+        await transporter.sendMail(mailOptions);
+        logger.info('Email changed notice dispatched via SMTP', { emailType: 'email_changed_notice' });
+        return { mocked: false };
+    } catch (error) {
+        logger.error('Failed to send email changed notice', {
+            emailType: 'email_changed_notice',
+            error: error.message,
+        });
+        throw new AppError('Email service temporarily unavailable', 503);
+    }
+};
+
 module.exports = {
     escapeHtml,
     sendPasswordResetEmail,
-    sendStaffOnboardingEmail
+    sendStaffOnboardingEmail,
+    sendEmailChangeVerificationEmail,
+    sendEmailChangedNoticeEmail,
 };

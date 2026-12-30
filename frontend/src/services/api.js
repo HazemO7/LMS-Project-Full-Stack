@@ -379,12 +379,32 @@ export const progressAPI = {
 };
 
 /**
- * Authenticated current-user profile endpoints.
+ * Authenticated current-user profile, verified email-change, and avatar endpoints.
  */
 export const usersAPI = {
   getMe: () => requestJson('/users/me', { headers: getHeaders() }, 'Failed to fetch user profile'),
   updateMe: (userData) =>
     requestJson('/users/me', jsonOptions('PATCH', userData), 'Failed to update profile'),
+  requestEmailChange: ({ newEmail, currentPassword }) =>
+    requestJson(
+      '/users/me/email-change',
+      jsonOptions('POST', { newEmail, currentPassword }),
+      'Failed to request email change'
+    ),
+  resendEmailChange: () =>
+    requestJson('/users/me/email-change/resend', jsonOptions('POST'), 'Failed to resend verification email'),
+  cancelEmailChange: () =>
+    requestJson('/users/me/email-change', jsonOptions('DELETE'), 'Failed to cancel pending email change'),
+  verifyEmailChange: (token) =>
+    requestJson(
+      `/users/verify-email/${encodeURIComponent(token)}`,
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' } },
+      'Email verification failed'
+    ),
+  uploadAvatar: (file, onProgress, options = {}) =>
+    uploadClient.upload({ mode: 'avatar', file, onProgress, options }),
+  deleteAvatar: () =>
+    requestJson('/users/me/avatar', jsonOptions('DELETE'), 'Failed to remove profile photo'),
 };
 
 /**

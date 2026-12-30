@@ -1,17 +1,28 @@
 /**
- * @file Authenticated user profile HTTP handlers (`GET /api/users/me`, `PATCH /api/users/me`)
- * plus a re-export of admin role updates.
+ * @file Authenticated user profile, verified email-change, and avatar HTTP handlers
+ * (`GET /api/users/me`, `PATCH /api/users/me`, `/api/users/me/email-change*`,
+ * `PUT /api/users/verify-email/:token`, `/api/users/me/avatar*`) plus admin role updates.
  */
 
 const User = require('../models/User');
 const bcrypt = require('bcrypt');
 const { validatePasswordPolicy, isPasswordOverByteLimit } = require('../utils/passwordUtils');
 const { USER_SAFE_PROJECTION, sanitizeUser } = require('../services/adminGovernanceHelper');
-const { buildTokenVersionFilter } = require('../services/authService');
+const { buildTokenVersionFilter, findUserByNormalizedEmail } = require('../services/authService');
+const { validateProfileFields, EMAIL_REGEX } = require('../validators/userValidator');
+const emailChangeService = require('../services/emailChangeService');
+const userAvatarService = require('../services/userAvatarService');
+const directUploadService = require('../services/directUploadService');
+const fileController = require('./fileController');
 const { updateUserRole } = require('./adminController');
 const logger = require('../utils/logger');
 
 const EMAIL_TAKEN_RESPONSE = { status: 400, body: { message: 'Account Already Exist' } };
+const INVALID_EMAIL_RESPONSE = { status: 400, body: { message: 'Please enter a valid email address.' } };
+const USE_VERIFIED_EMAIL_FLOW_RESPONSE = {
+    status: 400,
+    body: { message: 'Use the verified email change flow to update your email address.' },
+};
 const PASSWORD_MAX_BYTES_RESPONSE = {
     status: 400,
     body: { message: 'Password must not exceed 72 bytes.' },
@@ -56,30 +67,26 @@ const CONCURRENT_PASSWORD_RESPONSE = {
  */
 const getMe = async (req, res) => {
     try {
-        res.status(200).json({ status: "success", data: sanitizeUser(req.user) });
+        res.status(200).json({ status: 'success', data: sanitizeUser(req.user) });
     } catch (error) {
-        logger.error("Failed to fetch profile", { error: error.message, userId: req.user?._id, requestId: req.id });
-        res.status(500).json({ message: "Failed to load profile" });
+        logger.error('Failed to fetch profile', { error: error.message, userId: req.user?._id, requestId: req.id });
+        res.status(500).json({ message: 'Failed to load profile' });
     }
 };
 
-const resolveUpdatedEmail = async (rawEmail, currentUser) => {
+const checkEmailFieldOnPatchMe = async (rawEmail, currentUser) => {
     const normalizedEmail = String(rawEmail).trim().toLowerCase();
-    if (!normalizedEmail) return { error: PROFILE_FIELD_REQUIRED_RESPONSE };
-    if (normalizedEmail === currentUser.email) {
-        return { email: normalizedEmail };
-    }
-    const existing = await User.findOne({ email: normalizedEmail, _id: { $ne: currentUser._id } });
-    if (existing) {
-        return { error: EMAIL_TAKEN_RESPONSE };
-    }
-    return { email: normalizedEmail };
-};
+    if (!normalizedEmail) return PROFILE_FIELD_REQUIRED_RESPONSE;
+    if (!EMAIL_REGEX.test(normalizedEmail)) return INVALID_EMAIL_RESPONSE;
 
-const applyStaffFields = (body, currentUser, updateData) => {
-    if (currentUser.role === 'student') return;
-    if (body.specialty !== undefined) updateData.specialty = String(body.specialty).trim();
-    if (body.bio !== undefined) updateData.bio = String(body.bio).trim();
+    const existing = await findUserByNormalizedEmail(User, normalizedEmail);
+    if (existing && String(existing._id) !== String(currentUser._id)) {
+        return EMAIL_TAKEN_RESPONSE;
+    }
+    if (normalizedEmail !== currentUser.email.trim().toLowerCase()) {
+        return USE_VERIFIED_EMAIL_FLOW_RESPONSE;
+    }
+    return null;
 };
 
 const validatePasswordChangeInputs = (body) => {
@@ -134,24 +141,13 @@ const resolvePasswordUpdate = async (body, userId) => {
     return verifyAndBuildPasswordFields(userId, body.currentPassword, body.password);
 };
 
-const applyNameUpdate = (rawName, updateData) => {
-    if (rawName === undefined) return null;
-    const name = String(rawName).trim();
-    if (!name) return PROFILE_FIELD_REQUIRED_RESPONSE;
-    updateData.name = name;
-    return null;
-};
-
 const buildProfileUpdateData = async (body, currentUser) => {
-    const updateData = {};
-    const nameErr = applyNameUpdate(body.name, updateData);
-    if (nameErr) return { error: nameErr };
-    applyStaffFields(body, currentUser, updateData);
+    const fieldsResult = validateProfileFields(body);
+    if (fieldsResult.error) return fieldsResult;
 
     if (body.email !== undefined) {
-        const emailResult = await resolveUpdatedEmail(body.email, currentUser);
-        if (emailResult.error) return { error: emailResult.error };
-        updateData.email = emailResult.email;
+        const emailErr = await checkEmailFieldOnPatchMe(body.email, currentUser);
+        if (emailErr) return { error: emailErr };
     }
 
     const passwordResult = await resolvePasswordUpdate(body, currentUser._id);
@@ -159,7 +155,7 @@ const buildProfileUpdateData = async (body, currentUser) => {
 
     return {
         expectedTokenVersion: passwordResult.expectedTokenVersion,
-        updateData: { ...updateData, ...passwordResult.fields },
+        updateData: { ...fieldsResult.updateData, ...passwordResult.fields },
     };
 };
 
@@ -175,19 +171,18 @@ const buildProfileUpdateData = async (body, currentUser) => {
  */
 const persistProfileUpdate = (userId, updateData, expectedTokenVersion) => {
     if (expectedTokenVersion === undefined) {
-        return User.findByIdAndUpdate(userId, updateData, { returnDocument: "after" }).select(USER_SAFE_PROJECTION);
+        return User.findByIdAndUpdate(userId, { $set: updateData }, { returnDocument: 'after' }).select(USER_SAFE_PROJECTION);
     }
     return User.findOneAndUpdate(
         buildTokenVersionFilter(userId, expectedTokenVersion),
         { $set: updateData, $inc: { tokenVersion: 1 } },
-        { returnDocument: "after" }
+        { returnDocument: 'after' }
     ).select(USER_SAFE_PROJECTION);
 };
 
 /**
- * PATCH /api/users/me — updates name, email, staff bio/specialty, and optionally password.
- * Unlike `PUT /api/auth/change-password`, password changes here bump `tokenVersion` and
- * `passwordChangedAt` to revoke Bearer JWTs but do NOT call `clearMediaCookie` for `lms_media`.
+ * PATCH /api/users/me — updates name, specialty, bio, location, socialLinks, and optionally password.
+ * Direct email changes are rejected in favor of `/api/users/me/email-change`.
  *
  * @param {import("express").Request} req
  * @param {import("express").Response} res
@@ -205,11 +200,179 @@ const updateMe = async (req, res) => {
             return res.status(CONCURRENT_PASSWORD_RESPONSE.status).json(CONCURRENT_PASSWORD_RESPONSE.body);
         }
 
-        return res.status(200).json({ status: "success", data: sanitizeUser(updatedUser) });
+        return res.status(200).json({ status: 'success', data: sanitizeUser(updatedUser) });
     } catch (error) {
-        logger.error("Failed to update profile", { error: error.message, userId: req.user?._id, requestId: req.id });
-        return res.status(500).json({ message: "Failed to update profile" });
+        if (error?.code === 11000) {
+            return res.status(EMAIL_TAKEN_RESPONSE.status).json(EMAIL_TAKEN_RESPONSE.body);
+        }
+        logger.error('Failed to update profile', { error: error.message, userId: req.user?._id, requestId: req.id });
+        return res.status(500).json({ message: 'Failed to update profile' });
     }
 };
 
-module.exports = { getMe, updateMe, updateRole: updateUserRole };
+/**
+ * POST /api/users/me/email-change — requests a verified email address change.
+ */
+const requestEmailChange = async (req, res, next) => {
+    try {
+        const result = await emailChangeService.requestEmailChange({
+            userId: req.user._id,
+            newEmail: req.body.newEmail,
+            currentPassword: req.body.currentPassword,
+        });
+        if (result.error) {
+            return res.status(result.error.status).json(result.error.body);
+        }
+        return res.status(200).json({
+            status: 'success',
+            data: result.user,
+            emailDeliveryMocked: result.emailDeliveryMocked,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+/**
+ * POST /api/users/me/email-change/resend — resends the pending verification link (60s cooldown).
+ */
+const resendEmailChange = async (req, res, next) => {
+    try {
+        const result = await emailChangeService.resendEmailChange({ userId: req.user._id });
+        if (result.error) {
+            return res.status(result.error.status).json(result.error.body);
+        }
+        return res.status(200).json({
+            status: 'success',
+            data: result.user,
+            emailDeliveryMocked: result.emailDeliveryMocked,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+/**
+ * DELETE /api/users/me/email-change — cancels any pending email change request.
+ */
+const cancelEmailChange = async (req, res, next) => {
+    try {
+        const result = await emailChangeService.cancelEmailChange({ userId: req.user._id });
+        if (result.error) {
+            return res.status(result.error.status).json(result.error.body);
+        }
+        return res.status(200).json({ status: 'success', data: result.user });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+/**
+ * PUT /api/users/verify-email/:token — public endpoint confirming a pending email change token.
+ */
+const verifyEmailChange = async (req, res, next) => {
+    try {
+        const result = await emailChangeService.verifyEmailChangeToken({ rawToken: req.params.token });
+        if (result.error) {
+            return res.status(result.error.status).json(result.error.body);
+        }
+        return res.status(200).json({
+            status: 'success',
+            message: 'Email address updated successfully.',
+            email: result.email,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const persistMultipartAvatar = async (req, validated, storageKey) => {
+    const result = await userAvatarService.attachNewAvatar({
+        userId: req.user._id,
+        validated,
+        storageKey,
+        size: req.file.size,
+    });
+    return result;
+};
+
+/**
+ * POST /api/users/me/avatar — local multipart avatar upload reusing `fileController.handleSingleUpload`.
+ */
+const uploadAvatar = (req, res, next) =>
+    fileController.handleSingleUpload({
+        req,
+        res,
+        next,
+        persistFn: persistMultipartAvatar,
+        formatSuccessResponse: (result) => ({
+            status: 200,
+            body: { status: 'success', data: result.updatedUser },
+        }),
+    });
+
+/**
+ * POST /api/users/me/avatar/presign — mints a presigned S3 PUT URL for avatar upload.
+ */
+const presignAvatarUpload = async (req, res, next) => {
+    try {
+        const data = await directUploadService.createPresignedUpload({ req, mode: 'avatar' });
+        return res.status(200).json({ status: 'success', data });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const persistPresignedAvatar = async ({ req, size, validated, storageKey, ticketId, ticketExpiresAt }) => {
+    const result = await userAvatarService.attachNewAvatar({
+        userId: req.user._id,
+        validated,
+        storageKey,
+        size,
+        ticketId,
+        ticketExpiresAt,
+    });
+    return result.updatedUser;
+};
+
+/**
+ * POST /api/users/me/avatar/complete — validates and attaches a staged S3 avatar object.
+ */
+const completeAvatarUpload = async (req, res, next) => {
+    try {
+        const updatedUser = await directUploadService.completePresignedUpload({
+            req,
+            mode: 'avatar',
+            persistFn: persistPresignedAvatar,
+        });
+        return res.status(200).json({ status: 'success', data: updatedUser });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+/**
+ * DELETE /api/users/me/avatar — removes the authenticated user's profile photo.
+ */
+const deleteAvatar = async (req, res, next) => {
+    try {
+        const updatedUser = await userAvatarService.removeUserAvatar(req.user._id);
+        return res.status(200).json({ status: 'success', data: updatedUser });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+module.exports = {
+    getMe,
+    updateMe,
+    requestEmailChange,
+    resendEmailChange,
+    cancelEmailChange,
+    verifyEmailChange,
+    uploadAvatar,
+    presignAvatarUpload,
+    completeAvatarUpload,
+    deleteAvatar,
+    updateRole: updateUserRole,
+};

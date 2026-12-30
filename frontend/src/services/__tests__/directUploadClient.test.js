@@ -643,3 +643,38 @@ test('translateServerError localizes S3/upload messages and dynamic size limits 
     'الرفع المباشر إلى S3 مفعّل حالياً؛ يرجى إعادة المحاولة.'
   );
 });
+
+test('upload supports avatar mode in local multipart and direct S3 modes without courseId', async () => {
+  const localCtx = makeClient();
+  await localCtx.client.upload({
+    mode: 'avatar',
+    file: makeFile('png-bytes', 'avatar.png', 'image/png'),
+  });
+  assert.equal(localCtx.calls.multipart.length, 1);
+  assert.equal(localCtx.calls.multipart[0].url, '/api/users/me/avatar');
+
+  const s3Ctx = makeClient({
+    fetchFn: async (url) => {
+      if (url.endsWith('/files/config')) {
+        return jsonResponse(200, { status: 'success', data: { storageDriver: 's3', directUpload: true } });
+      }
+      if (url.endsWith('/users/me/avatar/presign')) {
+        return jsonResponse(200, makeS3Presign());
+      }
+      if (url.endsWith('/users/me/avatar/complete')) {
+        return jsonResponse(200, { status: 'success', data: { _id: 'u1', avatar: 'av1' } });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  const res = await s3Ctx.client.upload({
+    mode: 'avatar',
+    file: makeFile('png-bytes', 'avatar.png', 'image/png'),
+  });
+  assert.deepEqual(res, { status: 'success', data: { _id: 'u1', avatar: 'av1' } });
+  const presignCall = s3Ctx.calls.fetch.find((call) => call.url.endsWith('/users/me/avatar/presign'));
+  const parsedPresignBody = JSON.parse(presignCall.init.body);
+  assert.equal('courseId' in parsedPresignBody, false);
+  assert.equal(parsedPresignBody.originalName, 'avatar.png');
+});

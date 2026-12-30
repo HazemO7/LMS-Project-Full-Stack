@@ -29,6 +29,11 @@ export const UPLOAD_MODE_ENDPOINTS = {
     presignPath: '/files/submission-presign',
     completePath: '/files/submission-complete',
   },
+  avatar: {
+    localPath: '/users/me/avatar',
+    presignPath: '/users/me/avatar/presign',
+    completePath: '/users/me/avatar/complete',
+  },
 };
 
 const DRIVER_MISMATCH_EXACT = 'Direct S3 upload is not enabled on the current storage driver';
@@ -301,7 +306,7 @@ const executeJsonPost = async ({
 };
 
 const buildPresignBody = (file, courseId) => ({
-  courseId,
+  ...(courseId ? { courseId } : {}),
   originalName: normalizeUploadFilename(file.name),
   size: file.size,
   mimeType: file.type || '',
@@ -482,7 +487,8 @@ export const createUploadClient = ({
   const uploadViaLocalMultipart = ({ mode, file, courseId, onProgress, options, sessionScope }) => {
     const token = readSessionBoundToken(sessionScope);
     const { localPath } = UPLOAD_MODE_ENDPOINTS[mode];
-    const url = `${baseUrl}${localPath}?courseId=${encodeURIComponent(courseId)}`;
+    const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : '';
+    const url = `${baseUrl}${localPath}${query}`;
     return sendMultipart({ url, file, token, onProgress, options });
   };
 

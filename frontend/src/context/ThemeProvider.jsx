@@ -32,12 +32,19 @@ export const ThemeProvider = ({ children }) => {
     }
   }, [theme]);
 
+  const setThemePreference = useCallback((nextTheme) => {
+    if (nextTheme !== 'light' && nextTheme !== 'dark') return;
+    setTheme(nextTheme);
+  }, []);
+
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, isDark: theme === 'dark', toggleTheme }}>
+    <ThemeContext.Provider
+      value={{ theme, isDark: theme === 'dark', setTheme: setThemePreference, toggleTheme }}
+    >
       {children}
     </ThemeContext.Provider>
   );

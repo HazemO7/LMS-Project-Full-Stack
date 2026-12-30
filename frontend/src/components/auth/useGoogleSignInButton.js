@@ -27,7 +27,7 @@ const createCredentialForwarder = (disabledRef, onCredentialRef) => (credential)
 };
 
 const useMeasuredButtonWidth = (containerRef, active) => {
-  const [measuredWidth, setMeasuredWidth] = useState(320);
+  const [measuredWidth, setMeasuredWidth] = useState(240);
 
   useEffect(() => {
     const node = containerRef.current;

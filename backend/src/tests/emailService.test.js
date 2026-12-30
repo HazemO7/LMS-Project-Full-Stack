@@ -12,6 +12,8 @@ const logger = require('../utils/logger');
 const {
     sendPasswordResetEmail,
     sendStaffOnboardingEmail,
+    sendEmailChangeVerificationEmail,
+    sendEmailChangedNoticeEmail,
 } = require('../services/emailService');
 
 const ENV_KEYS = [
@@ -208,6 +210,46 @@ describe('emailService fail-closed SMTP & redacted logging (F-02)', () => {
             SERVICE_UNAVAILABLE_ERROR
         );
         expectNoLeakedSecrets(logSpies);
+    });
+
+    it('handles email-change verification and notice emails in mock, SMTP, and error modes', async () => {
+        const verifyUrl = `https://lms.example.com/verify-email/${SAMPLE_TOKEN}`;
+        process.env.NODE_ENV = 'test';
+
+        await expect(
+            sendEmailChangeVerificationEmail({ email: 'new@example.com', name: 'Learner', verifyUrl })
+        ).resolves.toEqual({ mocked: true });
+        await expect(
+            sendEmailChangedNoticeEmail({ oldEmail: 'old@example.com', newEmail: 'new@example.com', name: 'Learner' })
+        ).resolves.toEqual({ mocked: true });
+        expectNoLeakedSecrets(logSpies, [verifyUrl]);
+
+        process.env.NODE_ENV = 'production';
+        setValidSmtpEnv('587');
+        const sendMail = jest.fn().mockResolvedValue({ messageId: 'msg-email-change' });
+        transportSpy.mockReturnValue({ sendMail });
+
+        await expect(
+            sendEmailChangeVerificationEmail({ email: 'new@example.com', name: '<b>Learner</b>', verifyUrl })
+        ).resolves.toEqual({ mocked: false });
+        await expect(
+            sendEmailChangedNoticeEmail({ oldEmail: 'old@example.com', newEmail: 'new@example.com', name: '<b>Learner</b>' })
+        ).resolves.toEqual({ mocked: false });
+        expect(sendMail.mock.calls[0][0].html).toContain('&lt;b&gt;Learner&lt;/b&gt;');
+        expect(sendMail.mock.calls[0][0].html).toContain(SAMPLE_TOKEN);
+        expect(sendMail.mock.calls[1][0].html).toContain('new@example.com');
+        expectNoLeakedSecrets(logSpies, [verifyUrl]);
+
+        transportSpy.mockReturnValue({
+            sendMail: jest.fn().mockRejectedValue(new Error('SMTP down')),
+        });
+        await expect(
+            sendEmailChangeVerificationEmail({ email: 'new@example.com', name: '', verifyUrl })
+        ).rejects.toMatchObject(SERVICE_UNAVAILABLE_ERROR);
+        await expect(
+            sendEmailChangedNoticeEmail({ oldEmail: 'old@example.com', newEmail: 'new@example.com', name: '' })
+        ).rejects.toMatchObject(SERVICE_UNAVAILABLE_ERROR);
+        expectNoLeakedSecrets(logSpies, [verifyUrl]);
     });
 });
 

@@ -14,7 +14,10 @@ const fileAssetSchema = new mongoose.Schema(
         course: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Course",
-            required: true,
+            required: function () {
+                return this.visibility !== "avatar";
+            },
+            default: null,
             index: true,
         },
         lesson: {
@@ -47,7 +50,7 @@ const fileAssetSchema = new mongoose.Schema(
         },
         visibility: {
             type: String,
-            enum: ["public", "enrolled", "submission"],
+            enum: ["public", "enrolled", "submission", "avatar"],
             default: "enrolled",
         },
         kind: {

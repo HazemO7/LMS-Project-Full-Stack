@@ -12,6 +12,7 @@ export const routeImporters = {
   register: () => import('../pages/Register'),
   forgotPassword: () => import('../pages/ForgotPassword'),
   resetPassword: () => import('../pages/ResetPassword'),
+  verifyEmail: () => import('../pages/VerifyEmail'),
   courseDetails: () => import('../pages/CourseDetails'),
   createCourse: () => import('../pages/CreateCourse'),
   profile: () => import('../pages/Profile'),
@@ -26,6 +27,7 @@ export const lazyRouteLoaders = {
   Register: loadNamedExport(routeImporters.register, 'Register'),
   ForgotPassword: loadNamedExport(routeImporters.forgotPassword, 'ForgotPassword'),
   ResetPassword: loadNamedExport(routeImporters.resetPassword, 'ResetPassword'),
+  VerifyEmail: loadNamedExport(routeImporters.verifyEmail, 'VerifyEmail'),
   CourseDetails: loadNamedExport(routeImporters.courseDetails, 'CourseDetails'),
   CreateCourse: loadNamedExport(routeImporters.createCourse, 'CreateCourse'),
   Profile: loadNamedExport(routeImporters.profile, 'Profile'),
@@ -47,6 +49,7 @@ const STATIC_ROUTE_KEYS = {
 
 const DYNAMIC_ROUTE_PREFIXES = [
   { prefix: '/reset-password/', key: 'resetPassword' },
+  { prefix: '/verify-email/', key: 'verifyEmail' },
   { prefix: '/course/', key: 'courseDetails' },
 ];
 

@@ -210,6 +210,18 @@ export const AuthProvider = ({ children }) => {
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
+  const applyCurrentUser = useCallback((nextUser) => {
+    setCurrentUser((prev) => {
+      if (typeof nextUser === 'function') return nextUser(prev);
+      if (!tokenRef.current) return null;
+      if (!prev || !nextUser) return nextUser;
+      const prevId = prev._id || prev.id;
+      const nextId = nextUser._id || nextUser.id;
+      if (prevId && nextId && String(prevId) !== String(nextId)) return prev;
+      return nextUser;
+    });
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -219,7 +231,7 @@ export const AuthProvider = ({ children }) => {
         loginUser,
         logoutUser,
         refreshUser,
-        setCurrentUser,
+        setCurrentUser: applyCurrentUser,
       }}
     >
       {children}

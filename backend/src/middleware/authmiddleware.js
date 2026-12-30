@@ -20,7 +20,7 @@ const isAdminRole = (role) => {
     return role === "super_admin";
 };
 
-const USER_SAFE_PROJECTION = "-password -googleId -resetPasswordToken -resetPasswordExpire -resetPasswordTokenCreatedAt";
+const USER_SAFE_PROJECTION = "-password -googleId -resetPasswordToken -resetPasswordExpire -resetPasswordTokenCreatedAt -pendingEmailToken";
 
 // Routes permitted while mustChangePassword is true so users can inspect profile, rotate password, or log out.
 const PASSWORD_ROTATION_ALLOWLIST = new Set([
