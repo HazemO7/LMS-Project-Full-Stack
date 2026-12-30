@@ -21,7 +21,7 @@ const GoogleButtonSlot = ({ scriptReady, buttonHostRef }) => {
       <div className="h-[40px] w-full max-w-[400px] animate-pulse rounded-sm border border-mountain bg-recessed" />
     );
   }
-  return <div ref={buttonHostRef} className="flex w-full justify-center" />;
+  return <div ref={buttonHostRef} className="flex w-full min-w-0 max-w-full justify-center overflow-hidden" />;
 };
 
 /**
@@ -64,12 +64,12 @@ export const GoogleSignInButton = ({
   const disabledClass = disabled ? 'pointer-events-none opacity-60' : '';
 
   return (
-    <div ref={containerRef} className="w-full">
+    <div ref={containerRef} className="w-full min-w-0 max-w-full overflow-hidden">
       <div
         inert={disabled}
         aria-busy={busy}
         aria-disabled={disabled}
-        className={`flex min-h-[44px] w-full items-center justify-center transition-opacity ${disabledClass}`}
+        className={`flex min-h-[44px] w-full min-w-0 max-w-full items-center justify-center overflow-hidden transition-opacity ${disabledClass}`}
       >
         <GoogleButtonSlot scriptReady={scriptReady} buttonHostRef={buttonHostRef} />
       </div>

@@ -51,6 +51,7 @@ const useChangeEmailForm = ({ onOpenChange, onRequested }) => {
   });
 
   const closeDialog = (nextOpen) => {
+    if (!nextOpen && submitting) return;
     if (!nextOpen) {
       reset({ newEmail: '', currentPassword: '' });
       setDialogError('');
@@ -110,7 +111,11 @@ export const ChangeEmailDialog = ({ open, onOpenChange, currentEmail, onRequeste
 
   return (
     <Dialog open={open} onOpenChange={closeDialog}>
-      <DialogContent closeLabel={t('common.close')} className="flex max-h-[calc(100vh-2rem)] flex-col">
+      <DialogContent
+        showClose={!submitting}
+        closeLabel={t('common.close')}
+        className="flex max-h-[calc(100vh-2rem)] flex-col"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle>{t('profile.changeEmailDialogTitle')}</DialogTitle>
           <DialogDescription>{t('profile.changeEmailDialogBody')}</DialogDescription>

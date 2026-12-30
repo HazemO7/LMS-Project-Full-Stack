@@ -2,7 +2,7 @@
  * @file Appearance (Light/Dark) and Language/Direction (Arabic RTL / English LTR) preference cards.
  */
 import React from 'react';
-import { Globe, Moon, Sun } from '@phosphor-icons/react';
+import { Moon, Sun } from '@phosphor-icons/react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
 import { runSheetTransition } from '@/components/navbarHelpers';
@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils';
 const PreferenceOptionCard = ({ active, title, description, icon, onSelect, activeLabel }) => (
   <button
     type="button"
-    aria-pressed={active}
+    role="radio"
+    aria-checked={active}
     onClick={onSelect}
     className={cn(
       'flex min-h-24 w-full cursor-pointer flex-col items-start justify-between gap-3 rounded-sm border p-4 text-start transition-colors',
@@ -71,7 +72,11 @@ export const ProfilePreferencesSection = () => {
         </h2>
         <p className="mt-1 text-xs text-ink-secondary">{t('profile.appearanceSubtitle')}</p>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <div
+          role="radiogroup"
+          aria-labelledby="profile-appearance-heading"
+          className="mt-5 grid gap-4 sm:grid-cols-2"
+        >
           <PreferenceOptionCard
             active={theme === 'light'}
             title={t('profile.themeLightTitle')}
@@ -100,12 +105,16 @@ export const ProfilePreferencesSection = () => {
         </h2>
         <p className="mt-1 text-xs text-ink-secondary">{t('profile.languageSubtitle')}</p>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <div
+          role="radiogroup"
+          aria-labelledby="profile-language-heading"
+          className="mt-5 grid gap-4 sm:grid-cols-2"
+        >
           <PreferenceOptionCard
             active={lang === 'ar'}
             title={t('profile.langArabicTitle')}
             description={t('profile.langArabicDesc')}
-            icon={<Globe size={18} weight="duotone" aria-hidden="true" />}
+            icon={<span aria-hidden="true" className="font-display text-sm font-bold leading-none">ع</span>}
             activeLabel={t('profile.activeBadge')}
             onSelect={() => selectLang('ar')}
           />
@@ -113,7 +122,7 @@ export const ProfilePreferencesSection = () => {
             active={lang === 'en'}
             title={t('profile.langEnglishTitle')}
             description={t('profile.langEnglishDesc')}
-            icon={<Globe size={18} weight="duotone" aria-hidden="true" />}
+            icon={<span aria-hidden="true" className="font-mono text-xs font-bold leading-none">EN</span>}
             activeLabel={t('profile.activeBadge')}
             onSelect={() => selectLang('en')}
           />

@@ -79,13 +79,13 @@ const ProfileIdentitySummary = ({ currentUser, memberSince, t }) => {
   const { name, email, avatar } = currentUser || {};
   return (
     <div className="flex min-w-0 items-center gap-4">
-      <UserAvatar name={name} avatar={avatar} size="lg" />
+      <UserAvatar name={name} avatar={avatar} size="lg" decorative />
       <div className="min-w-0">
         <h1 dir="auto" className="truncate font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           {name || t('profile.title')}
         </h1>
-        <p dir="ltr" className="mt-0.5 truncate font-mono text-xs text-ink-secondary text-start sm:text-sm">
-          {email || t('profile.subtitle')}
+        <p className="mt-0.5 truncate font-mono text-xs text-ink-secondary text-start sm:text-sm">
+          {email ? <bdi dir="ltr">{email}</bdi> : t('profile.subtitle')}
         </p>
         {memberSince && (
           <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-ink-muted">

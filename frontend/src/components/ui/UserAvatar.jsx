@@ -28,10 +28,11 @@ const normalizeAvatarId = (avatar) => {
  * @param {string} [props.name] - User display name used for alt text and initials fallback.
  * @param {string|object|null} [props.avatar] - FileAsset ID or object for the profile photo.
  * @param {'sm'|'md'|'lg'|'xl'} [props.size='sm'] - Visual avatar size preset.
+ * @param {boolean} [props.decorative=false] - Hides image from screen readers when adjacent to visible name text.
  * @param {string} [props.className] - Extra classes merged into the outer avatar frame.
  * @returns {React.ReactElement}
  */
-export function UserAvatar({ name = '', avatar = null, size = 'sm', className }) {
+export function UserAvatar({ name = '', avatar = null, size = 'sm', decorative = false, className }) {
   const [failedAvatarId, setFailedAvatarId] = useState('');
   const preset = AVATAR_SIZE_CLASSES[size] || AVATAR_SIZE_CLASSES.sm;
   const avatarId = normalizeAvatarId(avatar);
@@ -41,7 +42,8 @@ export function UserAvatar({ name = '', avatar = null, size = 'sm', className })
     return (
       <img
         src={avatarUrl}
-        alt={name || ''}
+        alt={decorative ? '' : name || ''}
+        aria-hidden={decorative || undefined}
         loading="lazy"
         decoding="async"
         onError={() => setFailedAvatarId(avatarId)}

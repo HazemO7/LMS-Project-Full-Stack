@@ -12,6 +12,7 @@ import {
   Globe,
   LinkedinLogo,
   MapPin,
+  WarningCircle,
 } from '@phosphor-icons/react';
 import { usersAPI } from '@/services/api';
 import { useLanguage } from '@/context/LanguageContext';
@@ -103,9 +104,9 @@ const FieldError = ({ id, error }) => {
 const EmailSummaryRow = ({ currentUser, mustRotatePw, onSwitchToSecurity, t }) => {
   const hasPending = Boolean(currentUser?.pendingEmail);
   return (
-    <div className="rounded-sm border border-mountain bg-recessed/50 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+    <div className="min-w-0 rounded-sm border border-mountain bg-recessed/50 p-4">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 max-w-full flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
               <EnvelopeSimple size={15} weight="duotone" aria-hidden="true" className="text-cobalt-ink" />
@@ -115,8 +116,8 @@ const EmailSummaryRow = ({ currentUser, mustRotatePw, onSwitchToSecurity, t }) =
               {hasPending ? t('profile.pendingEmailBadge') : t('profile.verifiedBadge')}
             </Badge>
           </div>
-          <p dir="ltr" className="mt-1.5 truncate font-mono text-sm font-medium text-ink text-start">
-            {currentUser?.email || '—'}
+          <p className="mt-1.5 truncate font-mono text-sm font-medium text-ink text-start">
+            <bdi dir="ltr">{currentUser?.email || '—'}</bdi>
           </p>
           <p className="mt-1 text-xs text-ink-muted">{t('profile.emailReadOnlyNote')}</p>
         </div>
@@ -183,7 +184,7 @@ const SocialLinksFields = ({ register, errors, t }) => {
               placeholder={placeholder}
               aria-invalid={Boolean(errors[name])}
               aria-describedby={errors[name] ? `${id}-error` : undefined}
-              className="text-start"
+              className="text-start rtl:placeholder:text-right"
               {...register(name, {
                 validate: (val) => validateOptionalUrl(val, t),
               })}
@@ -206,6 +207,7 @@ const SocialLinksFields = ({ register, errors, t }) => {
  * @param {() => Promise<object|null>} props.refreshUser - Fallback AuthContext refresh callback.
  * @param {(user: object) => void} [props.setCurrentUser] - Updates AuthContext user directly.
  * @param {() => void} [props.onSwitchToSecurity] - Switches Profile tabs to Security & Email.
+ * @param {(dirty: boolean) => void} [props.onDirtyChange] - Notifies parent tab container of unsaved edits.
  * @returns {React.ReactElement}
  */
 export const ProfileIdentitySection = ({
@@ -214,6 +216,7 @@ export const ProfileIdentitySection = ({
   refreshUser,
   setCurrentUser,
   onSwitchToSecurity,
+  onDirtyChange,
 }) => {
   const { t, tServer } = useLanguage();
   const { addToast } = useToast();
@@ -242,6 +245,12 @@ export const ProfileIdentitySection = ({
     const { id: _ignored, ...defaults } = JSON.parse(identitySnapshot);
     reset(defaults);
   }, [identitySnapshot, reset]);
+
+  useEffect(() => {
+    if (typeof onDirtyChange !== 'function') return undefined;
+    onDirtyChange(isDirty);
+    return () => onDirtyChange(false);
+  }, [isDirty, onDirtyChange]);
 
   const watchedName = watch('name', '');
   const watchedSpecialty = watch('specialty', '');
@@ -289,7 +298,7 @@ export const ProfileIdentitySection = ({
   return (
     <section
       aria-labelledby="profile-identity-heading"
-      className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-8"
+      className="min-w-0 rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-8"
     >
       <h2 id="profile-identity-heading" className="font-display text-lg font-semibold text-ink">
         {t('profile.detailsTitle')}
@@ -311,8 +320,8 @@ export const ProfileIdentitySection = ({
         <FormErrorSummary errors={errors} submitCount={submitCount} fieldMap={IDENTITY_FIELD_MAP} />
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-5">
-        <fieldset disabled={disabled} className="space-y-4 disabled:opacity-60">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-5 min-w-0">
+        <fieldset disabled={disabled} className="min-w-0 space-y-4 disabled:opacity-60">
           <EmailSummaryRow
             currentUser={currentUser}
             mustRotatePw={mustRotatePw}
@@ -423,8 +432,15 @@ export const ProfileIdentitySection = ({
           <SocialLinksFields register={register} errors={errors} t={t} />
 
           <div className="flex flex-col-reverse gap-3 border-t border-mountain pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs font-medium text-warning">
-              {isDirty ? t('profile.unsavedChanges') : '\u00A0'}
+            <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning">
+              {isDirty ? (
+                <>
+                  <WarningCircle size={15} weight="fill" aria-hidden="true" className="shrink-0" />
+                  <span>{t('profile.unsavedChanges')}</span>
+                </>
+              ) : (
+                '\u00A0'
+              )}
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button

@@ -3,7 +3,7 @@
  * Protected for any authenticated user and exempt from forced password rotation redirects.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ChartLineUp,
@@ -29,12 +29,28 @@ import { ProfileActivitySection } from '@/components/profile/ProfileActivitySect
 
 const VALID_TABS = new Set(['profile', 'security', 'preferences', 'activity']);
 
-const ProfileTabsContent = ({ currentUser, refreshUser, setCurrentUser, logoutUser, onSwitchTab, t }) => (
+const ProfileTabsContent = ({
+  activeTab,
+  currentUser,
+  identityDirty,
+  onIdentityDirtyChange,
+  refreshUser,
+  setCurrentUser,
+  logoutUser,
+  onSwitchTab,
+  t,
+}) => (
   <>
-    <TabsList aria-label={t('profile.tabsAria')} className="mb-6 flex w-full justify-start overflow-x-auto sm:w-auto">
+    <TabsList aria-label={t('profile.tabsAria')} className="mb-6 grid w-full grid-cols-2 gap-1 sm:inline-flex sm:w-auto sm:flex-nowrap">
       <TabsTrigger value="profile">
         <UserCircle size={16} weight="duotone" aria-hidden="true" />
-        {t('profile.tabProfile')}
+        <span>{t('profile.tabProfile')}</span>
+        {identityDirty && activeTab !== 'profile' && (
+          <>
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-warning" />
+            <span className="sr-only">{t('profile.unsavedTabIndicator')}</span>
+          </>
+        )}
       </TabsTrigger>
       <TabsTrigger value="security">
         <ShieldCheck size={16} weight="duotone" aria-hidden="true" />
@@ -50,8 +66,8 @@ const ProfileTabsContent = ({ currentUser, refreshUser, setCurrentUser, logoutUs
       </TabsTrigger>
     </TabsList>
 
-    <TabsContent value="profile" className="mt-0">
-      <div className="grid gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+    <TabsContent value="profile" forceMount className="mt-0 data-[state=inactive]:hidden">
+      <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
         <ProfileAvatarSection currentUser={currentUser} mustRotatePw={false} refreshUser={refreshUser} setCurrentUser={setCurrentUser} />
         <ProfileIdentitySection
           currentUser={currentUser}
@@ -59,12 +75,13 @@ const ProfileTabsContent = ({ currentUser, refreshUser, setCurrentUser, logoutUs
           refreshUser={refreshUser}
           setCurrentUser={setCurrentUser}
           onSwitchToSecurity={() => onSwitchTab('security')}
+          onDirtyChange={onIdentityDirtyChange}
         />
       </div>
     </TabsContent>
 
     <TabsContent value="security" className="mt-0">
-      <div className="grid gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+      <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
         <ProfileEmailSection currentUser={currentUser} mustRotatePw={false} refreshUser={refreshUser} setCurrentUser={setCurrentUser} />
         <ProfilePasswordSection currentUser={currentUser} logoutUser={logoutUser} mustRotatePw={false} />
         <ProfileConnectedAccountsSection currentUser={currentUser} mustRotatePw={false} refreshUser={refreshUser} setCurrentUser={setCurrentUser} />
@@ -102,6 +119,7 @@ export const Profile = () => {
   const { currentUser, userLoading, refreshUser, setCurrentUser, logoutUser } = useAuth();
   const { lang, t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [identityDirty, setIdentityDirty] = useState(false);
 
   if (userLoading && !currentUser) {
     return <ProfileLoadingSkeleton label={t('common.loading')} />;
@@ -126,7 +144,10 @@ export const Profile = () => {
         ) : (
           <Tabs value={activeTab} onValueChange={handleTabChange}>
             <ProfileTabsContent
+              activeTab={activeTab}
               currentUser={currentUser}
+              identityDirty={identityDirty}
+              onIdentityDirtyChange={setIdentityDirty}
               refreshUser={refreshUser}
               setCurrentUser={setCurrentUser}
               logoutUser={logoutUser}

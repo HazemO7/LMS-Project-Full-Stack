@@ -49,7 +49,7 @@ DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogHeader = ({ className, ...props }) => (
   <div
-    className={cn('flex flex-col space-y-1.5 border-b border-mountain bg-recessed/60 px-4 py-3.5 text-start sm:px-6 sm:py-4', className)}
+    className={cn('flex flex-col space-y-1.5 border-b border-mountain bg-recessed/60 py-3.5 ps-4 pe-12 text-start sm:py-4 sm:ps-6 sm:pe-14', className)}
     {...props}
   />
 );

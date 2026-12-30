@@ -779,6 +779,16 @@ export const TRANSLATIONS = {
       'Progress could not be loaded for one or more courses. Totals reflect available courses only.',
     'profile.lessonsCompletedLabel': '{{done}} of {{total}} lessons completed',
     'profile.learnersCountLabel': '{{count}} learners',
+    'profile.unsavedTabIndicator': 'Unsaved profile changes',
+    'profile.avatarRemoveDialogTitle': 'Remove profile photo?',
+    'profile.avatarRemoveDialogBody':
+      'Your custom photo will be deleted and replaced with your initials avatar.',
+    'profile.avatarRemoveConfirmBtn': 'Remove photo',
+    'profile.resendCooldownBtn': 'Resend in {{seconds}}s',
+    'profile.cancelEmailDialogTitle': 'Cancel pending email change?',
+    'profile.cancelEmailDialogBody':
+      'The verification link sent to your new email address will stop working immediately.',
+    'profile.cancelEmailConfirmBtn': 'Cancel email change',
 
     // Verify Email
     'verifyEmail.title': 'Confirm email change',
@@ -2137,6 +2147,16 @@ export const TRANSLATIONS = {
       'تعذّر تحميل التقدّم لدورة واحدة أو أكثر. تعكس الإحصاءات الدورات المتاحة فقط.',
     'profile.lessonsCompletedLabel': 'اكتمل {{done}} من أصل {{total}} درس',
     'profile.learnersCountLabel': '{{count}} متعلم',
+    'profile.unsavedTabIndicator': 'تغييرات غير محفوظة في الملف الشخصي',
+    'profile.avatarRemoveDialogTitle': 'إزالة الصورة الشخصية؟',
+    'profile.avatarRemoveDialogBody':
+      'سيتم حذف صورتك المخصّصة واستبدالها بأحرف اسمك الأولى.',
+    'profile.avatarRemoveConfirmBtn': 'تأكيد الإزالة',
+    'profile.resendCooldownBtn': 'إعادة الإرسال خلال {{seconds}} ث',
+    'profile.cancelEmailDialogTitle': 'إلغاء طلب تغيير البريد الإلكتروني؟',
+    'profile.cancelEmailDialogBody':
+      'سيتوقف رابط التحقق المُرسل إلى بريدك الإلكتروني الجديد عن العمل فوراً.',
+    'profile.cancelEmailConfirmBtn': 'تأكيد الإلغاء',
 
     // Verify Email
     'verifyEmail.title': 'تأكيد تغيير البريد الإلكتروني',

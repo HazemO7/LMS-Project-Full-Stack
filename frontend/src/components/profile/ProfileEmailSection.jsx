@@ -2,16 +2,55 @@
  * @file Dedicated account email verification section with Change Email modal,
  * Google-link guard, pending status banner, resend cooldown, and cancel control.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowClockwise, EnvelopeSimple, X } from '@phosphor-icons/react';
 import { usersAPI } from '@/services/api';
 import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/context/ToastContext';
 import { AlertBanner } from '@/components/ui/AlertBanner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ChangeEmailDialog } from './ChangeEmailDialog';
 import { applyUserSync, isSameSession, runSessionMutation } from './profileSession';
+
+const RESEND_COOLDOWN_MS = 60 * 1000;
+
+const calcCooldownSeconds = (requestedAt, nowMs) => {
+  if (!requestedAt) return 0;
+  const endMs = new Date(requestedAt).getTime() + RESEND_COOLDOWN_MS;
+  if (Number.isNaN(endMs) || endMs <= nowMs) return 0;
+  return Math.min(60, Math.ceil((endMs - nowMs) / 1000));
+};
+
+const useResendCooldown = (requestedAt) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const remaining = calcCooldownSeconds(requestedAt, nowMs);
+
+  useEffect(() => {
+    if (!requestedAt) return undefined;
+    const endMs = new Date(requestedAt).getTime() + RESEND_COOLDOWN_MS;
+    if (Number.isNaN(endMs) || endMs <= Date.now()) return undefined;
+    const id = setInterval(() => {
+      const next = Date.now();
+      setNowMs(next);
+      if (next >= endMs) clearInterval(id);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [requestedAt]);
+
+  return remaining;
+};
 
 const canRequestEmailChange = (mustRotatePw, hasGoogleLinked, isPasswordless) => {
   if (mustRotatePw || hasGoogleLinked) return false;
@@ -28,7 +67,51 @@ const formatExpiryTime = (rawDate, lang) => {
   }).format(date);
 };
 
-const PendingEmailBanner = ({ pendingEmail, pendingExpire, busyMode, disabled, lang, onResend, onCancel, t }) => {
+const CancelEmailChangeDialog = ({ disabled, cancelling, onConfirm, t }) => (
+  <AlertDialog>
+    <AlertDialogTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={disabled}
+        className="text-danger hover:bg-danger-bg hover:text-danger"
+      >
+        <X size={14} weight="bold" aria-hidden="true" />
+        {cancelling ? t('profile.cancellingEmailChange') : t('profile.cancelEmailChangeBtn')}
+      </Button>
+    </AlertDialogTrigger>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{t('profile.cancelEmailDialogTitle')}</AlertDialogTitle>
+        <AlertDialogDescription>{t('profile.cancelEmailDialogBody')}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+        <AlertDialogAction onClick={onConfirm}>{t('profile.cancelEmailConfirmBtn')}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+);
+
+const getResendLabel = (busyMode, cooldownSeconds, t) => {
+  if (busyMode === 'resending') return t('profile.resendingVerification');
+  if (cooldownSeconds > 0) return t('profile.resendCooldownBtn', { seconds: cooldownSeconds });
+  return t('profile.resendVerificationBtn');
+};
+
+const PendingEmailBanner = ({
+  pendingEmail,
+  pendingExpire,
+  requestedAt,
+  busyMode,
+  disabled,
+  lang,
+  onResend,
+  onCancel,
+  t,
+}) => {
+  const cooldownSeconds = useResendCooldown(requestedAt);
   const locked = disabled || busyMode !== 'idle';
   return (
     <AlertBanner variant="warning" className="mt-4">
@@ -40,21 +123,23 @@ const PendingEmailBanner = ({ pendingEmail, pendingExpire, busyMode, disabled, l
         })}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={locked} onClick={onResend} className="bg-surface">
-          <ArrowClockwise size={14} weight="bold" aria-hidden="true" />
-          {busyMode === 'resending' ? t('profile.resendingVerification') : t('profile.resendVerificationBtn')}
-        </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
-          disabled={locked}
-          onClick={onCancel}
-          className="text-danger hover:bg-danger-bg hover:text-danger"
+          disabled={locked || cooldownSeconds > 0}
+          onClick={onResend}
+          className="bg-surface"
         >
-          <X size={14} weight="bold" aria-hidden="true" />
-          {busyMode === 'cancelling' ? t('profile.cancellingEmailChange') : t('profile.cancelEmailChangeBtn')}
+          <ArrowClockwise size={14} weight="bold" aria-hidden="true" />
+          {getResendLabel(busyMode, cooldownSeconds, t)}
         </Button>
+        <CancelEmailChangeDialog
+          disabled={locked}
+          cancelling={busyMode === 'cancelling'}
+          onConfirm={onCancel}
+          t={t}
+        />
       </div>
     </AlertBanner>
   );
@@ -68,8 +153,8 @@ const CurrentEmailCard = ({ email, canOpenDialog, onOpenDialog, t }) => (
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-ink-secondary">{t('profile.currentEmailLabel')}</p>
-        <p dir="ltr" className="mt-0.5 truncate font-mono text-sm font-semibold text-ink text-start">
-          {email || '—'}
+        <p className="mt-0.5 break-all font-mono text-sm font-semibold text-ink text-start">
+          <bdi dir="ltr">{email || '—'}</bdi>
         </p>
       </div>
     </div>
@@ -141,7 +226,14 @@ export const ProfileEmailSection = ({ currentUser, mustRotatePw = false, refresh
   const [dialogOpen, setDialogOpen] = useState(false);
   const actions = useEmailChangeActions({ setCurrentUser, refreshUser, t, addToast });
 
-  const { email = '', hasGoogleLinked, hasPassword, pendingEmail, pendingEmailExpire } = currentUser || {};
+  const {
+    email = '',
+    hasGoogleLinked,
+    hasPassword,
+    pendingEmail,
+    pendingEmailExpire,
+    pendingEmailRequestedAt,
+  } = currentUser || {};
   const googleLinked = Boolean(hasGoogleLinked);
   const isPasswordless = hasPassword === false;
   const hasPending = Boolean(pendingEmail);
@@ -149,7 +241,7 @@ export const ProfileEmailSection = ({ currentUser, mustRotatePw = false, refresh
   return (
     <section
       aria-labelledby="profile-email-heading"
-      className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6"
+      className="min-w-0 rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -185,6 +277,7 @@ export const ProfileEmailSection = ({ currentUser, mustRotatePw = false, refresh
         <PendingEmailBanner
           pendingEmail={pendingEmail}
           pendingExpire={pendingEmailExpire}
+          requestedAt={pendingEmailRequestedAt}
           busyMode={actions.busyMode}
           disabled={mustRotatePw}
           lang={lang}

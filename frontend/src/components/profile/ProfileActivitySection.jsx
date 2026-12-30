@@ -33,8 +33,13 @@ const StatCard = ({ label, value, icon }) => (
   </div>
 );
 
-const ActivitySkeleton = () => (
-  <div className="space-y-6 rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7">
+const ActivitySkeleton = ({ label }) => (
+  <div
+    role="status"
+    aria-busy="true"
+    aria-label={label}
+    className="space-y-6 rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7"
+  >
     <div className="space-y-2">
       <Skeleton className="h-5 w-44" />
       <Skeleton className="h-3.5 w-72 max-w-full" />
@@ -51,14 +56,18 @@ const ActivitySkeleton = () => (
   </div>
 );
 
-const ActivityErrorCard = ({ error, tServer }) => (
+const ActivityErrorCard = ({ error, onRetry, t, tServer }) => (
   <section className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7">
     <AlertBanner variant="error">{tServer(error)}</AlertBanner>
+    <Button type="button" variant="outline" size="sm" onClick={onRetry} className="mt-4">
+      {t('common.retry')}
+    </Button>
   </section>
 );
 
 const useAsyncActivity = (loader, fallbackError) => {
   const [state, setState] = useState({ loading: true, error: '', data: null });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -74,9 +83,14 @@ const useAsyncActivity = (loader, fallbackError) => {
     return () => {
       active = false;
     };
-  }, [loader, fallbackError]);
+  }, [loader, fallbackError, attempt]);
 
-  return state;
+  const retry = () => {
+    setState({ loading: true, error: '', data: null });
+    setAttempt((prev) => prev + 1);
+  };
+
+  return { ...state, retry };
 };
 
 const normalizeStudentProgressRow = (course, result) => {
@@ -164,7 +178,11 @@ const StudentCourseRow = ({ row, t }) => {
       </div>
       {!unavailable && (
         <>
-          <Progress value={percentage} className="mt-3" />
+          <Progress
+            value={percentage}
+            aria-label={t('profile.progressLabel', { pct: percentage })}
+            className="mt-3"
+          />
           <p className="mt-2 text-xs text-ink-muted">
             {t('profile.lessonsCompletedLabel', { done: completedCount, total: totalLessons })}
           </p>
@@ -198,8 +216,10 @@ const StudentCourseList = ({ rows, t }) => {
 
 const StudentActivityView = ({ t, tServer }) => {
   const state = useAsyncActivity(fetchStudentActivityData, t('profile.activityLoadError'));
-  if (state.loading) return <ActivitySkeleton />;
-  if (state.error) return <ActivityErrorCard error={state.error} tServer={tServer} />;
+  if (state.loading) return <ActivitySkeleton label={t('common.loading')} />;
+  if (state.error) {
+    return <ActivityErrorCard error={state.error} onRetry={state.retry} t={t} tServer={tServer} />;
+  }
 
   const { rows, totalCompleted, avgProgress, hasUnavailable } = state.data;
   return (
@@ -353,8 +373,10 @@ const StaffCourseList = ({ courses, t }) => {
 
 const StaffActivityView = ({ currentUser, t, tServer }) => {
   const state = useAsyncActivity(fetchStaffActivityData, t('profile.activityLoadError'));
-  if (state.loading) return <ActivitySkeleton />;
-  if (state.error) return <ActivityErrorCard error={state.error} tServer={tServer} />;
+  if (state.loading) return <ActivitySkeleton label={t('common.loading')} />;
+  if (state.error) {
+    return <ActivityErrorCard error={state.error} onRetry={state.retry} t={t} tServer={tServer} />;
+  }
 
   const metrics = extractStaffMetrics(state.data);
   return (

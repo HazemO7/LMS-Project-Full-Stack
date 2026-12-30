@@ -218,7 +218,7 @@ export const ProfilePasswordSection = ({ currentUser = null, logoutUser, mustRot
   return (
     <section
       aria-labelledby="profile-password-heading"
-      className={`rounded-md border bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 ${
+      className={`min-w-0 rounded-md border bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 ${
         mustRotatePw
           ? 'border-warning-border ring-1 ring-warning-border'
           : 'border-mountain lg:col-span-6'

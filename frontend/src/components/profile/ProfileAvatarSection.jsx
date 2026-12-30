@@ -7,6 +7,17 @@ import { usersAPI } from '@/services/api';
 import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/context/ToastContext';
 import { AlertBanner } from '@/components/ui/AlertBanner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -25,12 +36,12 @@ const AvatarStatusAlerts = ({ error, onDismissError, uploading, progress, t, tSe
   <div className="mt-4 space-y-3 empty:hidden">
     {error && <AlertBanner variant="error" onDismiss={onDismissError}>{tServer(error)}</AlertBanner>}
     {uploading && (
-      <div className="space-y-1.5 rounded-sm border border-mountain bg-recessed/60 p-3">
+      <div role="status" className="space-y-1.5 rounded-sm border border-mountain bg-recessed/60 p-3">
         <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
           <span>{t('profile.avatarUploading')}</span>
           <span className="font-mono-tabular">{Math.round(progress)}%</span>
         </div>
-        <Progress value={progress} />
+        <Progress value={progress} aria-label={t('profile.avatarUploading')} />
       </div>
     )}
   </div>
@@ -95,6 +106,32 @@ const getUploadLabel = (status, hasAvatar, t) => {
   return t('profile.avatarUploadBtn');
 };
 
+const RemoveAvatarDialog = ({ disabled, removing, onConfirm, t }) => (
+  <AlertDialog>
+    <AlertDialogTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={disabled}
+        className="w-full text-danger hover:bg-danger-bg hover:text-danger"
+      >
+        <Trash size={16} aria-hidden="true" />
+        {removing ? t('profile.avatarRemoving') : t('profile.avatarRemoveBtn')}
+      </Button>
+    </AlertDialogTrigger>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{t('profile.avatarRemoveDialogTitle')}</AlertDialogTitle>
+        <AlertDialogDescription>{t('profile.avatarRemoveDialogBody')}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+        <AlertDialogAction onClick={onConfirm}>{t('profile.avatarRemoveConfirmBtn')}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+);
+
 const AvatarUploadControls = ({ fileInputRef, disabled, hasAvatar, status, onFileChange, onRemove, t }) => {
   const uploadLabel = getUploadLabel(status, hasAvatar, t);
 
@@ -113,16 +150,12 @@ const AvatarUploadControls = ({ fileInputRef, disabled, hasAvatar, status, onFil
         {uploadLabel}
       </Button>
       {hasAvatar && (
-        <Button
-          type="button"
-          variant="ghost"
+        <RemoveAvatarDialog
           disabled={disabled}
-          onClick={onRemove}
-          className="w-full text-danger hover:bg-danger-bg hover:text-danger"
-        >
-          <Trash size={16} aria-hidden="true" />
-          {status === 'removing' ? t('profile.avatarRemoving') : t('profile.avatarRemoveBtn')}
-        </Button>
+          removing={status === 'removing'}
+          onConfirm={onRemove}
+          t={t}
+        />
       )}
     </div>
   );
@@ -148,7 +181,7 @@ export const ProfileAvatarSection = ({ currentUser, mustRotatePw = false, refres
   return (
     <section
       aria-labelledby="profile-avatar-heading"
-      className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-4"
+      className="min-w-0 rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-4"
     >
       <div className="flex items-start justify-between gap-3">
         <div>

@@ -181,12 +181,12 @@ const ConnectedAccountAlerts = ({ state, t, tServer }) => (
 );
 
 const GoogleProviderCard = ({ isLinked, hasPassword, mustRotatePw, state, t }) => (
-  <div className="mt-5 flex flex-col gap-4 rounded-sm border border-mountain bg-recessed/50 p-4 sm:flex-row sm:items-center sm:justify-between">
-    <div className="flex items-start gap-3">
+  <div className="mt-5 flex min-w-0 flex-col gap-4 rounded-sm border border-mountain bg-recessed/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex min-w-0 items-start gap-3">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-mountain bg-surface text-ink">
         <GoogleLogo size={20} weight="bold" aria-hidden="true" />
       </div>
-      <div>
+      <div className="min-w-0">
         <p className="text-sm font-semibold text-ink">{t('profile.googleLabel')}</p>
         <p className="mt-0.5 text-xs text-ink-secondary">
           {isLinked ? t('profile.googleConnectedDesc') : t('profile.googleNotConnectedDesc')}
@@ -194,7 +194,7 @@ const GoogleProviderCard = ({ isLinked, hasPassword, mustRotatePw, state, t }) =
       </div>
     </div>
 
-    <div className="w-full sm:w-auto sm:min-w-[240px]">
+    <div className="w-full min-w-0 max-w-full sm:w-auto sm:min-w-[240px]">
       {isLinked ? (
         <UnlinkGoogleControl
           disabled={mustRotatePw}
@@ -252,7 +252,7 @@ export const ProfileConnectedAccountsSection = ({
   return (
     <section
       aria-labelledby="profile-connected-heading"
-      className="rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-12"
+      className="min-w-0 overflow-hidden rounded-md border border-mountain bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-12"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
