@@ -23,11 +23,14 @@ import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { applyUserSync, isSameSession, readSessionToken } from './profileSession';
 
 const EMAIL_CHANGE_FIELD_MAP = {
   newEmail: 'change-email-input',
   currentPassword: 'change-email-password',
 };
+
+const EMAIL_PATTERN = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
 
 const formatExpiryTime = (rawDate, lang) => {
   if (!rawDate) return '';
@@ -39,22 +42,11 @@ const formatExpiryTime = (rawDate, lang) => {
   }).format(date);
 };
 
-const isSameSession = (tokenSnapshot) => {
-  if (!tokenSnapshot) return false;
-  try {
-    return localStorage.getItem('token') === tokenSnapshot;
-  } catch {
-    return false;
-  }
-};
-
-const applyUserSync = async (res, setCurrentUser, refreshUser, tokenSnapshot) => {
-  if (!isSameSession(tokenSnapshot)) return;
-  if (typeof setCurrentUser === 'function' && res?.data && typeof res.data === 'object') {
-    setCurrentUser(res.data);
-    return;
-  }
-  await refreshUser();
+const isDifferentEmail = (rawValue, currentEmail, t) => {
+  const normalized = String(rawValue || '').trim().toLowerCase();
+  const current = String(currentEmail || '').trim().toLowerCase();
+  if (normalized && current && normalized === current) return t('profile.newEmailSame');
+  return true;
 };
 
 const PendingEmailBanner = ({
@@ -103,14 +95,7 @@ const PendingEmailBanner = ({
   </AlertBanner>
 );
 
-const ChangeEmailDialog = ({
-  open,
-  onOpenChange,
-  currentEmail,
-  onRequested,
-  t,
-  tServer,
-}) => {
+const ChangeEmailDialog = ({ open, onOpenChange, currentEmail, onRequested, t, tServer }) => {
   const [submitting, setSubmitting] = useState(false);
   const [dialogError, setDialogError] = useState('');
 
@@ -134,9 +119,9 @@ const ChangeEmailDialog = ({
   };
 
   const onSubmit = async (data) => {
+    const tokenSnapshot = readSessionToken();
     setSubmitting(true);
     setDialogError('');
-    const tokenSnapshot = localStorage.getItem('token');
     try {
       const res = await usersAPI.requestEmailChange({
         newEmail: data.newEmail.trim(),
@@ -193,17 +178,8 @@ const ChangeEmailDialog = ({
               className="text-start rtl:placeholder:text-right"
               {...register('newEmail', {
                 required: t('profile.newEmailRequired'),
-                pattern: {
-                  value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                  message: t('auth.emailInvalid'),
-                },
-                validate: (val) => {
-                  const normalized = String(val || '').trim().toLowerCase();
-                  if (normalized && currentEmail && normalized === currentEmail.trim().toLowerCase()) {
-                    return t('profile.newEmailSame');
-                  }
-                  return true;
-                },
+                pattern: { value: EMAIL_PATTERN, message: t('auth.emailInvalid') },
+                validate: (val) => isDifferentEmail(val, currentEmail, t),
               })}
             />
             {errors.newEmail && (
@@ -219,9 +195,7 @@ const ChangeEmailDialog = ({
             autoComplete="current-password"
             disabled={submitting}
             error={errors.currentPassword}
-            registration={register('currentPassword', {
-              required: t('profile.currentPwRequired'),
-            })}
+            registration={register('currentPassword', { required: t('profile.currentPwRequired') })}
             showLabel={t('auth.showPassword')}
             hideLabel={t('auth.hidePassword')}
           />
@@ -245,6 +219,100 @@ const ChangeEmailDialog = ({
   );
 };
 
+const useEmailChangeActions = ({ setCurrentUser, refreshUser, t, addToast }) => {
+  const [resending, setResending] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+
+  const notifyVerificationSent = (res) => {
+    const msg = res?.emailDeliveryMocked
+      ? t('profile.emailVerificationMockNote')
+      : t('profile.emailVerificationSent');
+    setInfoMsg(msg);
+    addToast(t('profile.emailVerificationSent'), 'success');
+  };
+
+  const handleRequested = async (res, tokenSnapshot) => {
+    if (!isSameSession(tokenSnapshot)) return;
+    setError('');
+    await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
+    notifyVerificationSent(res);
+  };
+
+  const handleResend = async () => {
+    const tokenSnapshot = readSessionToken();
+    setError('');
+    setInfoMsg('');
+    setResending(true);
+    try {
+      const res = await usersAPI.resendEmailChange();
+      if (!isSameSession(tokenSnapshot)) return;
+      await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
+      notifyVerificationSent(res);
+    } catch (err) {
+      if (isSameSession(tokenSnapshot)) {
+        setError(err?.message || 'Failed to resend verification email');
+      }
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    const tokenSnapshot = readSessionToken();
+    setError('');
+    setInfoMsg('');
+    setCancelling(true);
+    try {
+      const res = await usersAPI.cancelEmailChange();
+      if (!isSameSession(tokenSnapshot)) return;
+      await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
+      addToast(t('profile.emailChangeCancelled'), 'success');
+    } catch (err) {
+      if (isSameSession(tokenSnapshot)) {
+        setError(err?.message || 'Failed to cancel pending email change');
+      }
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  return {
+    resending,
+    cancelling,
+    error,
+    setError,
+    infoMsg,
+    setInfoMsg,
+    handleRequested,
+    handleResend,
+    handleCancel,
+  };
+};
+
+const EmailSectionAlerts = ({ actions, hasGoogleLinked, isPasswordless, t, tServer }) => (
+  <div className="mt-4 space-y-3 empty:hidden">
+    {actions.error && (
+      <AlertBanner variant="error" onDismiss={() => actions.setError('')}>
+        {tServer(actions.error)}
+      </AlertBanner>
+    )}
+    {actions.infoMsg && (
+      <AlertBanner variant="info" onDismiss={() => actions.setInfoMsg('')}>
+        {actions.infoMsg}
+      </AlertBanner>
+    )}
+    {hasGoogleLinked && (
+      <AlertBanner variant="info">
+        {isPasswordless
+          ? t('profile.googleEmailGuardPasswordless')
+          : t('profile.googleEmailGuard')}
+      </AlertBanner>
+    )}
+  </div>
+);
+
 /**
  * Displays the user's verified email status, pending change management, and Change Email modal.
  *
@@ -264,69 +332,12 @@ export const ProfileEmailSection = ({
   const { lang, t, tServer } = useLanguage();
   const { addToast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
-  const [error, setError] = useState('');
-  const [infoMsg, setInfoMsg] = useState('');
+  const actions = useEmailChangeActions({ setCurrentUser, refreshUser, t, addToast });
 
   const hasGoogleLinked = Boolean(currentUser?.hasGoogleLinked);
   const isPasswordless = currentUser?.hasPassword === false;
   const hasPending = Boolean(currentUser?.pendingEmail);
-  const blockedByGoogle = hasGoogleLinked;
-  const canOpenDialog = !mustRotatePw && !blockedByGoogle && !isPasswordless;
-
-  const handleRequested = async (res, tokenSnapshot) => {
-    if (!isSameSession(tokenSnapshot)) return;
-    setError('');
-    await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
-    const msg = res?.emailDeliveryMocked
-      ? t('profile.emailVerificationMockNote')
-      : t('profile.emailVerificationSent');
-    setInfoMsg(msg);
-    addToast(t('profile.emailVerificationSent'), 'success');
-  };
-
-  const handleResend = async () => {
-    setError('');
-    setInfoMsg('');
-    setResending(true);
-    const tokenSnapshot = localStorage.getItem('token');
-    try {
-      const res = await usersAPI.resendEmailChange();
-      if (!isSameSession(tokenSnapshot)) return;
-      await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
-      const msg = res?.emailDeliveryMocked
-        ? t('profile.emailVerificationMockNote')
-        : t('profile.emailVerificationSent');
-      setInfoMsg(msg);
-      addToast(t('profile.emailVerificationSent'), 'success');
-    } catch (err) {
-      if (isSameSession(tokenSnapshot)) {
-        setError(err?.message || 'Failed to resend verification email');
-      }
-    } finally {
-      setResending(false);
-    }
-  };
-
-  const handleCancel = async () => {
-    setError('');
-    setInfoMsg('');
-    setCancelling(true);
-    const tokenSnapshot = localStorage.getItem('token');
-    try {
-      const res = await usersAPI.cancelEmailChange();
-      if (!isSameSession(tokenSnapshot)) return;
-      await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
-      addToast(t('profile.emailChangeCancelled'), 'success');
-    } catch (err) {
-      if (isSameSession(tokenSnapshot)) {
-        setError(err?.message || 'Failed to cancel pending email change');
-      }
-    } finally {
-      setCancelling(false);
-    }
-  };
+  const canOpenDialog = !mustRotatePw && !hasGoogleLinked && !isPasswordless;
 
   return (
     <section
@@ -345,25 +356,13 @@ export const ProfileEmailSection = ({
         </Badge>
       </div>
 
-      <div className="mt-4 space-y-3 empty:hidden">
-        {error && (
-          <AlertBanner variant="error" onDismiss={() => setError('')}>
-            {tServer(error)}
-          </AlertBanner>
-        )}
-        {infoMsg && (
-          <AlertBanner variant="info" onDismiss={() => setInfoMsg('')}>
-            {infoMsg}
-          </AlertBanner>
-        )}
-        {blockedByGoogle && (
-          <AlertBanner variant="info">
-            {isPasswordless
-              ? t('profile.googleEmailGuardPasswordless')
-              : t('profile.googleEmailGuard')}
-          </AlertBanner>
-        )}
-      </div>
+      <EmailSectionAlerts
+        actions={actions}
+        hasGoogleLinked={hasGoogleLinked}
+        isPasswordless={isPasswordless}
+        t={t}
+        tServer={tServer}
+      />
 
       <div className="mt-5 rounded-sm border border-mountain bg-recessed/50 p-4">
         <div className="flex items-start gap-3">
@@ -394,12 +393,12 @@ export const ProfileEmailSection = ({
         <PendingEmailBanner
           pendingEmail={currentUser.pendingEmail}
           pendingExpire={currentUser.pendingEmailExpire}
-          resending={resending}
-          cancelling={cancelling}
+          resending={actions.resending}
+          cancelling={actions.cancelling}
           disabled={mustRotatePw}
           lang={lang}
-          onResend={handleResend}
-          onCancel={handleCancel}
+          onResend={actions.handleResend}
+          onCancel={actions.handleCancel}
           t={t}
         />
       )}
@@ -408,7 +407,7 @@ export const ProfileEmailSection = ({
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         currentEmail={currentUser?.email || ''}
-        onRequested={handleRequested}
+        onRequested={actions.handleRequested}
         t={t}
         tServer={tServer}
       />

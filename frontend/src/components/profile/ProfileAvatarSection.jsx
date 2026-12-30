@@ -10,35 +10,14 @@ import { AlertBanner } from '@/components/ui/AlertBanner';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { applyUserSync, isSameSession, readSessionToken } from './profileSession';
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
-const isSameSession = (tokenSnapshot) => {
-  if (!tokenSnapshot) return false;
-  try {
-    return localStorage.getItem('token') === tokenSnapshot;
-  } catch {
-    return false;
-  }
-};
-
-const applyUserSync = async (res, setCurrentUser, refreshUser, tokenSnapshot) => {
-  if (!isSameSession(tokenSnapshot)) return;
-  if (typeof setCurrentUser === 'function' && res?.data && typeof res.data === 'object') {
-    setCurrentUser(res.data);
-    return;
-  }
-  await refreshUser();
-};
-
 const validateAvatarFile = (file, t) => {
-  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-    return t('profile.avatarInvalidType');
-  }
-  if (file.size > MAX_AVATAR_BYTES) {
-    return t('profile.avatarTooLarge');
-  }
+  if (!ALLOWED_IMAGE_TYPES.has(file.type)) return t('profile.avatarInvalidType');
+  if (file.size > MAX_AVATAR_BYTES) return t('profile.avatarTooLarge');
   return '';
 };
 
@@ -57,6 +36,106 @@ const AvatarStatusAlerts = ({ error, onDismissError, uploading, progress, t, tSe
         </div>
         <Progress value={progress} />
       </div>
+    )}
+  </div>
+);
+
+const useAvatarActions = ({ hasAvatar, busy, setCurrentUser, refreshUser, t, addToast }) => {
+  const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState('');
+
+  const uploadFile = async (file) => {
+    const validationError = validateAvatarFile(file, t);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+    const tokenSnapshot = readSessionToken();
+    setError('');
+    setProgress(0);
+    setUploading(true);
+    try {
+      const res = await usersAPI.uploadAvatar(file, (pct) => {
+        if (isSameSession(tokenSnapshot)) setProgress(pct);
+      });
+      if (!isSameSession(tokenSnapshot)) return;
+      await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
+      addToast(t('profile.avatarUpdated'), 'success');
+    } catch (err) {
+      if (isSameSession(tokenSnapshot)) setError(err?.message || 'Failed to upload file');
+    } finally {
+      setUploading(false);
+      setProgress(0);
+    }
+  };
+
+  const handleFileChange = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || busy || uploading || removing) return;
+    uploadFile(file);
+  };
+
+  const handleRemove = async () => {
+    if (!hasAvatar || busy || uploading || removing) return;
+    const tokenSnapshot = readSessionToken();
+    setError('');
+    setRemoving(true);
+    try {
+      const res = await usersAPI.deleteAvatar();
+      if (!isSameSession(tokenSnapshot)) return;
+      await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
+      addToast(t('profile.avatarRemoved'), 'success');
+    } catch (err) {
+      if (isSameSession(tokenSnapshot)) {
+        setError(err?.message || 'Failed to remove profile photo');
+      }
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  return { uploading, removing, progress, error, setError, handleFileChange, handleRemove };
+};
+
+const resolveUploadButtonLabel = ({ uploading, hasAvatar, t }) => {
+  if (uploading) return t('profile.avatarUploading');
+  return hasAvatar ? t('profile.avatarChangeBtn') : t('profile.avatarUploadBtn');
+};
+
+const AvatarUploadControls = ({ fileInputRef, disabled, hasAvatar, uploading, removing, onFileChange, onRemove, t }) => (
+  <div className="flex w-full flex-col gap-2">
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept="image/png,image/jpeg,image/webp"
+      className="sr-only"
+      disabled={disabled}
+      onChange={onFileChange}
+    />
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      onClick={() => fileInputRef.current?.click()}
+      className="w-full"
+    >
+      <UploadSimple size={16} weight="bold" aria-hidden="true" />
+      {resolveUploadButtonLabel({ uploading, hasAvatar, t })}
+    </Button>
+    {hasAvatar && (
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={disabled}
+        onClick={onRemove}
+        className="w-full text-danger hover:bg-danger-bg hover:text-danger"
+      >
+        <Trash size={16} aria-hidden="true" />
+        {removing ? t('profile.avatarRemoving') : t('profile.avatarRemoveBtn')}
+      </Button>
     )}
   </div>
 );
@@ -80,64 +159,16 @@ export const ProfileAvatarSection = ({
   const { t, tServer } = useLanguage();
   const { addToast } = useToast();
   const fileInputRef = useRef(null);
-  const [uploading, setUploading] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [error, setError] = useState('');
-
-  const busy = mustRotatePw || uploading || removing;
   const hasAvatar = Boolean(currentUser?.avatar);
-
-  const handleFileChange = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || busy) return;
-
-    const validationError = validateAvatarFile(file, t);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-
-    setError('');
-    setProgress(0);
-    setUploading(true);
-    const tokenSnapshot = localStorage.getItem('token');
-    try {
-      const res = await usersAPI.uploadAvatar(file, (pct) => {
-        if (isSameSession(tokenSnapshot)) setProgress(pct);
-      });
-      if (!isSameSession(tokenSnapshot)) return;
-      await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
-      addToast(t('profile.avatarUpdated'), 'success');
-    } catch (err) {
-      if (isSameSession(tokenSnapshot)) {
-        setError(err?.message || 'Failed to upload file');
-      }
-    } finally {
-      setUploading(false);
-      setProgress(0);
-    }
-  };
-
-  const handleRemove = async () => {
-    if (!hasAvatar || busy) return;
-    setError('');
-    setRemoving(true);
-    const tokenSnapshot = localStorage.getItem('token');
-    try {
-      const res = await usersAPI.deleteAvatar();
-      if (!isSameSession(tokenSnapshot)) return;
-      await applyUserSync(res, setCurrentUser, refreshUser, tokenSnapshot);
-      addToast(t('profile.avatarRemoved'), 'success');
-    } catch (err) {
-      if (isSameSession(tokenSnapshot)) {
-        setError(err?.message || 'Failed to remove profile photo');
-      }
-    } finally {
-      setRemoving(false);
-    }
-  };
+  const actions = useAvatarActions({
+    hasAvatar,
+    busy: mustRotatePw,
+    setCurrentUser,
+    refreshUser,
+    t,
+    addToast,
+  });
+  const disabled = mustRotatePw || actions.uploading || actions.removing;
 
   return (
     <section
@@ -162,51 +193,23 @@ export const ProfileAvatarSection = ({
           className="shadow-xs"
         />
         <p className="text-xs leading-relaxed text-ink-muted">{t('profile.avatarHint')}</p>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          className="sr-only"
-          disabled={busy}
-          onChange={handleFileChange}
+        <AvatarUploadControls
+          fileInputRef={fileInputRef}
+          disabled={disabled}
+          hasAvatar={hasAvatar}
+          uploading={actions.uploading}
+          removing={actions.removing}
+          onFileChange={actions.handleFileChange}
+          onRemove={actions.handleRemove}
+          t={t}
         />
-
-        <div className="flex w-full flex-col gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => fileInputRef.current?.click()}
-            className="w-full"
-          >
-            <UploadSimple size={16} weight="bold" aria-hidden="true" />
-            {uploading
-              ? t('profile.avatarUploading')
-              : hasAvatar
-              ? t('profile.avatarChangeBtn')
-              : t('profile.avatarUploadBtn')}
-          </Button>
-          {hasAvatar && (
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={handleRemove}
-              className="w-full text-danger hover:bg-danger-bg hover:text-danger"
-            >
-              <Trash size={16} aria-hidden="true" />
-              {removing ? t('profile.avatarRemoving') : t('profile.avatarRemoveBtn')}
-            </Button>
-          )}
-        </div>
       </div>
 
       <AvatarStatusAlerts
-        error={error}
-        onDismissError={() => setError('')}
-        uploading={uploading}
-        progress={progress}
+        error={actions.error}
+        onDismissError={() => actions.setError('')}
+        uploading={actions.uploading}
+        progress={actions.progress}
         t={t}
         tServer={tServer}
       />

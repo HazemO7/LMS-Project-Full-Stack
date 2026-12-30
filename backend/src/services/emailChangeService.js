@@ -14,19 +14,6 @@ const logger = require('../utils/logger');
 const EMAIL_CHANGE_TTL_MS = 15 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
-const buildRestoreUpdate = (previousState) => {
-    const $set = {};
-    const $unset = {};
-    for (const [key, value] of Object.entries(previousState)) {
-        if (value === undefined) $unset[key] = 1;
-        else $set[key] = value;
-    }
-    const update = {};
-    if (Object.keys($set).length > 0) update.$set = $set;
-    if (Object.keys($unset).length > 0) update.$unset = $unset;
-    return update;
-};
-
 const PENDING_EMAIL_UNSET = {
     pendingEmail: 1,
     pendingEmailToken: 1,
@@ -39,6 +26,26 @@ const fail = (status, message) => ({ error: { status, body: { message } } });
 const buildVerifyEmailUrl = (plainToken) => {
     const baseUrl = String(process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
     return `${baseUrl}/verify-email/${encodeURIComponent(plainToken)}`;
+};
+
+const snapshotPendingState = (user) => ({
+    pendingEmail: user.pendingEmail,
+    pendingEmailToken: user.pendingEmailToken,
+    pendingEmailExpire: user.pendingEmailExpire,
+    pendingEmailRequestedAt: user.pendingEmailRequestedAt,
+});
+
+const buildRestoreUpdate = (previousState) => {
+    const $set = {};
+    const $unset = {};
+    for (const [key, value] of Object.entries(previousState)) {
+        if (value === undefined) $unset[key] = 1;
+        else $set[key] = value;
+    }
+    const update = {};
+    if (Object.keys($set).length > 0) update.$set = $set;
+    if (Object.keys($unset).length > 0) update.$unset = $unset;
+    return update;
 };
 
 const checkGoogleLinkGuard = (user) => {
@@ -89,13 +96,21 @@ const assertEmailAvailable = async (normalizedEmail, userId, conflictStatus = 40
     return null;
 };
 
-const dispatchVerificationLink = async ({ email, name, plainToken }) => {
-    const verifyUrl = buildVerifyEmailUrl(plainToken);
-    const result = await sendEmailChangeVerificationEmail({ email, name, verifyUrl });
-    return Boolean(result?.mocked);
+const dispatchWithRollback = async ({ user, email, plainToken, hashedToken, previousState }) => {
+    try {
+        const result = await sendEmailChangeVerificationEmail({
+            email,
+            name: user.name,
+            verifyUrl: buildVerifyEmailUrl(plainToken),
+        });
+        return Boolean(result?.mocked);
+    } catch (error) {
+        await restorePendingIfTokenMatches(user._id, hashedToken, previousState).catch(() => {});
+        throw error;
+    }
 };
 
-const validateEmailChangeRequest = async (user, newEmail, currentPassword) => {
+const verifyCurrentPasswordForEmailChange = async (user, currentPassword) => {
     const googleGuardErr = checkGoogleLinkGuard(user);
     if (googleGuardErr) return googleGuardErr;
     if (!user.password) {
@@ -104,11 +119,11 @@ const validateEmailChangeRequest = async (user, newEmail, currentPassword) => {
     if (!currentPassword || typeof currentPassword !== 'string') {
         return fail(400, 'Current password is required to change your email address.');
     }
-    const passwordMatch = await bcrypt.compare(currentPassword, user.password);
-    if (!passwordMatch) {
-        return fail(401, 'Incorrect current password.');
-    }
+    const matches = await bcrypt.compare(currentPassword, user.password);
+    return matches ? null : fail(401, 'Incorrect current password.');
+};
 
+const normalizeAndCheckNewEmail = async (user, newEmail) => {
     const normalized = String(newEmail || '').trim().toLowerCase();
     if (!normalized || !EMAIL_REGEX.test(normalized)) {
         return fail(400, 'Please enter a valid email address.');
@@ -117,9 +132,13 @@ const validateEmailChangeRequest = async (user, newEmail, currentPassword) => {
         return fail(400, 'New email must be different from your current email address.');
     }
     const takenErr = await assertEmailAvailable(normalized, user._id, 400);
-    if (takenErr) return takenErr;
+    return takenErr || { normalizedEmail: normalized };
+};
 
-    return { normalizedEmail: normalized };
+const validateEmailChangeRequest = async (user, newEmail, currentPassword) => {
+    const authErr = await verifyCurrentPasswordForEmailChange(user, currentPassword);
+    if (authErr) return authErr;
+    return normalizeAndCheckNewEmail(user, newEmail);
 };
 
 /**
@@ -136,13 +155,7 @@ const requestEmailChange = async ({ userId, newEmail, currentPassword }) => {
     const validation = await validateEmailChangeRequest(user, newEmail, currentPassword);
     if (validation.error) return validation;
 
-    const previousState = {
-        pendingEmail: user.pendingEmail,
-        pendingEmailToken: user.pendingEmailToken,
-        pendingEmailExpire: user.pendingEmailExpire,
-        pendingEmailRequestedAt: user.pendingEmailRequestedAt,
-    };
-
+    const previousState = snapshotPendingState(user);
     const { plainToken, hashedToken } = generateResetToken();
     const updatedUser = await User.findByIdAndUpdate(
         user._id,
@@ -157,18 +170,45 @@ const requestEmailChange = async ({ userId, newEmail, currentPassword }) => {
         { returnDocument: 'after' }
     ).select(USER_SAFE_PROJECTION);
 
-    try {
-        const emailDeliveryMocked = await dispatchVerificationLink({
-            email: validation.normalizedEmail,
-            name: user.name,
-            plainToken,
-        });
-        return { user: sanitizeUser(updatedUser), emailDeliveryMocked };
-    } catch (error) {
-        await restorePendingIfTokenMatches(user._id, hashedToken, previousState).catch(() => {});
-        throw error;
-    }
+    const emailDeliveryMocked = await dispatchWithRollback({
+        user,
+        email: validation.normalizedEmail,
+        plainToken,
+        hashedToken,
+        previousState,
+    });
+    return { user: sanitizeUser(updatedUser), emailDeliveryMocked };
 };
+
+const guardResendEligibility = async (user, readPendingEmail, readPendingToken) => {
+    const googleGuardErr = checkGoogleLinkGuard(user);
+    if (googleGuardErr) {
+        await clearPendingEmailIfTokenMatches(user._id, readPendingToken);
+        return googleGuardErr;
+    }
+    if (isWithinResendCooldown(user)) {
+        return fail(429, 'Please wait a minute before requesting another verification email.');
+    }
+    const takenErr = await assertEmailAvailable(readPendingEmail, user._id, 400);
+    if (takenErr) {
+        await clearPendingEmailIfTokenMatches(user._id, readPendingToken);
+        return takenErr;
+    }
+    return null;
+};
+
+const rotatePendingTokenConditionally = (userId, readPendingEmail, readPendingToken, hashedToken) =>
+    User.findOneAndUpdate(
+        { _id: userId, pendingEmail: readPendingEmail, pendingEmailToken: readPendingToken },
+        {
+            $set: {
+                pendingEmailToken: hashedToken,
+                pendingEmailExpire: new Date(Date.now() + EMAIL_CHANGE_TTL_MS),
+                pendingEmailRequestedAt: new Date(),
+            },
+        },
+        { returnDocument: 'after' }
+    ).select(USER_SAFE_PROJECTION);
 
 /**
  * Rotates and resends the pending email change verification token after enforcing a 60s cooldown.
@@ -185,61 +225,29 @@ const resendEmailChange = async ({ userId }) => {
 
     const readPendingEmail = user.pendingEmail;
     const readPendingToken = user.pendingEmailToken;
+    const guardErr = await guardResendEligibility(user, readPendingEmail, readPendingToken);
+    if (guardErr) return guardErr;
 
-    const googleGuardErr = checkGoogleLinkGuard(user);
-    if (googleGuardErr) {
-        await clearPendingEmailIfTokenMatches(user._id, readPendingToken);
-        return googleGuardErr;
-    }
-    if (isWithinResendCooldown(user)) {
-        return fail(429, 'Please wait a minute before requesting another verification email.');
-    }
-
-    const takenErr = await assertEmailAvailable(readPendingEmail, user._id, 400);
-    if (takenErr) {
-        await clearPendingEmailIfTokenMatches(user._id, readPendingToken);
-        return takenErr;
-    }
-
-    const previousState = {
-        pendingEmail: user.pendingEmail,
-        pendingEmailToken: user.pendingEmailToken,
-        pendingEmailExpire: user.pendingEmailExpire,
-        pendingEmailRequestedAt: user.pendingEmailRequestedAt,
-    };
-
+    const previousState = snapshotPendingState(user);
     const { plainToken, hashedToken } = generateResetToken();
-    const updatedUser = await User.findOneAndUpdate(
-        {
-            _id: user._id,
-            pendingEmail: readPendingEmail,
-            pendingEmailToken: readPendingToken,
-        },
-        {
-            $set: {
-                pendingEmailToken: hashedToken,
-                pendingEmailExpire: new Date(Date.now() + EMAIL_CHANGE_TTL_MS),
-                pendingEmailRequestedAt: new Date(),
-            },
-        },
-        { returnDocument: 'after' }
-    ).select(USER_SAFE_PROJECTION);
-
+    const updatedUser = await rotatePendingTokenConditionally(
+        user._id,
+        readPendingEmail,
+        readPendingToken,
+        hashedToken
+    );
     if (!updatedUser) {
         return fail(409, 'Pending email change request was modified concurrently. Please retry.');
     }
 
-    try {
-        const emailDeliveryMocked = await dispatchVerificationLink({
-            email: readPendingEmail,
-            name: user.name,
-            plainToken,
-        });
-        return { user: sanitizeUser(updatedUser), emailDeliveryMocked };
-    } catch (error) {
-        await restorePendingIfTokenMatches(user._id, hashedToken, previousState).catch(() => {});
-        throw error;
-    }
+    const emailDeliveryMocked = await dispatchWithRollback({
+        user,
+        email: readPendingEmail,
+        plainToken,
+        hashedToken,
+        previousState,
+    });
+    return { user: sanitizeUser(updatedUser), emailDeliveryMocked };
 };
 
 /**

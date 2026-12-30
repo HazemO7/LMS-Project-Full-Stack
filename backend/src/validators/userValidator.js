@@ -15,6 +15,12 @@ const SOCIAL_URL_MAX_LENGTH = 300;
 const SOCIAL_LINK_KEYS = ['website', 'github', 'linkedin'];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const TEXT_FIELD_SPECS = [
+    { key: 'specialty', maxLength: SPECIALTY_MAX_LENGTH, errorMessage: 'Specialty must not exceed 100 characters.' },
+    { key: 'bio', maxLength: BIO_MAX_LENGTH, errorMessage: 'Bio must not exceed 500 characters.' },
+    { key: 'location', maxLength: LOCATION_MAX_LENGTH, errorMessage: 'Location must not exceed 100 characters.' },
+];
+
 const failValidation = (message) => ({ error: { status: 400, body: { message } } });
 
 /**
@@ -52,11 +58,19 @@ const validateNameField = (rawName, updateData) => {
     return null;
 };
 
-const validateTextField = (rawValue, key, maxLength, errorMessage, updateData) => {
+const validateTextField = ({ rawValue, spec, updateData }) => {
     if (rawValue === undefined) return null;
     const trimmed = String(rawValue ?? '').trim();
-    if (trimmed.length > maxLength) return failValidation(errorMessage);
-    updateData[key] = trimmed;
+    if (trimmed.length > spec.maxLength) return failValidation(spec.errorMessage);
+    updateData[spec.key] = trimmed;
+    return null;
+};
+
+const validateTextFields = (body, updateData) => {
+    for (const spec of TEXT_FIELD_SPECS) {
+        const result = validateTextField({ rawValue: body[spec.key], spec, updateData });
+        if (result?.error) return result;
+    }
     return null;
 };
 
@@ -74,14 +88,12 @@ const validateSocialLinksField = (rawSocialLinks, updateData) => {
     if (!isPlainObject(rawSocialLinks)) {
         return failValidation('Social links must use valid http or https URLs.');
     }
-    const nextLinks = {};
     for (const key of SOCIAL_LINK_KEYS) {
         if (rawSocialLinks[key] === undefined) continue;
         const result = normalizeSocialUrl(rawSocialLinks[key]);
         if (result.error) return result;
-        nextLinks[`socialLinks.${key}`] = result.value;
+        updateData[`socialLinks.${key}`] = result.value;
     }
-    Object.assign(updateData, nextLinks);
     return null;
 };
 
@@ -94,39 +106,15 @@ const validateSocialLinksField = (rawSocialLinks, updateData) => {
  */
 const validateProfileFields = (body) => {
     const updateData = {};
-    const nameResult = validateNameField(body.name, updateData);
-    if (nameResult?.error) return nameResult;
-
-    const specialtyResult = validateTextField(
-        body.specialty,
-        'specialty',
-        SPECIALTY_MAX_LENGTH,
-        'Specialty must not exceed 100 characters.',
-        updateData
-    );
-    if (specialtyResult?.error) return specialtyResult;
-
-    const bioResult = validateTextField(
-        body.bio,
-        'bio',
-        BIO_MAX_LENGTH,
-        'Bio must not exceed 500 characters.',
-        updateData
-    );
-    if (bioResult?.error) return bioResult;
-
-    const locationResult = validateTextField(
-        body.location,
-        'location',
-        LOCATION_MAX_LENGTH,
-        'Location must not exceed 100 characters.',
-        updateData
-    );
-    if (locationResult?.error) return locationResult;
-
-    const socialResult = validateSocialLinksField(body.socialLinks, updateData);
-    if (socialResult?.error) return socialResult;
-
+    const validators = [
+        () => validateNameField(body.name, updateData),
+        () => validateTextFields(body, updateData),
+        () => validateSocialLinksField(body.socialLinks, updateData),
+    ];
+    for (const validate of validators) {
+        const result = validate();
+        if (result?.error) return result;
+    }
     return { updateData };
 };
 

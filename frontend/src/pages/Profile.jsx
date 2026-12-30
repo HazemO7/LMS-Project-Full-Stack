@@ -76,46 +76,52 @@ const ForcePasswordBanner = ({ show, t }) => {
   );
 };
 
-const ProfileHeroHeader = ({ currentUser, lang, t }) => {
+const ProfileStatusBadges = ({ currentUser, t }) => {
   const roleBadgeClass = getRoleBadgeClass(currentUser?.role);
-  const memberSince = formatMemberSince(currentUser?.createdAt, lang);
-  const hasGoogle = Boolean(currentUser?.hasGoogleLinked);
-  const hasPendingEmail = Boolean(currentUser?.pendingEmail);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {currentUser?.role && (
+        <Badge className={`border-0 ring-1 ${roleBadgeClass}`}>
+          {t(`role.${currentUser.role}`)}
+        </Badge>
+      )}
+      {Boolean(currentUser?.hasGoogleLinked) && (
+        <Badge variant="success">{t('profile.googleLabel')}</Badge>
+      )}
+      {Boolean(currentUser?.pendingEmail) && (
+        <Badge variant="warning">{t('profile.pendingEmailBadge')}</Badge>
+      )}
+    </div>
+  );
+};
 
+const ProfileIdentitySummary = ({ currentUser, memberSince, t }) => (
+  <div className="flex min-w-0 items-center gap-4">
+    <UserAvatar name={currentUser?.name} avatar={currentUser?.avatar} size="lg" />
+    <div className="min-w-0">
+      <h1 dir="auto" className="truncate font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+        {currentUser?.name || t('profile.title')}
+      </h1>
+      <p dir="ltr" className="mt-0.5 truncate font-mono text-xs text-ink-secondary text-start sm:text-sm">
+        {currentUser?.email || t('profile.subtitle')}
+      </p>
+      {memberSince && (
+        <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-ink-muted">
+          <CalendarBlank size={14} weight="duotone" aria-hidden="true" />
+          {t('profile.memberSince', { date: memberSince })}
+        </p>
+      )}
+    </div>
+  </div>
+);
+
+const ProfileHeroHeader = ({ currentUser, lang, t }) => {
+  const memberSince = formatMemberSince(currentUser?.createdAt, lang);
   return (
     <section className="border-b border-mountain bg-surface">
       <div className="mx-auto flex max-w-5xl flex-col justify-between gap-5 px-4 py-7 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-        <div className="flex min-w-0 items-center gap-4">
-          <UserAvatar
-            name={currentUser?.name}
-            avatar={currentUser?.avatar}
-            size="lg"
-          />
-          <div className="min-w-0">
-            <h1 dir="auto" className="truncate font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              {currentUser?.name || t('profile.title')}
-            </h1>
-            <p dir="ltr" className="mt-0.5 truncate font-mono text-xs text-ink-secondary text-start sm:text-sm">
-              {currentUser?.email || t('profile.subtitle')}
-            </p>
-            {memberSince && (
-              <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-ink-muted">
-                <CalendarBlank size={14} weight="duotone" aria-hidden="true" />
-                {t('profile.memberSince', { date: memberSince })}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {currentUser?.role && (
-            <Badge className={`border-0 ring-1 ${roleBadgeClass}`}>
-              {t(`role.${currentUser.role}`)}
-            </Badge>
-          )}
-          {hasGoogle && <Badge variant="success">{t('profile.googleLabel')}</Badge>}
-          {hasPendingEmail && <Badge variant="warning">{t('profile.pendingEmailBadge')}</Badge>}
-        </div>
+        <ProfileIdentitySummary currentUser={currentUser} memberSince={memberSince} t={t} />
+        <ProfileStatusBadges currentUser={currentUser} t={t} />
       </div>
     </section>
   );

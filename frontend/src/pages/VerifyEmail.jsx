@@ -84,14 +84,7 @@ const VerifyEmailErrorState = ({ error, isSignedIn, t, tServer }) => (
   </div>
 );
 
-/**
- * Confirms a pending email change using the URL token parameter and refreshes the active session if signed in.
- * @returns {React.ReactElement}
- */
-export const VerifyEmail = () => {
-  const { token } = useParams();
-  const { userToken, refreshUser } = useAuth();
-  const { t, tServer } = useLanguage();
+const useVerifyEmailState = (token, userToken, refreshUser) => {
   const [state, setState] = useState({ status: 'pending', email: '', error: '' });
 
   useEffect(() => {
@@ -100,9 +93,7 @@ export const VerifyEmail = () => {
       .then((res) => {
         if (!active) return;
         setState({ status: 'success', email: res?.email || '', error: '' });
-        if (userToken) {
-          refreshUser();
-        }
+        if (userToken) refreshUser();
       })
       .catch((err) => {
         if (!active) return;
@@ -117,6 +108,34 @@ export const VerifyEmail = () => {
     };
   }, [token, userToken, refreshUser]);
 
+  return state;
+};
+
+const VerifyEmailBody = ({ state, isSignedIn, t, tServer }) => {
+  if (state.status === 'pending') return <VerifyEmailPendingState t={t} />;
+  if (state.status === 'success') {
+    return <VerifyEmailSuccessState email={state.email} isSignedIn={isSignedIn} t={t} />;
+  }
+  return (
+    <VerifyEmailErrorState
+      error={state.error}
+      isSignedIn={isSignedIn}
+      t={t}
+      tServer={tServer}
+    />
+  );
+};
+
+/**
+ * Confirms a pending email change using the URL token parameter and refreshes the active session if signed in.
+ * @returns {React.ReactElement}
+ */
+export const VerifyEmail = () => {
+  const { token } = useParams();
+  const { userToken, refreshUser } = useAuth();
+  const { t, tServer } = useLanguage();
+  const state = useVerifyEmailState(token, userToken, refreshUser);
+
   return (
     <AuthShell
       title={t('verifyEmail.title')}
@@ -125,18 +144,12 @@ export const VerifyEmail = () => {
       asideBody={t('verifyEmail.asideBody')}
       asidePoints={[t('verifyEmail.aside1'), t('verifyEmail.aside2')]}
     >
-      {state.status === 'pending' && <VerifyEmailPendingState t={t} />}
-      {state.status === 'success' && (
-        <VerifyEmailSuccessState email={state.email} isSignedIn={Boolean(userToken)} t={t} />
-      )}
-      {state.status === 'error' && (
-        <VerifyEmailErrorState
-          error={state.error}
-          isSignedIn={Boolean(userToken)}
-          t={t}
-          tServer={tServer}
-        />
-      )}
+      <VerifyEmailBody
+        state={state}
+        isSignedIn={Boolean(userToken)}
+        t={t}
+        tServer={tServer}
+      />
     </AuthShell>
   );
 };

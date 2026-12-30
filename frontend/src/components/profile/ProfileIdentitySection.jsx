@@ -23,6 +23,7 @@ import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { isSameSession, readSessionToken } from './profileSession';
 
 const NAME_MIN = 2;
 const NAME_MAX = 100;
@@ -30,15 +31,6 @@ const SPECIALTY_MAX = 100;
 const LOCATION_MAX = 100;
 const BIO_MAX = 500;
 const SOCIAL_URL_MAX = 300;
-
-const isSameSession = (tokenSnapshot) => {
-  if (!tokenSnapshot) return false;
-  try {
-    return localStorage.getItem('token') === tokenSnapshot;
-  } catch {
-    return false;
-  }
-};
 
 const isHttpOrHttpsUrl = (value) => {
   try {
@@ -264,7 +256,7 @@ export const ProfileIdentitySection = ({
     setSaving(true);
     setProfileError('');
     setProfileSuccess('');
-    const tokenSnapshot = localStorage.getItem('token');
+    const tokenSnapshot = readSessionToken();
     try {
       const payload = buildUpdatePayload(data);
       const res = await usersAPI.updateMe(payload);

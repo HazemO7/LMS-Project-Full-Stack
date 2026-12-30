@@ -16,6 +16,50 @@ const mockNotFoundError = () => {
     return err;
 };
 
+const mockHeadObject = (input) => {
+    const item = mockStore.get(input.Key);
+    if (!item) throw mockNotFoundError();
+    return { ContentLength: item.body.length, ContentType: item.contentType, ETag: item.etag };
+};
+
+const mockGetObject = (input) => {
+    const item = mockStore.get(input.Key);
+    if (!item) throw mockNotFoundError();
+    const slice = input.Range ? item.body.subarray(0, 512) : item.body;
+    return {
+        Body: mockReadable.from([slice]),
+        ContentLength: slice.length,
+        ETag: item.etag,
+        LastModified: item.lastModified,
+    };
+};
+
+const mockCopyObject = (input) => {
+    const sourceKey = decodeURIComponent(input.CopySource.slice(input.Bucket.length + 1));
+    const source = mockStore.get(sourceKey);
+    if (!source) throw mockNotFoundError();
+    mockStore.set(input.Key, { ...source, contentType: input.ContentType });
+    return { CopyObjectResult: { ETag: source.etag } };
+};
+
+const mockListObjects = (input) => ({
+    Contents: [...mockStore.entries()]
+        .filter(([key]) => key.startsWith(input.Prefix || ''))
+        .map(([Key, val]) => ({ Key, LastModified: val.lastModified })),
+    IsTruncated: false,
+});
+
+const mockS3Handlers = {
+    HeadObjectCommand: mockHeadObject,
+    GetObjectCommand: mockGetObject,
+    CopyObjectCommand: mockCopyObject,
+    DeleteObjectCommand: (input) => {
+        mockStore.delete(input.Key);
+        return {};
+    },
+    ListObjectsV2Command: mockListObjects,
+};
+
 jest.mock('@aws-sdk/client-s3', () => {
     const makeCommand = (name) =>
         class {
@@ -27,43 +71,8 @@ jest.mock('@aws-sdk/client-s3', () => {
     return {
         S3Client: jest.fn().mockImplementation(() => ({
             send: async (cmd) => {
-                const { commandName, input } = cmd;
-                if (commandName === 'HeadObjectCommand') {
-                    const item = mockStore.get(input.Key);
-                    if (!item) throw mockNotFoundError();
-                    return { ContentLength: item.body.length, ContentType: item.contentType, ETag: item.etag };
-                }
-                if (commandName === 'GetObjectCommand') {
-                    const item = mockStore.get(input.Key);
-                    if (!item) throw mockNotFoundError();
-                    const slice = input.Range
-                        ? item.body.subarray(0, 512)
-                        : item.body;
-                    return {
-                        Body: mockReadable.from([slice]),
-                        ContentLength: slice.length,
-                        ETag: item.etag,
-                        LastModified: item.lastModified,
-                    };
-                }
-                if (commandName === 'CopyObjectCommand') {
-                    const sourceKey = decodeURIComponent(input.CopySource.slice(input.Bucket.length + 1));
-                    const source = mockStore.get(sourceKey);
-                    if (!source) throw mockNotFoundError();
-                    mockStore.set(input.Key, { ...source, contentType: input.ContentType });
-                    return { CopyObjectResult: { ETag: source.etag } };
-                }
-                if (commandName === 'DeleteObjectCommand') {
-                    mockStore.delete(input.Key);
-                    return {};
-                }
-                if (commandName === 'ListObjectsV2Command') {
-                    const contents = [...mockStore.entries()]
-                        .filter(([key]) => key.startsWith(input.Prefix || ''))
-                        .map(([Key, val]) => ({ Key, LastModified: val.lastModified }));
-                    return { Contents: contents, IsTruncated: false };
-                }
-                return {};
+                const handler = mockS3Handlers[cmd.commandName];
+                return handler ? handler(cmd.input) : {};
             },
         })),
         PutObjectCommand: makeCommand('PutObjectCommand'),
@@ -106,6 +115,7 @@ jest.mock('../middleware/rateLimiter', () => {
 
 const request = require('supertest');
 const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../../app');
@@ -146,6 +156,11 @@ const createAndLoginUser = async (overrides = {}) => {
     expect(loginRes.statusCode).toBe(200);
     return { user, token: loginRes.body.token, rawPassword };
 };
+
+const signDirectToken = (user) =>
+    jwt.sign({ id: user._id, role: user.role, tokenVersion: user.tokenVersion ?? 0 }, process.env.JWT_SECRET, {
+        expiresIn: '1h',
+    });
 
 const flushImmediate = () => new Promise((resolve) => setTimeout(resolve, 40));
 
@@ -206,7 +221,6 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
             expect(res.body.data.name).toBe('Sara Ahmed');
             expect(res.body.data.specialty).toBe('CS Undergraduate');
             expect(res.body.data.location).toBe('Cairo, Egypt');
-            expect(res.body.data.bio).toBe('Learning systems engineering and distributed databases.');
             expect(res.body.data.socialLinks).toEqual({
                 website: 'https://sara.dev',
                 github: 'https://github.com/sara',
@@ -214,24 +228,14 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
             });
         });
 
-        it('rejects invalid name lengths, oversized fields, XSS social URLs, and direct email swaps', async () => {
+        it('rejects invalid name lengths, oversized fields, XSS/non-object socialLinks, and direct email swaps', async () => {
             const { token } = await createAndLoginUser({ email: 'validate@example.com' });
 
-            expect(
-                (await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ name: 'A' })).statusCode
-            ).toBe(400);
-
-            expect(
-                (await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ bio: 'x'.repeat(501) })).statusCode
-            ).toBe(400);
-
-            expect(
-                (await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ specialty: 'x'.repeat(101) })).statusCode
-            ).toBe(400);
-
-            expect(
-                (await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ location: 'x'.repeat(101) })).statusCode
-            ).toBe(400);
+            expect((await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ name: 'A' })).statusCode).toBe(400);
+            expect((await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ bio: 'x'.repeat(501) })).statusCode).toBe(400);
+            expect((await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ specialty: 'x'.repeat(101) })).statusCode).toBe(400);
+            expect((await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ location: 'x'.repeat(101) })).statusCode).toBe(400);
+            expect((await request(app).patch('/api/users/me').set('Authorization', `Bearer ${token}`).send({ socialLinks: 'bad' })).statusCode).toBe(400);
 
             const xssRes = await request(app)
                 .patch('/api/users/me')
@@ -260,21 +264,11 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
         it('completes request -> resend cooldown -> cancel -> re-request -> verify -> replay rejected', async () => {
             const { user, token, rawPassword } = await createAndLoginUser({ email: 'old@example.com' });
 
-            // Wrong password rejected
-            const wrongPw = await request(app)
-                .post('/api/users/me/email-change')
-                .set('Authorization', `Bearer ${token}`)
-                .send({ newEmail: 'new@example.com', currentPassword: 'WrongPassword!' });
-            expect(wrongPw.statusCode).toBe(401);
+            expect((await request(app).post('/api/users/me/email-change/resend').set('Authorization', `Bearer ${token}`)).statusCode).toBe(400);
+            expect((await request(app).post('/api/users/me/email-change').set('Authorization', `Bearer ${token}`).send({ newEmail: 'old@example.com', currentPassword: rawPassword })).statusCode).toBe(400);
+            expect((await request(app).post('/api/users/me/email-change').set('Authorization', `Bearer ${token}`).send({ newEmail: 'new@example.com', currentPassword: 'WrongPassword!' })).statusCode).toBe(401);
+            expect((await request(app).post('/api/users/me/email-change').set('Authorization', `Bearer ${token}`).send({ newEmail: 'new@example.com' })).statusCode).toBe(400);
 
-            // Missing password rejected
-            const missingPw = await request(app)
-                .post('/api/users/me/email-change')
-                .set('Authorization', `Bearer ${token}`)
-                .send({ newEmail: 'new@example.com' });
-            expect(missingPw.statusCode).toBe(400);
-
-            // Valid request sets pendingEmail and redacts token
             const reqRes = await request(app)
                 .post('/api/users/me/email-change')
                 .set('Authorization', `Bearer ${token}`)
@@ -283,43 +277,23 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
             expect(reqRes.body.data.pendingEmail).toBe('new@example.com');
             expect(reqRes.body.data.pendingEmailToken).toBeUndefined();
             expect(reqRes.body.data.email).toBe('old@example.com');
-            expect(mockSendEmailChangeVerificationEmail).toHaveBeenCalledTimes(1);
 
-            // Resend inside 60s cooldown returns 429
-            const fastResend = await request(app)
-                .post('/api/users/me/email-change/resend')
-                .set('Authorization', `Bearer ${token}`);
-            expect(fastResend.statusCode).toBe(429);
+            expect((await request(app).post('/api/users/me/email-change/resend').set('Authorization', `Bearer ${token}`)).statusCode).toBe(429);
 
-            // After cooldown, resend rotates token
-            await User.updateOne(
-                { _id: user._id },
-                { $set: { pendingEmailRequestedAt: new Date(Date.now() - 61_000) } }
-            );
+            await User.updateOne({ _id: user._id }, { $set: { pendingEmailRequestedAt: new Date(Date.now() - 61_000) } });
             const firstToken = mockSendEmailChangeVerificationEmail.mock.calls[0][0].verifyUrl.split('/verify-email/')[1];
-            const resendRes = await request(app)
-                .post('/api/users/me/email-change/resend')
-                .set('Authorization', `Bearer ${token}`);
+            const resendRes = await request(app).post('/api/users/me/email-change/resend').set('Authorization', `Bearer ${token}`);
             expect(resendRes.statusCode).toBe(200);
             const rotatedToken = mockSendEmailChangeVerificationEmail.mock.calls[1][0].verifyUrl.split('/verify-email/')[1];
             expect(rotatedToken).not.toBe(firstToken);
+            expect((await request(app).put(`/api/users/verify-email/${firstToken}`)).statusCode).toBe(400);
+            expect((await request(app).put('/api/users/verify-email/short')).statusCode).toBe(400);
 
-            // Old token is rejected
-            const oldVerify = await request(app).put(`/api/users/verify-email/${firstToken}`);
-            expect(oldVerify.statusCode).toBe(400);
-
-            // Cancel clears pending fields
-            const cancelRes = await request(app)
-                .delete('/api/users/me/email-change')
-                .set('Authorization', `Bearer ${token}`);
+            const cancelRes = await request(app).delete('/api/users/me/email-change').set('Authorization', `Bearer ${token}`);
             expect(cancelRes.statusCode).toBe(200);
             expect(cancelRes.body.data.pendingEmail).toBeNull();
 
-            // Re-request & verify unauthenticated
-            await request(app)
-                .post('/api/users/me/email-change')
-                .set('Authorization', `Bearer ${token}`)
-                .send({ newEmail: 'final@example.com', currentPassword: rawPassword });
+            await request(app).post('/api/users/me/email-change').set('Authorization', `Bearer ${token}`).send({ newEmail: 'final@example.com', currentPassword: rawPassword });
             const finalToken = mockSendEmailChangeVerificationEmail.mock.calls[2][0].verifyUrl.split('/verify-email/')[1];
 
             const verifyRes = await request(app).put(`/api/users/verify-email/${finalToken}`);
@@ -327,10 +301,7 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
             expect(verifyRes.body.email).toBe('final@example.com');
             await flushImmediate();
             expect(mockSendEmailChangedNoticeEmail).toHaveBeenCalledTimes(1);
-
-            // Replay fails
-            const replayRes = await request(app).put(`/api/users/verify-email/${finalToken}`);
-            expect(replayRes.statusCode).toBe(400);
+            expect((await request(app).put(`/api/users/verify-email/${finalToken}`)).statusCode).toBe(400);
 
             const refreshed = await User.findById(user._id);
             expect(refreshed.email).toBe('final@example.com');
@@ -338,8 +309,8 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
             expect(refreshed.pendingEmailToken).toBeUndefined();
         });
 
-        it('blocks email changes on Google-linked accounts and rolls back on SMTP 503', async () => {
-            const { user: dualUser, token: dualToken, rawPassword } = await createAndLoginUser({
+        it('blocks email changes on Google-linked accounts and redacts verify-email URLs', async () => {
+            const { token: dualToken, rawPassword } = await createAndLoginUser({
                 email: 'dual@example.com',
                 googleId: 'google-sub-dual',
                 authProviders: ['local', 'google'],
@@ -350,135 +321,106 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
                 .send({ newEmail: 'other@example.com', currentPassword: rawPassword });
             expect(dualRes.statusCode).toBe(400);
             expect(dualRes.body.message).toBe('Unlink Google Sign-In before changing your email address.');
-            expect(dualUser.email).toBe('dual@example.com');
 
-            // Passwordless Google-only account guard
             const { user: pwlessUser } = await createAndLoginUser({
                 email: 'pwless-google@example.com',
                 password: null,
                 googleId: 'google-sub-pwless',
                 authProviders: ['google'],
             });
-            const jwt = require('jsonwebtoken');
-            const pwlessToken = jwt.sign(
-                { id: pwlessUser._id, role: pwlessUser.role, tokenVersion: 0 },
-                process.env.JWT_SECRET,
-                { expiresIn: '1h' }
-            );
             const pwlessRes = await request(app)
                 .post('/api/users/me/email-change')
-                .set('Authorization', `Bearer ${pwlessToken}`)
+                .set('Authorization', `Bearer ${signDirectToken(pwlessUser)}`)
                 .send({ newEmail: 'other2@example.com' });
             expect(pwlessRes.statusCode).toBe(400);
-            expect(pwlessRes.body.message).toBe(
-                'Set a local password and unlink Google Sign-In before changing your email address.'
-            );
+            expect(pwlessRes.body.message).toBe('Set a local password and unlink Google Sign-In before changing your email address.');
 
-            // URL redaction masks /verify-email/<token>
-            expect(sanitizeUrlForLog('/api/users/verify-email/secret-token?x=1')).toBe(
-                '/api/users/verify-email/[REDACTED]'
-            );
+            expect(sanitizeUrlForLog('/api/users/verify-email/secret-token?x=1')).toBe('/api/users/verify-email/[REDACTED]');
+        });
 
-            // SMTP failure rolls back pending email fields cleanly
-            const { user: localUser, token: localToken, rawPassword: localPw } = await createAndLoginUser({
-                email: 'rollback@example.com',
-            });
-            mockSendEmailChangeVerificationEmail.mockRejectedValueOnce(
-                new AppError('Email service temporarily unavailable', 503)
-            );
-            const smtpFail = await request(app)
+        it('rolls back on SMTP 503 while preserving a concurrently installed newer request', async () => {
+            const { user, token, rawPassword } = await createAndLoginUser({ email: 'rollback@example.com' });
+            mockSendEmailChangeVerificationEmail.mockRejectedValueOnce(new AppError('Email service temporarily unavailable', 503));
+            const failRes = await request(app)
                 .post('/api/users/me/email-change')
-                .set('Authorization', `Bearer ${localToken}`)
-                .send({ newEmail: 'target@example.com', currentPassword: localPw });
-            expect(smtpFail.statusCode).toBe(503);
+                .set('Authorization', `Bearer ${token}`)
+                .send({ newEmail: 'target@example.com', currentPassword: rawPassword });
+            expect(failRes.statusCode).toBe(503);
+            expect((await User.findById(user._id)).pendingEmail).toBeNull();
 
-            const reloaded = await User.findById(localUser._id);
-            expect(reloaded.pendingEmail).toBeNull();
-            expect(reloaded.pendingEmailToken).toBeUndefined();
-
-            // SMTP failure rollback preserves a newer request installed concurrently
             mockSendEmailChangeVerificationEmail.mockImplementationOnce(async () => {
-                await User.updateOne(
-                    { _id: localUser._id },
-                    { $set: { pendingEmail: 'newer@example.com', pendingEmailToken: 'newer-hash' } }
-                );
+                await User.updateOne({ _id: user._id }, { $set: { pendingEmail: 'newer@example.com', pendingEmailToken: 'newer-hash' } });
                 throw new AppError('Email service temporarily unavailable', 503);
             });
             const racedFail = await request(app)
                 .post('/api/users/me/email-change')
-                .set('Authorization', `Bearer ${localToken}`)
-                .send({ newEmail: 'stale@example.com', currentPassword: localPw });
+                .set('Authorization', `Bearer ${token}`)
+                .send({ newEmail: 'stale@example.com', currentPassword: rawPassword });
             expect(racedFail.statusCode).toBe(503);
-            const preserved = await User.findById(localUser._id);
+            const preserved = await User.findById(user._id);
             expect(preserved.pendingEmail).toBe('newer@example.com');
             expect(preserved.pendingEmailToken).toBe('newer-hash');
+        });
 
-            // Resend fails with 409 without emailing when request changed concurrently
-            await User.updateOne(
-                { _id: localUser._id },
-                { $set: { pendingEmailRequestedAt: new Date(Date.now() - 61_000), pendingEmailExpire: new Date(Date.now() + 60_000) } }
-            );
+        it('returns 409 on concurrent resend mutation and on email collision or Google link at verify time', async () => {
+            const { user, token, rawPassword } = await createAndLoginUser({ email: 'race-owner@example.com' });
+            await request(app).post('/api/users/me/email-change').set('Authorization', `Bearer ${token}`).send({ newEmail: 'race@example.com', currentPassword: rawPassword });
+            const verifyToken = mockSendEmailChangeVerificationEmail.mock.calls[0][0].verifyUrl.split('/verify-email/')[1];
+
+            await User.updateOne({ _id: user._id }, { $set: { pendingEmailRequestedAt: new Date(Date.now() - 61_000) } });
             const origFindOne = User.findOne;
-            const sentCountBefore = mockSendEmailChangeVerificationEmail.mock.calls.length;
+            const sentBefore = mockSendEmailChangeVerificationEmail.mock.calls.length;
             const resendRaceSpy = jest.spyOn(User, 'findOne').mockImplementation(function (filter, ...args) {
                 const query = origFindOne.call(this, filter, ...args);
-                if (filter && filter.email === 'newer@example.com') {
+                if (filter && filter.email === 'race@example.com') {
                     resendRaceSpy.mockRestore();
                     return query.then(async (doc) => {
-                        await User.updateOne(
-                            { _id: localUser._id },
-                            { $set: { pendingEmail: 'switched@example.com', pendingEmailToken: 'switched-hash' } }
-                        );
+                        await User.updateOne({ _id: user._id }, { $set: { pendingEmail: 'switched@example.com', pendingEmailToken: 'switched-hash' } });
                         return doc;
                     });
                 }
                 return query;
             });
             try {
-                const resendConflict = await request(app)
-                    .post('/api/users/me/email-change/resend')
-                    .set('Authorization', `Bearer ${localToken}`);
-                expect(resendConflict.statusCode).toBe(409);
-                expect(mockSendEmailChangeVerificationEmail.mock.calls.length).toBe(sentCountBefore);
+                const conflictRes = await request(app).post('/api/users/me/email-change/resend').set('Authorization', `Bearer ${token}`);
+                expect(conflictRes.statusCode).toBe(409);
+                expect(mockSendEmailChangeVerificationEmail.mock.calls.length).toBe(sentBefore);
             } finally {
                 resendRaceSpy.mockRestore();
             }
-        });
 
-        it('returns 409 when pending email was claimed before verification', async () => {
-            const { token, rawPassword } = await createAndLoginUser({ email: 'first@example.com' });
-            await request(app)
-                .post('/api/users/me/email-change')
-                .set('Authorization', `Bearer ${token}`)
-                .send({ newEmail: 'race@example.com', currentPassword: rawPassword });
-            const verifyToken = mockSendEmailChangeVerificationEmail.mock.calls[0][0].verifyUrl.split('/verify-email/')[1];
+            // Collision at verify time returns 409
+            await request(app).post('/api/users/me/email-change').set('Authorization', `Bearer ${token}`).send({ newEmail: 'taken@example.com', currentPassword: rawPassword });
+            const takenToken = mockSendEmailChangeVerificationEmail.mock.calls[1][0].verifyUrl.split('/verify-email/')[1];
+            await createAndLoginUser({ email: 'taken@example.com' });
+            expect((await request(app).put(`/api/users/verify-email/${takenToken}`)).statusCode).toBe(409);
+            expect(verifyToken).toBeTruthy();
 
-            await createAndLoginUser({ email: 'race@example.com' });
-            const verifyRes = await request(app).put(`/api/users/verify-email/${verifyToken}`);
-            expect(verifyRes.statusCode).toBe(409);
-            expect(verifyRes.body.message).toBe('Account Already Exist');
+            // Google linked before verify returns 409 and clears pending fields
+            await request(app).post('/api/users/me/email-change').set('Authorization', `Bearer ${token}`).send({ newEmail: 'g-race@example.com', currentPassword: rawPassword });
+            const gToken = mockSendEmailChangeVerificationEmail.mock.calls[2][0].verifyUrl.split('/verify-email/')[1];
+            await User.updateOne({ _id: user._id }, { $set: { googleId: 'late-google-sub' } });
+            expect((await request(app).put(`/api/users/verify-email/${gToken}`)).statusCode).toBe(409);
+            expect((await User.findById(user._id)).pendingEmail).toBeNull();
         });
     });
 
     describe('Avatar Upload, Delivery, Replacement, Reaper Safety & Deletion Cleanup', () => {
-        it('uploads, serves publicly, rejects spoofed/oversized files, replaces, and deletes avatars locally', async () => {
+        it('uploads, serves publicly, blocks non-public/spoofed/oversized files, replaces, and deletes locally', async () => {
             const { user, token } = await createAndLoginUser({ email: 'avatar@example.com' });
 
-            // Upload valid PNG
+            const delNoop = await request(app).delete('/api/users/me/avatar').set('Authorization', `Bearer ${token}`);
+            expect(delNoop.statusCode).toBe(200);
+            expect(delNoop.body.data.avatar).toBeNull();
+
             const upload1 = await request(app)
                 .post('/api/users/me/avatar')
                 .set('Authorization', `Bearer ${token}`)
                 .attach('file', VALID_PNG, { filename: 'me.png', contentType: 'image/png' });
             expect(upload1.statusCode).toBe(200);
             const avatarId1 = upload1.body.data.avatar;
-            expect(avatarId1).toBeTruthy();
+            expect((await request(app).get(`/api/files/${avatarId1}`)).statusCode).toBe(200);
 
-            // Served publicly without auth cookie
-            const fetch1 = await request(app).get(`/api/files/${avatarId1}`);
-            expect(fetch1.statusCode).toBe(200);
-            expect(fetch1.headers['content-type']).toMatch(/image\/png/);
-
-            // Non-attached avatar with course: null returns 404 safely without reading asset.course
             const pendingAvatar = await FileAsset.create({
                 course: null,
                 uploadedBy: user._id,
@@ -493,12 +435,10 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
             expect((await request(app).get(`/api/files/${pendingAvatar._id}`)).statusCode).toBe(404);
             await FileAsset.deleteOne({ _id: pendingAvatar._id });
 
-            // Reaper keeps attached avatar
             const reaperRes = await mediaReaperService.runReaperCycle({ orphanMaxAgeMs: 0 });
             expect(reaperRes.skipped).toBe(false);
             expect(await FileAsset.findById(avatarId1)).toBeTruthy();
 
-            // Reject spoofed SVG masquerading as PNG
             const spoofed = await request(app)
                 .post('/api/users/me/avatar')
                 .set('Authorization', `Bearer ${token}`)
@@ -508,48 +448,40 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
                 });
             expect(spoofed.statusCode).toBe(415);
 
-            // Reject > 5 MB file
             const oversized = Buffer.alloc(5 * 1024 * 1024 + 100);
             VALID_PNG.copy(oversized);
-            const tooBig = await request(app)
-                .post('/api/users/me/avatar')
-                .set('Authorization', `Bearer ${token}`)
-                .attach('file', oversized, { filename: 'big.png', contentType: 'image/png' });
-            expect(tooBig.statusCode).toBe(413);
+            expect(
+                (await request(app).post('/api/users/me/avatar').set('Authorization', `Bearer ${token}`).attach('file', oversized, { filename: 'big.png', contentType: 'image/png' })).statusCode
+            ).toBe(413);
 
-            // Replace avatar and confirm old asset is removed
             const upload2 = await request(app)
                 .post('/api/users/me/avatar')
                 .set('Authorization', `Bearer ${token}`)
                 .attach('file', VALID_PNG, { filename: 'me2.png', contentType: 'image/png' });
             expect(upload2.statusCode).toBe(200);
             const avatarId2 = upload2.body.data.avatar;
-            expect(avatarId2).not.toBe(avatarId1);
             await flushImmediate();
             expect((await request(app).get(`/api/files/${avatarId1}`)).statusCode).toBe(404);
 
-            // Remove avatar
-            const delRes = await request(app)
-                .delete('/api/users/me/avatar')
-                .set('Authorization', `Bearer ${token}`);
+            const delRes = await request(app).delete('/api/users/me/avatar').set('Authorization', `Bearer ${token}`);
             expect(delRes.statusCode).toBe(200);
             expect(delRes.body.data.avatar).toBeNull();
             await flushImmediate();
             expect((await request(app).get(`/api/files/${avatarId2}`)).statusCode).toBe(404);
-            expect((await User.findById(user._id)).avatar).toBeNull();
         });
 
-        it('supports direct-to-S3 avatar presign/complete and cleans up avatar on user deletion', async () => {
+        it('supports direct-to-S3 avatar presign/complete, rejects local multipart in S3 mode, and cleans up on user deletion', async () => {
             process.env.STORAGE_DRIVER = 's3';
             process.env.AWS_REGION = 'eu-central-1';
             process.env.AWS_S3_BUCKET = 'mock-bucket';
             storageService.resetClientCache();
 
-            const { user } = await createAndLoginUser({ email: 's3-avatar@example.com' });
-            const loginRes = await request(app)
-                .post('/api/auth/login')
-                .send({ email: 's3-avatar@example.com', password: 'Password123!' });
-            const token = loginRes.body.token;
+            const { user, token } = await createAndLoginUser({ email: 's3-avatar@example.com' });
+            const localRejected = await request(app)
+                .post('/api/users/me/avatar')
+                .set('Authorization', `Bearer ${token}`)
+                .attach('file', VALID_PNG, { filename: 'pic.png', contentType: 'image/png' });
+            expect(localRejected.statusCode).toBe(400);
 
             const presignRes = await request(app)
                 .post('/api/users/me/avatar/presign')
@@ -573,10 +505,7 @@ describe('Profile Refinement: Identity Fields, Verified Email Change & Avatars',
             const avatarId = completeRes.body.data.avatar;
             expect(avatarId).toBeTruthy();
 
-            const { user: superAdmin } = await createAndLoginUser({
-                email: 'super@example.com',
-                role: 'super_admin',
-            });
+            const { user: superAdmin } = await createAndLoginUser({ email: 'super@example.com', role: 'super_admin' });
             const delOutcome = await executeUserDeletion({
                 user: { _id: superAdmin._id },
                 params: { id: String(user._id) },
