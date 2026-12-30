@@ -13,6 +13,8 @@ jest.mock('../services/emailService', () => ({
     escapeHtml: (value) => String(value ?? ''),
     sendPasswordResetEmail: mockSendPasswordResetEmail,
     sendStaffOnboardingEmail: jest.fn(),
+    sendEmailChangeVerificationEmail: jest.fn(),
+    sendEmailChangedNoticeEmail: jest.fn(),
 }));
 
 jest.mock('../middleware/rateLimiter', () => {
@@ -28,6 +30,7 @@ jest.mock('../middleware/rateLimiter', () => {
         submissionUploadLimiter: pass,
         submissionCompleteLimiter: pass,
         gradebookExportLimiter: pass,
+        emailChangeLimiter: pass,
     };
 });
 

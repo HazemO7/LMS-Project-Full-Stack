@@ -30,6 +30,7 @@ const Login = lazy(lazyRouteLoaders.Login);
 const Register = lazy(lazyRouteLoaders.Register);
 const ForgotPassword = lazy(lazyRouteLoaders.ForgotPassword);
 const ResetPassword = lazy(lazyRouteLoaders.ResetPassword);
+const VerifyEmail = lazy(lazyRouteLoaders.VerifyEmail);
 const CourseDetails = lazy(lazyRouteLoaders.CourseDetails);
 const CreateCourse = lazy(lazyRouteLoaders.CreateCourse);
 const Profile = lazy(lazyRouteLoaders.Profile);
@@ -77,7 +78,8 @@ const isPasswordRotationExemptPath = (pathname) =>
   pathname === '/profile' ||
   pathname === '/forgot-password' ||
   pathname === '/reset-password' ||
-  pathname.startsWith('/reset-password/');
+  pathname.startsWith('/reset-password/') ||
+  pathname.startsWith('/verify-email/');
 
 const RouteScrollReset = () => {
   const { pathname, hash } = useLocation();
@@ -126,6 +128,7 @@ const AppShell = () => {
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password/:token" element={<ResetPassword />} />
+              <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
               {/* Protected Routes */}
               <Route

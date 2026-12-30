@@ -20,6 +20,8 @@ const AppError = require("../utils/AppError");
 
 const UPLOAD_TICKET_PURPOSE = "upload_ticket";
 const SUBMISSION_ALLOWED_KINDS = ["document", "image"];
+const AVATAR_ALLOWED_KINDS = ["image"];
+const MAX_AVATAR_SIZE_MB = 5;
 const DEFAULT_UPLOAD_TTL_SECONDS = 300;
 const MIN_TTL_SECONDS = 60;
 const MAX_TTL_SECONDS = 3600;
@@ -29,7 +31,18 @@ const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const SAFE_UUID_REGEX = /^[0-9a-fA-F-]{36}$/;
 
 const isPublishedOrUnsetCourse = (course) => !course.status || course.status === "published";
-const resolveAllowedKinds = (mode) => (mode === "submission" ? SUBMISSION_ALLOWED_KINDS : undefined);
+const resolveAllowedKinds = (mode) => {
+    if (mode === "avatar") return AVATAR_ALLOWED_KINDS;
+    if (mode === "submission") return SUBMISSION_ALLOWED_KINDS;
+    return undefined;
+};
+
+const resolveEffectiveSettings = (mode, settings) => {
+    if (mode !== "avatar") return settings;
+    const plain = settings?.toObject ? settings.toObject() : { ...(settings || {}) };
+    plain.maxImageSizeMB = Math.min(Number(settings?.maxImageSizeMB ?? 10), MAX_AVATAR_SIZE_MB);
+    return plain;
+};
 
 const resolveUploadTtlSeconds = () => {
     const parsed = Number(process.env.S3_PRESIGN_UPLOAD_TTL_SECONDS);
@@ -70,8 +83,9 @@ const hasRequiredTicketFields = (decoded) => {
 
 const isValidTicketClaims = (decoded) => {
     if (!hasRequiredTicketFields(decoded)) return false;
-    return matchesPattern(decoded.courseId, OBJECT_ID_REGEX)
-        && matchesPattern(decoded.fileUuid, SAFE_UUID_REGEX);
+    if (!matchesPattern(decoded.fileUuid, SAFE_UUID_REGEX)) return false;
+    if (decoded.mode === "avatar") return true;
+    return matchesPattern(decoded.courseId, OBJECT_ID_REGEX);
 };
 
 const verifyTicketSignature = (token) => {
@@ -143,10 +157,21 @@ const authorizeSubmissionPresign = async (userId, courseId) => {
     return course;
 };
 
-const authorizePresignAccess = ({ userId, courseId, mode }) =>
-    mode === "submission"
+const authorizeAvatarPresign = async (userId) => {
+    const actor = await User.findById(userId).select("_id role isActive");
+    if (!actor) throw new AppError("User no longer exists", 401);
+    if (actor.isActive === false) {
+        throw new AppError("Your account has been suspended. Please contact administration.", 403);
+    }
+    return null;
+};
+
+const authorizePresignAccess = ({ userId, courseId, mode }) => {
+    if (mode === "avatar") return authorizeAvatarPresign(userId);
+    return mode === "submission"
         ? authorizeSubmissionPresign(userId, courseId)
         : authorizeCoursePresign(userId, courseId);
+};
 
 /**
  * Authorizes an upload request, validates declared metadata against `PlatformSettings`,
@@ -159,7 +184,7 @@ const createPresignedUpload = async ({ req, mode }) => {
         courseId: req.body.courseId,
         mode,
     });
-    const settings = await PlatformSettings.getSingleton();
+    const settings = resolveEffectiveSettings(mode, await PlatformSettings.getSingleton());
     const meta = fileValidationService.resolvePreUploadFileMeta({
         originalName: req.body.originalName,
         size: req.body.size,
@@ -177,20 +202,18 @@ const createPresignedUpload = async ({ req, mode }) => {
         expiresIn: ttlSeconds,
     });
 
-    const uploadTicket = signUploadTicket(
-        {
-            userId: String(req.user._id),
-            role: req.user.role,
-            courseId: String(course._id),
-            mode,
-            stagingKey,
-            fileUuid,
-            originalName: meta.originalName,
-            expectedSize: req.body.size,
-            expectedContentType: meta.mimeType,
-        },
-        ttlSeconds
-    );
+    const ticketClaims = {
+        userId: String(req.user._id),
+        role: req.user.role,
+        ...(mode !== "avatar" && course ? { courseId: String(course._id) } : {}),
+        mode,
+        stagingKey,
+        fileUuid,
+        originalName: meta.originalName,
+        expectedSize: req.body.size,
+        expectedContentType: meta.mimeType,
+    };
+    const uploadTicket = signUploadTicket(ticketClaims, ttlSeconds);
 
     return {
         mode: "s3",
@@ -263,7 +286,7 @@ const assertMatchesExpectedSize = (headSize, expectedSize) => {
 };
 
 const validateAndPromoteStagedFile = async ({ ticket, head, mode, state }) => {
-    const settings = await PlatformSettings.getSingleton();
+    const settings = resolveEffectiveSettings(mode, await PlatformSettings.getSingleton());
     const headBuffer = await storageService.readStagingHeadBytes(
         ticket.stagingKey,
         HEAD_INSPECTION_BYTES,

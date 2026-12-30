@@ -21,6 +21,7 @@ test('resolveRouteKey maps dynamic routes and prioritizes /course/new over /cour
   assert.equal(resolveRouteKey('/course/abc123'), 'courseDetails');
   assert.equal(resolveRouteKey('/course/abc123?view=gradebook'), 'courseDetails');
   assert.equal(resolveRouteKey('/reset-password/token-xyz'), 'resetPassword');
+  assert.equal(resolveRouteKey('/verify-email/token-xyz'), 'verifyEmail');
 });
 
 test('resolveRouteKey returns null for eager, root, empty, and unknown paths', () => {

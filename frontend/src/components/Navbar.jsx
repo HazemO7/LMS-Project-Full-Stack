@@ -23,7 +23,8 @@ import { cn } from '@/lib/utils';
 import { getPrefetchProps } from '@/routes/routeLoaders';
 import { BrandMark } from './BrandMark';
 import { CommandSearchModal, NavbarSearchTrigger } from './CommandSearchModal';
-import { getInitials, getNavPermissions, runSheetTransition } from './navbarHelpers';
+import { getNavPermissions, runSheetTransition } from './navbarHelpers';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -47,23 +48,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-
-const UserAvatar = ({ name, iconSize = 18 }) => {
-  const initials = getInitials(name);
-  if (initials) {
-    return (
-      <span
-        aria-hidden="true"
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs bg-cobalt font-display text-xs font-bold text-on-cobalt"
-      >
-        {initials}
-      </span>
-    );
-  }
-  return (
-    <UserCircle size={iconSize} weight="duotone" aria-hidden="true" className="shrink-0 text-cobalt-ink" />
-  );
-};
 
 const desktopLinkClass = ({ isActive }) =>
   cn(
@@ -113,7 +97,7 @@ const AccountMenu = ({ currentUser, roleLabel, permissions, onLogout, t }) => {
           type="button"
           className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-sm border border-mountain bg-recessed/60 py-1.5 ps-1.5 pe-3 text-sm font-semibold text-ink transition-colors hover:bg-recessed focus-visible:outline-2 focus-visible:outline-valley-ink"
         >
-          <UserAvatar name={currentUser?.name} iconSize={20} />
+          <UserAvatar name={currentUser?.name} avatar={currentUser?.avatar} size="sm" />
           <span className="max-w-[9rem] truncate">{profileLabel}</span>
           <CaretDown size={13} aria-hidden="true" className="shrink-0 text-ink-muted" />
         </button>
@@ -359,7 +343,7 @@ const MobileDrawerFooter = ({ userToken, currentUser, roleLabel, onClose, onLogo
           className="flex min-h-11 items-center justify-between gap-2 rounded-sm border border-mountain bg-recessed/70 px-3 py-2 text-sm font-medium text-ink"
         >
           <span className="inline-flex min-w-0 items-center gap-2.5">
-            <UserAvatar name={currentUser?.name} iconSize={18} />
+            <UserAvatar name={currentUser?.name} avatar={currentUser?.avatar} size="sm" />
             <span className="truncate">{currentUser?.name || t('nav.profile')}</span>
           </span>
           {roleLabel && <Badge variant="gold">{roleLabel}</Badge>}

@@ -7,15 +7,17 @@ const User = require("../models/User");
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
 const Progress = require("../models/Progress");
+const FileAsset = require("../models/FileAsset");
 const { generateTemporaryPassword } = require("../utils/passwordUtils");
 const { sendStaffOnboardingEmail } = require("./emailService");
 const { recordAudit } = require("./auditService");
 const { deleteUserAssessments } = require("./assessmentCleanupService");
+const { stageAssetsForDeletion } = require("./mediaCleanupService");
 const logger = require("../utils/logger");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
-// Exclude password hash, provider identifier, session epoch, and reset-token fields from all API projections.
-const USER_SAFE_PROJECTION = "-password -googleId -tokenVersion -resetPasswordToken -resetPasswordExpire -resetPasswordTokenCreatedAt";
+// Exclude password hash, provider identifier, session epoch, and reset/email-change token fields from all API projections.
+const USER_SAFE_PROJECTION = "-password -googleId -tokenVersion -resetPasswordToken -resetPasswordExpire -resetPasswordTokenCreatedAt -pendingEmailToken";
 const PRIVILEGED_ROLES = new Set(["admin", "super_admin"]);
 const COURSE_OWNER_ROLES = new Set(["instructor", "admin", "super_admin"]);
 const SETTINGS_KEYS = ["allowPublicRegistration", "maxVideoSizeMB", "maxDocumentSizeMB", "maxImageSizeMB"];
@@ -95,10 +97,32 @@ const sanitizeUser = (userDoc) => {
     delete obj.resetPasswordToken;
     delete obj.resetPasswordExpire;
     delete obj.resetPasswordTokenCreatedAt;
+    delete obj.pendingEmailToken;
 
     obj.authProviders = authProviders;
     obj.hasPassword = hasPassword;
     obj.hasGoogleLinked = hasGoogleLinked;
+    obj.location = obj.location || "";
+    obj.socialLinks = {
+        website: obj.socialLinks?.website || "",
+        github: obj.socialLinks?.github || "",
+        linkedin: obj.socialLinks?.linkedin || "",
+    };
+    obj.avatar = obj.avatar ? String(obj.avatar._id || obj.avatar) : null;
+
+    const pendingExpireMs = obj.pendingEmailExpire
+        ? new Date(obj.pendingEmailExpire).getTime()
+        : 0;
+    const hasActivePendingEmail = Boolean(obj.pendingEmail) && pendingExpireMs > Date.now();
+    if (hasActivePendingEmail) {
+        obj.pendingEmail = obj.pendingEmail;
+        obj.pendingEmailExpire = obj.pendingEmailExpire;
+    } else {
+        obj.pendingEmail = null;
+        obj.pendingEmailExpire = null;
+        delete obj.pendingEmailRequestedAt;
+    }
+
     return obj;
 };
 
@@ -418,6 +442,12 @@ const executeUserDeletion = async (req) => {
     await Enrollment.deleteMany({ user: target._id });
     await Progress.deleteMany({ user: target._id });
     await deleteUserAssessments(target._id);
+    if (target.avatar) {
+        const avatarAsset = await FileAsset.findById(target.avatar).select("_id storageKey");
+        if (avatarAsset) {
+            await stageAssetsForDeletion([avatarAsset]);
+        }
+    }
     await User.findByIdAndDelete(target._id);
 
     await recordAudit({

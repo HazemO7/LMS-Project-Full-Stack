@@ -100,6 +100,16 @@ const submissionCompleteLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+// Email change verification requests: 5 requests per 15 minutes per authenticated user
+const emailChangeLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    keyGenerator: userOrIpKeyGenerator,
+    message: { status: 'fail', message: 'Too many email change requests. Please try again after 15 minutes.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 // Gradebook CSV export: 10 requests per 5 minutes per authenticated user
 const gradebookExportLimiter = rateLimit({
     windowMs: 5 * 60 * 1000,
@@ -121,4 +131,5 @@ module.exports = {
     submissionUploadLimiter,
     submissionCompleteLimiter,
     gradebookExportLimiter,
+    emailChangeLimiter,
 };

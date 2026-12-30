@@ -435,7 +435,12 @@ const ensureEarlyErrorConnectionClose = (req, res) => {
     });
 };
 
-const handleSingleUpload = async ({ req, res, next, persistFn }) => {
+const defaultFormatSuccess = (asset) => ({
+    status: 201,
+    body: { status: "success", data: buildPublicAssetResponse(asset) },
+});
+
+const handleSingleUpload = async ({ req, res, next, persistFn, formatSuccessResponse = defaultFormatSuccess }) => {
     const state = { promoted: false, promotedPath: null, storageKey: null };
     attachUploadAbortCleanup(req, res, state);
 
@@ -448,7 +453,8 @@ const handleSingleUpload = async ({ req, res, next, persistFn }) => {
         }
 
         const asset = await finalizeValidatedUpload(req, state, persistFn);
-        return res.status(201).json({ status: "success", data: buildPublicAssetResponse(asset) });
+        const formatted = formatSuccessResponse(asset);
+        return res.status(formatted.status).json(formatted.body);
     } catch (error) {
         ensureEarlyErrorConnectionClose(req, res);
         await cleanupFailedUploadPaths({
@@ -605,7 +611,9 @@ const getFile = async (req, res, next) => {
             return res.status(404).json({ status: "fail", message: "File not found" });
         }
 
-        const isPublic = fileDeliveryService.isPublicPublishedThumbnail(asset);
+        const isPublic =
+            fileDeliveryService.isPublicPublishedThumbnail(asset)
+            || fileDeliveryService.isPublicAvatar(asset);
         const authErr = await fileDeliveryService.authorizeFileAccess(req, asset, isPublic);
         if (authErr) return res.status(authErr.status).json({ status: "fail", message: authErr.message });
 
@@ -739,4 +747,5 @@ module.exports = {
     createMediaSession,
     getFile,
     deleteFile,
+    handleSingleUpload,
 };

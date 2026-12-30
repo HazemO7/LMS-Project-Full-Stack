@@ -57,6 +57,51 @@ const userSchema = new mongoose.Schema(
             trim: true,
             default: "",
         },
+        location: {
+            type: String,
+            trim: true,
+            default: "",
+        },
+        socialLinks: {
+            website: {
+                type: String,
+                trim: true,
+                default: "",
+            },
+            github: {
+                type: String,
+                trim: true,
+                default: "",
+            },
+            linkedin: {
+                type: String,
+                trim: true,
+                default: "",
+            },
+        },
+        avatar: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "FileAsset",
+            default: null,
+        },
+        pendingEmail: {
+            type: String,
+            trim: true,
+            lowercase: true,
+            default: null,
+        },
+        pendingEmailToken: {
+            type: String,
+            default: undefined,
+        },
+        pendingEmailExpire: {
+            type: Date,
+            default: null,
+        },
+        pendingEmailRequestedAt: {
+            type: Date,
+            default: null,
+        },
         createdBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",

@@ -1,23 +1,35 @@
 /**
- * @file Profile password change section using React Hook Form and shared password rules.
+ * @file Profile password change section using React Hook Form, shared password rules,
+ * last-updated timestamp metadata, and one-click setup link for Google-only accounts.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { Key } from '@phosphor-icons/react';
-import { authAPI } from '../../services/api';
-import { useLanguage } from '../../context/LanguageContext';
-import { getPasswordRules } from '../../utils/passwordRules';
-import { AlertBanner } from '../ui/AlertBanner';
-import { Button } from '../ui/button';
-import { FormErrorSummary } from '../ui/FormErrorSummary';
-import { PasswordInput } from '../ui/PasswordInput';
-import { PasswordStrengthMeter } from '../ui/PasswordStrengthMeter';
+import { Key, PaperPlaneTilt } from '@phosphor-icons/react';
+import { authAPI } from '@/services/api';
+import { useLanguage } from '@/context/LanguageContext';
+import { getPasswordRules } from '@/utils/passwordRules';
+import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Button } from '@/components/ui/button';
+import { FormErrorSummary } from '@/components/ui/FormErrorSummary';
+import { PasswordInput } from '@/components/ui/PasswordInput';
+import { PasswordStrengthMeter } from '@/components/ui/PasswordStrengthMeter';
 
 const PASSWORD_FIELD_MAP = {
   currentPassword: 'current-password',
   newPassword: 'new-password',
   confirmPassword: 'confirm-new-password',
+};
+
+const formatDateLabel = (rawDate, lang) => {
+  if (!rawDate) return '';
+  const date = new Date(rawDate);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
 };
 
 const PasswordStatusAlerts = ({ passwordError, passwordSuccess, errors, submitCount, onDismissError, tServer }) => (
@@ -85,32 +97,70 @@ const PasswordFieldsForm = ({ onSubmit, register, errors, passwordSaving, watche
   </form>
 );
 
-const GoogleOnlyPasswordNotice = ({ t }) => (
-  <div className="mt-5 space-y-4">
-    <AlertBanner variant="info">
-      <strong className="block font-semibold">{t('profile.noLocalPwTitle')}</strong>
-      <span className="mt-0.5 block text-xs">{t('profile.noLocalPwBody')}</span>
-    </AlertBanner>
-    <Button asChild variant="outline" className="w-full">
-      <Link to="/forgot-password">
-        <Key size={16} weight="bold" aria-hidden="true" />
-        {t('profile.setLocalPwCta')}
-      </Link>
-    </Button>
-  </div>
-);
+const GoogleOnlyPasswordNotice = ({ email, t, tServer }) => {
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [sendError, setSendError] = useState('');
+
+  const handleSendSetupLink = async () => {
+    if (!email || sending) return;
+    setSending(true);
+    setSendError('');
+    setSent(false);
+    try {
+      await authAPI.forgotPassword(email);
+      setSent(true);
+    } catch (err) {
+      setSendError(err?.message || 'Request failed. Please try again.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="mt-5 space-y-4">
+      <AlertBanner variant="info">
+        <strong className="block font-semibold">{t('profile.noLocalPwTitle')}</strong>
+        <span className="mt-0.5 block text-xs">{t('profile.noLocalPwBody')}</span>
+      </AlertBanner>
+      {sent && <AlertBanner variant="success">{t('profile.setupLinkSent')}</AlertBanner>}
+      {sendError && (
+        <AlertBanner variant="error" onDismiss={() => setSendError('')}>
+          {tServer(sendError)}
+        </AlertBanner>
+      )}
+      <div className="space-y-2">
+        <Button
+          type="button"
+          disabled={!email || sending}
+          onClick={handleSendSetupLink}
+          className="w-full"
+        >
+          <PaperPlaneTilt size={16} weight="bold" aria-hidden="true" className="rtl:-scale-x-100" />
+          {sending ? t('profile.sendingSetupLink') : t('profile.sendSetupLinkBtn')}
+        </Button>
+        <Button asChild variant="outline" className="w-full">
+          <Link to="/forgot-password">
+            <Key size={16} weight="bold" aria-hidden="true" />
+            {t('profile.openRecoveryPage')}
+          </Link>
+        </Button>
+      </div>
+    </div>
+  );
+};
 
 /**
  * Renders the password rotation form and handles post-change sign-out and redirect to login.
  *
- * @param {object} props - Component props.
+ * @param {object} props
  * @param {object|null} [props.currentUser] - Authenticated user document.
  * @param {(options?: { skipApi?: boolean }) => void} props.logoutUser - AuthContext logout helper.
  * @param {boolean} [props.mustRotatePw=false] - Promotes this card first on mobile when rotation is forced.
- * @returns {React.ReactElement} Profile password section card.
+ * @returns {React.ReactElement}
  */
 export const ProfilePasswordSection = ({ currentUser = null, logoutUser, mustRotatePw = false }) => {
-  const { t, tServer } = useLanguage();
+  const { lang, t, tServer } = useLanguage();
   const navigate = useNavigate();
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState('');
@@ -163,22 +213,28 @@ export const ProfilePasswordSection = ({ currentUser = null, logoutUser, mustRot
   };
 
   const isPasswordless = Boolean(currentUser && currentUser.hasPassword === false);
+  const lastChangedLabel = formatDateLabel(currentUser?.passwordChangedAt, lang);
 
   return (
     <section
       aria-labelledby="profile-password-heading"
-      className={`rounded-md border bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 lg:col-span-6 ${
+      className={`rounded-md border bg-surface p-6 shadow-[var(--shadow-sheet-sm)] sm:p-7 ${
         mustRotatePw
-          ? 'order-first border-warning-border ring-1 ring-warning-border lg:order-none'
-          : 'border-mountain'
+          ? 'border-warning-border ring-1 ring-warning-border'
+          : 'border-mountain lg:col-span-6'
       }`}
     >
       <h2 id="profile-password-heading" className="font-display text-lg font-semibold text-ink">
         {t('profile.securityTitle')}
       </h2>
       <p className="mt-1 text-xs text-ink-secondary">{t('profile.securityNote')}</p>
+      {lastChangedLabel && !isPasswordless && (
+        <p className="mt-2 font-mono-tabular text-[11px] text-ink-muted">
+          {t('profile.lastPwChanged', { date: lastChangedLabel })}
+        </p>
+      )}
       {isPasswordless ? (
-        <GoogleOnlyPasswordNotice t={t} />
+        <GoogleOnlyPasswordNotice email={currentUser?.email || ''} t={t} tServer={tServer} />
       ) : (
         <>
           <PasswordStatusAlerts
