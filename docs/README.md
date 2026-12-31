@@ -27,7 +27,7 @@ Welcome to the documentation for the **LMS Full-Stack Platform** — a Node.js /
 
 | Asset | Summary |
 | :--- | :--- |
-| [assets/foundry-lms-showcase.mp4](./assets/foundry-lms-showcase.mp4) | Full `3:08` HD 720p platform walkthrough video (Discovery, Super Admin, Instructor Studio, Student Journey) — preview thumbnail: [foundry-lms-showcase-poster.png](./assets/foundry-lms-showcase-poster.png) |
+| [foundry-lms-showcase.mp4 (Release v1.0.0)](https://github.com/HazemO7/LMS-Project-Full-Stack/releases/download/v1.0.0/foundry-lms-showcase.mp4) | Full `3:08` HD 720p platform walkthrough video (Discovery, Super Admin, Instructor Studio, Student Journey; also embedded inline in [README.md](../README.md#platform-walkthrough-video)) |
 | [assets/aws/foundry-lms-aws-infra.gif](./assets/aws/foundry-lms-aws-infra.gif) | Animated AWS `eu-central-1` production infrastructure & data-flow diagram (`1200×690`, Steps 1–10) |
 | [assets/aws/foundry-lms-cicd-pipeline.gif](./assets/aws/foundry-lms-cicd-pipeline.gif) | Animated keyless GitHub Actions OIDC DevSecOps CI/CD pipeline diagram (Steps 1–10) |
 
