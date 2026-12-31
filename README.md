@@ -11,9 +11,9 @@ A modern, full-stack Learning Management System (LMS) built with a Node.js 22 / 
 
 A 3-minute guided walkthrough of **Foundry LMS** in action — showcasing the English UI with Arabic narration captions across Public Discovery, Super Admin Governance, Instructor Studio & Content Authoring, and the Student Learning journey.
 
-[![Foundry LMS — Full Platform Walkthrough Video (3:08)](./docs/assets/foundry-lms-showcase-poster.png)](./docs/assets/foundry-lms-showcase.mp4)
+https://github.com/user-attachments/assets/94bea0a8-ccbf-4986-8dbb-8a4b704c9761
 
-> **Watch / Download HD 720p MP4:** [`docs/assets/foundry-lms-showcase.mp4`](./docs/assets/foundry-lms-showcase.mp4) (`3:08` · `11.4 MB` · H.264/AAC). *(GitHub strips inline `<video>` tags pointing to repository paths, so click the preview above to open or download the video directly.)*
+> **Download Full 720p MP4 (GitHub Release `v1.0.0`):** [`foundry-lms-showcase.mp4`](https://github.com/HazemO7/LMS-Project-Full-Stack/releases/download/v1.0.0/foundry-lms-showcase.mp4) (`3:08` · `11.4 MB` · H.264/AAC)
 
 ### Video Chapters
 
@@ -139,7 +139,7 @@ LMS-Project-Full-Stack/
 │   ├── release.yml          # Auto-generated release note category rules
 │   └── workflows/           # CI, Docker build, Terraform CI/apply, AWS OIDC deploy, and release workflows
 ├── docs/                    # Architecture, API, Deployment, AWS Infrastructure, Troubleshooting, Bilingual Copywriting, and Hub README
-│   ├── assets/              # Platform walkthrough video (foundry-lms-showcase.mp4 + poster) & animated AWS/CI-CD GIFs (aws/foundry-lms-aws-infra.gif, aws/foundry-lms-cicd-pipeline.gif)
+│   ├── assets/aws/          # Animated AWS infra & CI/CD pipeline GIFs (foundry-lms-aws-infra.gif, foundry-lms-cicd-pipeline.gif)
 │   └── designs/             # Phase 2, Phase 3, and Phase 4 design specifications
 ├── infra/                   # Production AWS Terraform infrastructure (see infra/README.md)
 │   ├── bootstrap/           # S3 state backend, GitHub OIDC roles, IAM boundaries, and budget
