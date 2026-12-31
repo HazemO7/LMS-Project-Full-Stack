@@ -11,7 +11,7 @@ A modern, full-stack Learning Management System (LMS) built with a Node.js 22 / 
 
 A 3-minute guided walkthrough of **Foundry LMS** in action — showcasing the English UI with Arabic narration captions across Public Discovery, Super Admin Governance, Instructor Studio & Content Authoring, and the Student Learning journey.
 
-https://github.com/user-attachments/assets/cb1fd6f5-78ec-411c-a299-bd19932843df
+https://github.com/user-attachments/assets/94bea0a8-ccbf-4986-8dbb-8a4b704c9761
 
 > **Download Full 720p MP4 (GitHub Release `v1.0.0`):** [`foundry-lms-showcase.mp4`](https://github.com/HazemO7/LMS-Project-Full-Stack/releases/download/v1.0.0/foundry-lms-showcase.mp4) (`3:08` · `11.4 MB` · H.264/AAC)
 
