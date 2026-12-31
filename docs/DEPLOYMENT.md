@@ -2,7 +2,7 @@
 
 Production and staging deployment guide for **Foundry LMS** (`HazemO7/LMS-Project-Full-Stack`), covering Docker Compose topology, environment configuration, MongoDB replica set (`rs0`) requirements, persistent media storage, coordinated backups, Nginx reverse proxying, observability, and CI/CD.
 
-> Related docs: [Documentation Hub](./README.md) · [Architecture](./ARCHITECTURE.md) · [API Reference](./API.md) · [Troubleshooting](./TROUBLESHOOTING.md) · [Security Policy](../SECURITY.md) · [Contributing](../CONTRIBUTING.md)
+> Related docs: [Documentation Hub](./README.md) · [Architecture](./ARCHITECTURE.md) · [AWS Infrastructure](./AWS_INFRASTRUCTURE.md) · [API Reference](./API.md) · [Troubleshooting](./TROUBLESHOOTING.md) · [Security Policy](../SECURITY.md) · [Contributing](../CONTRIBUTING.md)
 
 ---
 
@@ -374,6 +374,8 @@ docker compose logs --tail=200 backend | Select-String "error|MOCK|Media reaper"
 ---
 
 ## 11. CI/CD Pipeline Overview
+
+> For the full AWS `eu-central-1` architecture, animated data-flow diagram, Terraform module reference, IAM/OIDC boundary details, and step-by-step AWS bootstrap/deployment/teardown runbook, see [`docs/AWS_INFRASTRUCTURE.md`](./AWS_INFRASTRUCTURE.md) and [`infra/README.md`](../infra/README.md).
 
 Automated application checks, infrastructure security gates, and keyless AWS deployments run through GitHub Actions (using OIDC role assumption — zero static AWS keys):
 

@@ -7,6 +7,26 @@ A modern, full-stack Learning Management System (LMS) built with a Node.js 22 / 
 
 ---
 
+## Platform Walkthrough Video
+
+A 3-minute guided walkthrough of **Foundry LMS** in action — showcasing the English UI with Arabic narration captions across Public Discovery, Super Admin Governance, Instructor Studio & Content Authoring, and the Student Learning journey.
+
+[![Foundry LMS — Full Platform Walkthrough Video (3:08)](./docs/assets/foundry-lms-showcase-poster.png)](./docs/assets/foundry-lms-showcase.mp4)
+
+> **Watch / Download HD 720p MP4:** [`docs/assets/foundry-lms-showcase.mp4`](./docs/assets/foundry-lms-showcase.mp4) (`3:08` · `11.4 MB` · H.264/AAC). *(GitHub strips inline `<video>` tags pointing to repository paths, so click the preview above to open or download the video directly.)*
+
+### Video Chapters
+
+| Timestamp | Chapter | Highlights |
+| :---: | :--- | :--- |
+| `0:04` | **01 · Platform & Discovery** | Academic Cobalt & Gold hero carousel, syllabus preview drawer, `Ctrl+K` command search, tabbed Profile & Google OAuth linking |
+| `0:33` | **02 · Super Admin Governance** | Overview metrics, staff onboarding with temporary passwords, 4-tier RBAC matrix, atomic course transfer, `PlatformSettings`, immutable `AuditLog` |
+| `1:11` | **03 · Instructor Studio & Content Authoring** | Grading inbox, course creation & cover upload, Markdown preview, MP4 upload / YouTube URL, PDF attachments & links, quiz & assignment builders, grading panel, UTF-8 BOM CSV export |
+| `2:13` | **04 · Student Learning & Progress** | Student catalog, protected HttpOnly cookie video stream, focus mode, calibrated timed quiz with auto-grading & feedback, unified `100%` progress bar, "My Grades" summary |
+| `3:00` | **Closing Summary** | Full-stack capability recap |
+
+---
+
 ## Features
 
 - **Authentication, Google OAuth & Security**: JWT-based registration, login, Google Identity Services ID-token sign-in (`GET /api/auth/providers`, `POST /api/auth/google`) with explicit link/unlink flows preventing pre-account takeover, soft logout (`tokenVersion` revocation), password change, forced password rotation (`mustChangePassword`), and forgot/reset password flow (SHA-256 hashed 15-minute tokens) with `bcrypt` hashing (10 rounds, 72-byte UTF-8 ceiling), account lockout (5 attempts / 5 minutes), `helmet`, environment-aware CORS allowlist, `cookie-parser`, `express-rate-limit`, and fail-closed SMTP delivery outside `development`/`test` (with redacted mock logs).
@@ -46,6 +66,48 @@ A modern, full-stack Learning Management System (LMS) built with a Node.js 22 / 
 
 ---
 
+## AWS Infrastructure & CI/CD Pipeline
+
+Foundry LMS is deployed to **AWS `eu-central-1` (Frankfurt)** using modular **Terraform** (`infra/`) and keyless **GitHub Actions OIDC** pipelines (zero static AWS access keys in GitHub). Static assets are served from private S3 via **CloudFront (OAC)**, `/api/*` traverses a private **CloudFront VPC Origin → Internal ALB → ECS Fargate** (`assign_public_ip = false`), media uploads go directly to private S3, and database traffic exits through a single static NAT EIP locked in MongoDB Atlas (`<nat-eip>/32`).
+
+![Foundry LMS — AWS Production Infrastructure & Data Flow](./docs/assets/aws/foundry-lms-aws-infra.gif)
+
+### Animated Diagram Legend (Steps 1–10)
+
+| Step | Color Track | Flow |
+| :---: | :--- | :--- |
+| **1** | **Web & API** | User requests enter **Amazon CloudFront** over HTTPS; SPA routes (`/*`) load from private **Amazon S3 (SPA)** via OAC (`sigv4`). |
+| **2** | **Web & API** | `/api/*` bypasses caching and enters the private **Internal ALB** through a **CloudFront VPC Origin**. |
+| **3** | **Web & API** | The ALB routes API requests to private-subnet **AWS Fargate** containers (`:8000`, health check `/api/health`). |
+| **4** | **Media & S3** | Browsers upload directly to private **Amazon S3 (Media)** (`staging/` → `files/`) via presigned `PUT` URLs and stream videos/public thumbnails via `302` presigned `GET` (`S3_DELIVERY_MODE=hybrid`). |
+| **5** | **Media & S3** | Fargate accesses S3 media APIs, proxied files (PDFs, student submissions, non-public images), and ECR layer blobs privately via the free **S3 VPC Gateway Endpoint**. |
+| **6** | **Multiple** | Non-S3 outbound egress from both private subnets (`10.0.11.0/24`, `10.0.12.0/24`) flows through the Single-AZ **NAT Gateway**. |
+| **7** | **Images & Secrets** | Tasks pull container manifests from **Amazon ECR** and resolve `SecureString` runtime secrets from **Systems Manager Parameter Store** (`/lms/prod/*`). |
+| **8** | **Logs, Alerts & FinOps** | JSON logs stream to **Amazon CloudWatch** (`14`d retention); 7 alarms publish alerts/recoveries via **Amazon SNS** to the operator. |
+| **9** | **Email (SES)** | Transactional emails (resets, email change, onboarding) send over STARTTLS `:587` through **Amazon SES** to verified recipients. |
+| **10** | **Database (Atlas)** | Mongoose connects over TLS to **MongoDB Atlas** from the NAT Gateway's static EIP (`<nat-eip>/32`). |
+
+> **Account Foundations:** **Bootstrap** (`infra/bootstrap/`) manages the versioned Terraform state bucket, GitHub OIDC provider/roles + IAM Permissions Boundaries, and `$60.00/mo` alert-only **AWS Budgets**. **Cost Anomaly Detection** monitors unexpected spend spikes and emails the operator.
+
+### Keyless OIDC CI/CD Pipeline
+
+![Foundry LMS — Keyless OIDC DevSecOps CI/CD Pipeline](./docs/assets/aws/foundry-lms-cicd-pipeline.gif)
+
+> **Animated Flow (`1–10`):** PR checks & redacted read-only OIDC plan (**1–3**) → credential-free Trivy/Vite builds, `@sha256` two-family ECS deploy, 3-step S3 SPA sync & 5 live CloudFront smoke checks (**4–8**) → approval-gated Terraform apply/destroy (**9**) → SemVer GitHub Releases (**10**).
+
+| Workflow | Steps | Trigger | Purpose |
+| :--- | :---: | :--- | :--- |
+| [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | **1–2** | Push / PR to `main` | Backend Jest + Codecov coverage, frontend ESLint, unit tests, Vite build, and EN/AR parity check |
+| [`.github/workflows/docker-image.yml`](./.github/workflows/docker-image.yml) | **1–2** | Push / PR to `main` | Verifies both `backend/Dockerfile` and `frontend/Dockerfile` build cleanly |
+| [`.github/workflows/infra-ci.yml`](./.github/workflows/infra-ci.yml) | **1, 3** | PR touching `infra/**` | `terraform fmt`/`validate`, TFLint, Checkov, and redacted `-lock=false` OIDC plan summary comment |
+| [`.github/workflows/infra-apply.yml`](./.github/workflows/infra-apply.yml) | **9** | Manual (`production` Env) | Approval-gated Terraform `apply`/`destroy` with base-revision adoption & pre-destroy SES key checks |
+| [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) | **4–8** | Push to `main` / manual | Credential-free Trivy-gated builds → OIDC `@sha256` ECR + ECS rollout verification → 3-step S3 sync → 5 live smoke checks |
+| [`.github/workflows/release.yml`](./.github/workflows/release.yml) | **10** | SemVer tag `v*` / manual | Extracts notes from [`CHANGELOG.md`](./CHANGELOG.md) and publishes a GitHub Release |
+
+See [`docs/AWS_INFRASTRUCTURE.md`](./docs/AWS_INFRASTRUCTURE.md) for the full architecture & step-by-step AWS deployment runbook, [`infra/README.md`](./infra/README.md) for the Terraform module contract, and [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) for Docker Compose & CI/CD operations.
+
+---
+
 ## Documentation
 
 Start at the central [Documentation Hub](./docs/README.md) for the complete index including all subdirectory READMEs and historical phase design specs.
@@ -56,6 +118,8 @@ Start at the central [Documentation Hub](./docs/README.md) for the complete inde
 | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | Topology diagrams, 4-tier RBAC matrix, all 16 Mongoose models, core workflow sequences, and frontend architecture |
 | [docs/API.md](./docs/API.md) | Full REST API reference (all 10 mounted routers + 5 direct endpoints = 87 mounted routes), schemas, rate limits, status codes, and `curl` examples |
 | [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | Production Docker Compose, `rs0` replica set, local & S3 media backup/restore, Nginx contract, HTTPS/TLS checklist, and AWS OIDC CI/CD |
+| [docs/AWS_INFRASTRUCTURE.md](./docs/AWS_INFRASTRUCTURE.md) | AWS `eu-central-1` topology, animated data-flow walkthrough (steps 1–10), IAM/OIDC & SSM secrets, end-to-end deployment runbook, CI/CD, observability & FinOps |
+| [infra/README.md](./infra/README.md) | Terraform `bootstrap/`, `environments/prod/`, and 8 reusable module contracts, invariants, and local verification commands |
 | [docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md) | Symptom → Cause → Fix runbook for Docker, MongoDB, uploads/streaming, auth/RBAC, i18n, Windows PowerShell, and tests |
 | [docs/BILINGUAL_COPYWRITING_GUIDE.md](./docs/BILINGUAL_COPYWRITING_GUIDE.md) | Locked English/Arabic terminology glossary, voice, and RTL copywriting conventions |
 | [CHANGELOG.md](./CHANGELOG.md) | Keep a Changelog release notes ledger (synced with automated `v*` GitHub Releases) |
@@ -74,12 +138,14 @@ LMS-Project-Full-Stack/
 ├── .github/
 │   ├── release.yml          # Auto-generated release note category rules
 │   └── workflows/           # CI, Docker build, Terraform CI/apply, AWS OIDC deploy, and release workflows
-├── docs/                    # Architecture, API, Deployment, Troubleshooting, Bilingual Copywriting, and Hub README
+├── docs/                    # Architecture, API, Deployment, AWS Infrastructure, Troubleshooting, Bilingual Copywriting, and Hub README
+│   ├── assets/              # Platform walkthrough video (foundry-lms-showcase.mp4 + poster) & animated AWS/CI-CD GIFs (aws/foundry-lms-aws-infra.gif, aws/foundry-lms-cicd-pipeline.gif)
 │   └── designs/             # Phase 2, Phase 3, and Phase 4 design specifications
-├── infra/                   # Production AWS Terraform infrastructure
+├── infra/                   # Production AWS Terraform infrastructure (see infra/README.md)
 │   ├── bootstrap/           # S3 state backend, GitHub OIDC roles, IAM boundaries, and budget
 │   ├── environments/prod/   # Root production Terraform composition
-│   └── modules/             # 8 modules: alb, ecr, ecs, frontend_cdn, media_s3, observability, ses, vpc
+│   ├── modules/             # 8 modules: alb, ecr, ecs, frontend_cdn, media_s3, observability, ses, vpc
+│   └── README.md            # Terraform directory contract, invariants, and verification commands
 ├── .checkov.yaml            # Checkov Terraform security policy config
 ├── .tflint.hcl              # TFLint ruleset config
 ├── CHANGELOG.md             # Keep a Changelog release notes ledger
@@ -375,7 +441,7 @@ Quick pointers — see **[docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md)** 
 ## Subdirectories & System Boundaries
 
 - [docs](./docs/README.md) — Central documentation hub linking architecture, API, deployment, troubleshooting, bilingual copywriting, contributor, security, and phase design docs.
-- `infra/` — Production AWS Terraform infrastructure (`infra/bootstrap/`, `infra/environments/prod/`, and 8 modules: `alb`, `ecr`, `ecs`, `frontend_cdn`, `media_s3`, `observability`, `ses`, `vpc`).
+- [infra](./infra/README.md) — Production AWS Terraform infrastructure (`infra/bootstrap/`, `infra/environments/prod/`, and 8 modules: `alb`, `ecr`, `ecs`, `frontend_cdn`, `media_s3`, `observability`, `ses`, `vpc`).
 - [backend](./backend/README.md) — Express 5 REST API entry point (`app.js`), CLI administration ([backend/scripts](./backend/scripts/README.md)), and source subsystems ([backend/src](./backend/src/README.md): `controllers`, `middleware`, `models`, `routes`, `seed`, `services`, `utils`, `validators`, and `tests`).
 - [frontend](./frontend/README.md) — React 19 + Vite 8 SPA configuration (`eslint.config.js`, `vite.config.js`, `nginx.conf`, `Dockerfile`, `.env.example`) and client source subsystems ([frontend/src](./frontend/src/README.md): `components` [12 subpackages], `context`, `hooks`, `i18n`, `lib`, `pages`, `routes`, `services`, and `utils`).
 
