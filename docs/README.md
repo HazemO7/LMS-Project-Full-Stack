@@ -14,6 +14,7 @@ Welcome to the documentation for the **LMS Full-Stack Platform** — a Node.js /
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | System topology, 4-tier RBAC matrix, all 16 Mongoose models and indexes, core workflow diagrams (auth, governance locking, protected media, assessments/gradebook), frontend architecture, and seeding |
 | [API.md](./API.md) | Complete REST API reference for all 10 mounted routers and 5 direct `app.js` endpoints (87 mounted routes), rate limiters, error envelopes, schemas, status codes, and `curl` examples |
 | [DEPLOYMENT.md](./DEPLOYMENT.md) | Production Docker Compose topology, MongoDB `rs0` replica set, local & S3 media backup/restore, Nginx reverse proxy contract, HTTPS/TLS checklist, SMTP, observability, and AWS OIDC CI/CD |
+| [AWS_INFRASTRUCTURE.md](./AWS_INFRASTRUCTURE.md) | Complete AWS `eu-central-1` architecture, animated AWS infra & CI/CD GIFs (`docs/assets/aws/`), IAM/OIDC & SSM secrets, end-to-end deployment runbook, CI/CD, observability, and FinOps |
 | [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) | Symptom → Cause → Fix guide covering Docker/MongoDB, uploads & Range streaming, auth/lockout/RBAC, frontend/i18n/Windows PowerShell, and Jest tests |
 | [BILINGUAL_COPYWRITING_GUIDE.md](./BILINGUAL_COPYWRITING_GUIDE.md) | Locked English/Arabic glossary, tone, RTL punctuation, and localization conventions |
 | [CHANGELOG.md](../CHANGELOG.md) | Keep a Changelog release ledger used by automated `v*` GitHub Releases |
@@ -22,12 +23,23 @@ Welcome to the documentation for the **LMS Full-Stack Platform** — a Node.js /
 
 ---
 
+## Visual Showcase & Architecture Media
+
+| Asset | Summary |
+| :--- | :--- |
+| [assets/foundry-lms-showcase.mp4](./assets/foundry-lms-showcase.mp4) | Full `3:08` HD 720p platform walkthrough video (Discovery, Super Admin, Instructor Studio, Student Journey) — preview thumbnail: [foundry-lms-showcase-poster.png](./assets/foundry-lms-showcase-poster.png) |
+| [assets/aws/foundry-lms-aws-infra.gif](./assets/aws/foundry-lms-aws-infra.gif) | Animated AWS `eu-central-1` production infrastructure & data-flow diagram (`1200×690`, Steps 1–10) |
+| [assets/aws/foundry-lms-cicd-pipeline.gif](./assets/aws/foundry-lms-cicd-pipeline.gif) | Animated keyless GitHub Actions OIDC DevSecOps CI/CD pipeline diagram (Steps 1–10) |
+
+---
+
 ## Infrastructure (`infra/`)
 
-Production AWS infrastructure managed by Terraform and GitHub Actions OIDC pipelines (`.github/workflows/infra-ci.yml` and `infra-apply.yml`).
+Production AWS infrastructure managed by Terraform and GitHub Actions OIDC pipelines (`.github/workflows/infra-ci.yml` and `infra-apply.yml`). See [infra/README.md](../infra/README.md), [AWS_INFRASTRUCTURE.md](./AWS_INFRASTRUCTURE.md), and the animated diagrams [`assets/aws/foundry-lms-aws-infra.gif`](./assets/aws/foundry-lms-aws-infra.gif) and [`assets/aws/foundry-lms-cicd-pipeline.gif`](./assets/aws/foundry-lms-cicd-pipeline.gif).
 
 | Path | Summary |
 | :--- | :--- |
+| [infra/README.md](../infra/README.md) | Terraform structure, module contracts, remote backend interface, invariants, and local verification commands |
 | `infra/bootstrap/` | S3 remote state bucket, GitHub OIDC provider & roles, IAM Permissions Boundaries, and billing budget |
 | `infra/environments/prod/` | Root production Terraform environment composing the 8 modules below |
 | `infra/modules/` | 8 reusable modules: `alb` (internal ALB), `ecr`, `ecs` (Fargate service), `frontend_cdn` (CloudFront VPC Origin + Private S3 SPA), `media_s3`, `observability` (CloudWatch alarms/logs), `ses`, and `vpc` |

@@ -2,7 +2,7 @@
 
 This document describes the runtime architecture, authorization boundaries, MongoDB data model, core backend workflows, frontend composition, and bootstrap lifecycle of **Foundry LMS** (`LMS-Project-Full-Stack`). Every detail below is verified against the current repository source code.
 
-For related documentation, see [Documentation Hub](./README.md), [Root README](../README.md), [API Reference](./API.md), [Deployment Guide](./DEPLOYMENT.md), [Troubleshooting](./TROUBLESHOOTING.md), and [Security Policy](../SECURITY.md).
+For related documentation, see [Documentation Hub](./README.md), [Root README](../README.md), [API Reference](./API.md), [Deployment Guide](./DEPLOYMENT.md), [AWS Infrastructure](./AWS_INFRASTRUCTURE.md), [Troubleshooting](./TROUBLESHOOTING.md), and [Security Policy](../SECURITY.md).
 
 ---
 
@@ -34,7 +34,7 @@ flowchart LR
 | **API Server** | Express 5.3.0 ([app.js](../backend/app.js)) | `trust proxy` parsed from `TRUST_PROXY`, `helmet({ crossOriginResourcePolicy: false })`, `x-powered-by` disabled, environment-aware CORS allowlist (`CLIENT_URL` only in prod; adds localhost when `NODE_ENV !== "production"`) with `credentials: true` and `exposedHeaders: ["Content-Disposition"]`, `cookie-parser`, `express.json()`, `/api/health` & `/api/health/ready` probes |
 | **Database** | MongoDB 6.0 (`rs0` in [docker-compose.yml](../docker-compose.yml)) | Connected via `DB_URL \|\| MONGO_URI` (`maxPoolSize` from `MONGO_MAX_POOL_SIZE`, default `20`); replica set enables fenced multi-document ACID transactions via Mongoose 9 (`transactionAsyncLocalStorage: true`) |
 | **Media Storage** | Dual-mode via `STORAGE_DRIVER` ([storageService.js](../backend/src/services/storageService.js)) | `local` (default): `UPLOAD_ROOT` (`/usr/src/app/uploads`, volume `media_data`, split into `tmp/` and `files/`). `s3`: private AWS S3 bucket (`staging/` and `files/`, optional `S3_KEY_PREFIX`, `S3_DELIVERY_MODE=hybrid\|redirect\|proxy`) |
-| **AWS Production (Optional)** | Terraform (`infra/`) | CloudFront (VPC Origin) → Private S3 SPA & Internal ALB → ECS Fargate (ECR image), S3 Media, SES SMTP, and CloudWatch Observability, deployed via keyless GitHub Actions OIDC |
+| **AWS Production (Optional)** | Terraform ([infra/README.md](../infra/README.md)) · [AWS_INFRASTRUCTURE.md](./AWS_INFRASTRUCTURE.md) | CloudFront (VPC Origin) → Private S3 SPA & Internal ALB → ECS Fargate (ECR image), S3 Media, SES SMTP, and CloudWatch Observability, deployed via keyless GitHub Actions OIDC |
 | **Background Jobs** | [mediaReaperService.js](../backend/src/services/mediaReaperService.js) | Started only when `app.js` runs as main (`require.main === module`) and DB connects; stopped cleanly on `SIGTERM`/`SIGINT` |
 
 ### Mounted Routers vs. Direct Routes
